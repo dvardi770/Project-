@@ -2,6 +2,7 @@ import { FeedSource } from '@jewelry/db';
 import { parseEncryptionKey } from '@jewelry/platforms';
 import { z } from 'zod';
 import { DEFAULT_BUILDER_DIR } from '../services/customDesign';
+import { DEFAULT_SITE_DIR } from '../services/stripe';
 
 const csv = (value: string | undefined) =>
   (value ?? '')
@@ -28,6 +29,18 @@ const schema = z.object({
   RENDERS_DIR: z.string().optional(),
   RENDERS_PUBLIC_URL: z.string().url().optional(),
   BUILDER_DIR: z.string().optional(),
+  // The store's own website (apps/site), served at /: which store it sells for, and its name.
+  SITE_STORE: z.string().optional(),
+  SITE_BRAND: z.string().default('Meloré'),
+  SITE_DIR: z.string().optional(),
+  // The merchant dashboard's address ("https://…", or a bare host name as Render gives it).
+  MERCHANT_URL: z.string().optional(),
+  // Stripe Checkout for the site; without it a practice store takes practice orders (no payment).
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  // Countries rings are shipped to (Stripe asks for the address), e.g. "US,CA,GB".
+  SHIP_TO_COUNTRIES: z.string().default('US'),
+  PRACTICE_SITE: z.string().optional(),
 });
 
 export interface AppConfig {
@@ -60,6 +73,15 @@ export interface AppConfig {
   rendersPublicUrl?: string;
   /** The 3D ring and band builders (apps/ring-lab/configurator): served at /builder/, and their engine prices custom designs. */
   builderDir: string;
+  /** The store's own website, or null when this server shows none. */
+  site: {
+    store: string;
+    brand: string;
+    dir: string;
+    merchantUrl: string | null;
+    stripe: { secretKey: string; webhookSecret: string | null } | null;
+    shipTo: string[];
+  } | null;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -101,5 +123,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rendersDir: e.RENDERS_DIR,
     rendersPublicUrl: e.RENDERS_PUBLIC_URL?.replace(/\/+$/, ''),
     builderDir: e.BUILDER_DIR ?? DEFAULT_BUILDER_DIR,
+    site: (() => {
+      // A practice server sells for its practice store unless told otherwise.
+      const store = e.SITE_STORE ?? (e.PRACTICE_SITE ? 'practice' : undefined);
+      if (!store) return null;
+      const merchant = e.MERCHANT_URL?.trim();
+      return {
+        store,
+        brand: e.SITE_BRAND,
+        dir: e.SITE_DIR ?? DEFAULT_SITE_DIR,
+        merchantUrl: merchant ? (/^https?:\/\//.test(merchant) ? merchant : `https://${merchant}`).replace(/\/+$/, '') : null,
+        stripe: e.STRIPE_SECRET_KEY ? { secretKey: e.STRIPE_SECRET_KEY, webhookSecret: e.STRIPE_WEBHOOK_SECRET ?? null } : null,
+        shipTo: csv(e.SHIP_TO_COUNTRIES).map((c) => c.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)),
+      };
+    })(),
   };
 }

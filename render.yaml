@@ -1,7 +1,7 @@
 # Practice server on Render (render.com): New → Blueprint → this repository.
-# Creates a database, the API (with the ring builder and the practice store) and the merchant dashboard.
-# Steps in plain words: docs/practice-wordpress.md. Written for Render's Blueprint format; not yet tried
-# on a Render account.
+# Creates a database, the API (with the Meloré website, the ring builders and the practice store) and the
+# merchant dashboard. Steps in plain words: docs/melore-site.md (docs/practice-wordpress.md for WordPress).
+# Written for Render's Blueprint format.
 databases:
   - name: ring-builder-practice-db
     plan: free
@@ -23,13 +23,24 @@ services:
         generateValue: true
       - key: CREDENTIALS_ENCRYPTION_KEY
         generateValue: true
-      # Your WordPress site, e.g. https://my-shop.com (turns practice mode on).
+      # Your website's address, e.g. https://my-shop.com (turns practice mode on).
       - key: PRACTICE_SITE
         sync: false
       # Where the ring photos are: your Netlify site + /renders, e.g. https://my-rings.netlify.app/renders
       - key: RENDERS_PUBLIC_URL
         sync: false
-      # WooCommerce connection (optional at first; needed for "Add to cart").
+      # The Meloré website at this server's address: its Merchant link opens the dashboard.
+      - key: MERCHANT_URL
+        fromService:
+          type: web
+          name: ring-builder-dashboard
+          property: host
+      # Card payments on the website with Stripe (optional; leave empty to keep practice orders).
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      # WooCommerce connection (only for the WordPress plugin).
       - key: PRACTICE_WOO_KEY
         sync: false
       - key: PRACTICE_WOO_SECRET

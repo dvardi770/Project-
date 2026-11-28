@@ -15,6 +15,9 @@ for the layout, purchase flow and store setup.
 - `packages/platforms` — storefront connectors and credential encryption.
 - `apps/api` — Fastify storefront API.
 - `apps/widget` — Lit web component (`<jewelry-configurator>`), built by Vite into one ASCII-only script.
+- `apps/site` — the store's own website (Meloré: home, shop, both 3D builders, bag, order page), plain HTML,
+  CSS and JS served by `apps/api/src/routes/site.ts`; checkout re-prices everything, pays with Stripe Checkout,
+  or places practice orders for the practice store.
 - `apps/worker` — background jobs: Nivoda feed sync, supplier holds, checkout-session / cart-product cleanup.
 - `packages/shared` — `storefront.ts` is the API response contract used by the widget; the API proves
   its DTOs match it in `apps/api/src/contract.ts`. `cache.ts` is the cache shared by API and worker.

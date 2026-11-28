@@ -20,6 +20,7 @@ diamond feeds (Nivoda, RapNet) through an embeddable ring builder.
 │   │   │   │   ├── webhooks.ts     # POST /webhooks/:platform/:tenantId
 │   │   │   │   ├── shopifyProxy.ts # Shopify App Proxy: ring builder page + API through the proxy
 │   │   │   │   ├── widgetAsset.ts  # GET  /widget/jewelry-configurator.js
+│   │   │   │   ├── site.ts         # the website's pages, /site/api/v1 (bag checkout), Stripe webhook
 │   │   │   │   └── renders.ts      # GET  /renders/* rendered photos, 360° videos, 3D viewer
 │   │   │   ├── services/           # bundle resolution, order intake
 │   │   │   └── modules/            # dashboard-side features (to come)
@@ -45,6 +46,7 @@ diamond feeds (Nivoda, RapNet) through an embeddable ring builder.
 │   │   │   └── session.ts          # signed session cookie
 │   │   └── test/                   # database-backed tests + browser test
 │   ├── ring-lab/               # 3D: ring and band builders, CAD configurator, render studio (see its README)
+│   ├── site/                   # the store's own website (Meloré): shop, 3D builders, bag, served by the API
 │   │   ├── configurator/ring-builder.html  # engagement ring builder: shape, carat, gem, head, shank, metals
 │   │   ├── configurator/band-builder.html  # wedding band pair builder: profile, width, metals, diamonds, engraving
 │   │   ├── configurator/engine/            # parametric cuts, heads, shanks and bands; 60 fps stage; prices
@@ -122,6 +124,17 @@ on a database of its own adds a practice store with the 8 demo ring designs (ren
 3D through `RENDERS_PUBLIC_URL`), 48 sample diamonds, a starting markup and keys. The Docker image
 (`infra/docker/Dockerfile`) and `render.yaml` start a practice server with `PRACTICE_SITE` set. Step by
 step for WordPress: [docs/practice-wordpress.md](docs/practice-wordpress.md).
+
+## The store's own website
+
+`apps/site` is a complete website for one store (branded Meloré), served by the API at its own address
+when `SITE_STORE` names a store or `PRACTICE_SITE` is set: a home page, the shop (the widget edge to edge,
+`layout="page"`), the ring builder and band builder on the whole screen, a bag and an order page. The bag
+lives in the browser; `POST /site/api/v1/bag/checkout` prices every item again (shop quotes are re-quoted
+even when expired, designs are re-priced with the builder engine), records checkout sessions, then sends
+the shopper to Stripe Checkout (`STRIPE_SECRET_KEY`; the order is made by the signed webhook
+`POST /webhooks/stripe/site`) or, for the practice store without Stripe, places a practice order at once.
+A real store without Stripe takes no orders. Step by step: [docs/melore-site.md](docs/melore-site.md).
 
 ## Connecting a store
 

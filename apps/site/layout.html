@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{title}}</title>
+<meta name="description" content="{{brand}}: engagement rings and wedding bands, designed by you in live 3D and made to order.">
+<link rel="icon" type="image/png" href="/site/assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,700;0,800;1,500&display=swap">
+<link rel="stylesheet" href="/site/assets/site.css">
+<script>window.SITE = {{settings}};</script>
+<script src="/site/assets/site.js" defer></script>
+</head>
+<body data-page="{{page}}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead">
+  <a class="brand" href="/" aria-label="{{brand}}, home"><img src="/site/assets/melore-logo.png" alt="{{brand}}" width="900" height="216"></a>
+  <nav class="nav" id="nav" aria-label="Main">
+    <a href="/shop" data-nav="shop">Shop</a>
+    <a href="/ring-builder" data-nav="ring-builder">Design a ring</a>
+    <a href="/band-builder" data-nav="band-builder">Wedding bands</a>
+    <a href="{{merchant}}" data-nav="merchant" class="merchant">Merchant</a>
+  </nav>
+  <div class="tools">
+    <a class="bag" href="/cart" data-nav="cart" aria-label="Your bag">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>
+      <span class="count" data-bag-count hidden>0</span>
+    </a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
+      <span></span><span></span>
+    </button>
+  </div>
+</header>
+<main id="main">
+{{body}}
+</main>
+<div class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

@@ -13,11 +13,15 @@
  * Attributes
  *   api-base     Origin of the storefront API, or the store's proxy path such as "/apps/ring-builder" (required)
  *   api-key      The store's publishable key (required unless api-base is a proxy path)
- *   platform     "shopify" | "woocommerce" | "auto" (default): which native cart to use
+ *   platform     "shopify" | "woocommerce" | "auto" (default): which native cart to use;
+ *                "site": the page keeps its own bag (the store's website, apps/site), see jc-site-cart
+ *   cart-url     Where the bag is, for platform="site" (default /cart)
  *   locale       BCP 47 tag for number formatting (default: the page's language)
  *   go-to-cart   Present: redirect to the cart after adding instead of confirming in place
+ *   layout       "card" (default): a framed box inside the store's page; "page": edge to edge, no frame
  *
  * Events (bubble out of the shadow root)
+ *   jc-site-cart      { token, bundleId, title, price, imageUrl, properties }   platform="site": put it in the bag
  *   jc-added-to-cart  { bundleId, title, price, platform, cartUrl }
  *   jc-checkout       { bundleId, checkoutUrl }   fired just before redirecting
  *   jc-error          { code, message }
@@ -117,7 +121,8 @@ type CartState =
 export class JewelryConfigurator extends LitElement {
   @property({ attribute: 'api-base' }) apiBase = '';
   @property({ attribute: 'api-key' }) apiKey = '';
-  @property() platform: 'auto' | 'shopify' | 'woocommerce' = 'auto';
+  @property() platform: 'auto' | 'shopify' | 'woocommerce' | 'site' = 'auto';
+  @property({ attribute: 'cart-url' }) cartUrl = '/cart';
   @property() locale = '';
   @property({ type: Boolean, attribute: 'go-to-cart' }) goToCart = false;
 
@@ -180,9 +185,10 @@ export class JewelryConfigurator extends LitElement {
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('apiBase') || changed.has('apiKey')) {
       try {
-        trustedOrigins.add(new URL(this.apiBase).origin);
+        // A proxy path such as "/apps/ring-builder" is the page's own origin.
+        trustedOrigins.add(new URL(this.apiBase, location.href).origin);
       } catch {
-        // a proxy path such as "/apps/ring-builder": same origin as the page
+        // not a URL: the widget shows that it is not configured
       }
       this.api = this.configured ? new ConfiguratorApi(this.apiBase, this.apiKey) : null;
       if (this.api) void this.loadSettings();
@@ -353,6 +359,29 @@ export class JewelryConfigurator extends LitElement {
         ringSize: this.ringSize,
         engraving: this.engraving.trim() || undefined,
       });
+
+      if (this.platform === 'site') {
+        // The page's own bag: it keeps the signed quote; the site's checkout prices it again.
+        const detail = {
+          token: bundle.token,
+          bundleId: bundle.bundleId,
+          title: bundle.lineItem.title,
+          price: bundle.lineItem.price,
+          imageUrl: bundle.lineItem.imageUrl,
+          properties: bundle.lineItem.properties,
+        };
+        this.dispatchEvent(new CustomEvent('jc-site-cart', { detail, bubbles: true, composed: true }));
+        this.dispatchEvent(
+          new CustomEvent('jc-added-to-cart', {
+            detail: { bundleId: bundle.bundleId, title: bundle.lineItem.title, price: bundle.lineItem.price, platform: 'SITE', cartUrl: this.cartUrl },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+        if (this.goToCart) window.location.assign(this.cartUrl);
+        else this.cart = { phase: 'added', cartUrl: this.cartUrl, title: bundle.lineItem.title };
+        return;
+      }
 
       const platform = this.resolvePlatform();
       if (platform !== 'UNKNOWN') {

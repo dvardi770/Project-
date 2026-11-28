@@ -16,7 +16,7 @@
  * price; certificates read "PRACTICE-…".
  */
 import { randomBytes } from 'node:crypto';
-import { prisma, Prisma, type DiamondClarity, type DiamondColor, type DiamondShape, type MetalType, type MountingStyle } from '@jewelry/db';
+import { prisma as sharedPrisma, Prisma, PrismaClient, type DiamondClarity, type DiamondColor, type DiamondShape, type MetalType, type MountingStyle } from '@jewelry/db';
 import { createConnector, encryptJson, encryptSecret, parseEncryptionKey } from '@jewelry/platforms';
 import { hashApiKey } from '../src/common/tenantAuth';
 
@@ -139,7 +139,8 @@ export function siteHosts(site: string): { url: string; hosts: string[] } {
   return { url: `${url.protocol}//${url.host}`, hosts: host.includes('.') && !/^\d+(\.\d+){3}$/.test(host) ? [host, twin] : [host] };
 }
 
-export async function practice(opts: Options): Promise<void> {
+/** `prisma`: the database to use (tests pass their own). */
+export async function practice(opts: Options, prisma: PrismaClient = sharedPrisma): Promise<void> {
   const others = await prisma.tenant.count({ where: { slug: { not: PRACTICE_SLUG } } });
   const realStones = await prisma.diamondCache.count({ where: { NOT: { sourceStockId: { startsWith: STOCK_PREFIX } } } });
   if (others > 0 || realStones > 0) {
@@ -262,7 +263,8 @@ export async function practice(opts: Options): Promise<void> {
     `Practice store ready for ${url} (also works from ${hosts.slice(1).join(', ') || 'no other address'}).`,
     `  ${DESIGNS.length} ring designs in white, yellow and rose gold and platinum; ${stones} sample diamonds.`,
     '  Markup to start from: natural diamonds +50/40/30 %, lab-grown +100/90/80 % by size, settings +100 %.',
-    `  WooCommerce: ${tenant.platformCredentialsEnc || opts.woo ? 'connected' : 'not connected yet (the builder shows; "Add to cart" needs it)'}.`,
+    '  Your website: open this server\'s own address. Its shop and both 3D builders sell for this store.',
+    `  WooCommerce (only for the WordPress plugin): ${tenant.platformCredentialsEnc || opts.woo ? 'connected' : 'not connected'}.`,
     `  Order webhook address for WooCommerce: <this server>/webhooks/woocommerce/${tenantId}`,
   );
   if (printed) {
@@ -294,5 +296,5 @@ if (process.argv[1]?.endsWith('practice-store.ts')) {
       console.error(`Error: ${(err as Error).message}`);
       process.exitCode = 1;
     })
-    .finally(() => prisma.$disconnect());
+    .finally(() => sharedPrisma.$disconnect());
 }

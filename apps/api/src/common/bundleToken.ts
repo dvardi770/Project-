@@ -32,8 +32,12 @@ export function signBundleToken(claims: BundleClaims, secret: string): string {
   return `${payload}.${sign(payload, secret)}`;
 }
 
-/** Returns the claims, or null if the token is malformed, forged or expired. */
-export function verifyBundleToken(token: string, secret: string, now = Date.now()): BundleClaims | null {
+/**
+ * Returns the claims, or null if the token is malformed, forged or expired. `allowExpired`
+ * accepts an expired token that this server signed: for re-quoting what it describes (the
+ * site's cart re-prices everything at checkout), never for honouring its price.
+ */
+export function verifyBundleToken(token: string, secret: string, now = Date.now(), { allowExpired = false } = {}): BundleClaims | null {
   const [payload, signature, ...rest] = token.split('.');
   if (!payload || !signature || rest.length) return null;
   const expected = Buffer.from(sign(payload, secret));
@@ -41,7 +45,7 @@ export function verifyBundleToken(token: string, secret: string, now = Date.now(
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   try {
     const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as BundleClaims;
-    if (claims.v !== 1 || claims.expiresAt * 1000 <= now) return null;
+    if (claims.v !== 1 || (!allowExpired && claims.expiresAt * 1000 <= now)) return null;
     return claims;
   } catch {
     return null;

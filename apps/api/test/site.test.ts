@@ -1,0 +1,255 @@
+/**
+ * The store's own website (routes/site.ts): its pages, the bag's checkout for the practice store,
+ * Stripe Checkout and its webhook. Skipped unless TEST_DATABASE_URL points at a migrated,
+ * disposable database (see api.test.ts).
+ */
+import { createHmac } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PrismaClient } from '@jewelry/db';
+import { practice } from '../scripts/practice-store';
+import { signBundleToken, verifyBundleToken } from '../src/common/bundleToken';
+import { MemoryCache } from '../src/common/cache';
+import { loadConfig } from '../src/config/env';
+import { buildServer } from '../src/server';
+import { verifyStripeSignature } from '../src/services/stripe';
+
+const url = process.env.TEST_DATABASE_URL;
+const SECRET = 'site-test-secret-site-test-secret-1234';
+const STRIPE_KEY = 'sk_test_stand_in';
+const STRIPE_WEBHOOK = 'whsec_stand_in';
+const base = { NODE_ENV: 'test', BUNDLE_SIGNING_SECRET: SECRET, RATE_LIMIT_PER_MINUTE: '100000', CHECKOUT_RATE_LIMIT_PER_MINUTE: '100000' };
+
+const stripeHeader = (body: string, secret = STRIPE_WEBHOOK, t = Math.floor(Date.now() / 1000)) =>
+  `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`;
+
+describe('Stripe webhook signatures', () => {
+  const body = Buffer.from('{"id":"evt_1"}');
+  it('accepts a fresh signature over the exact body and nothing else', () => {
+    expect(verifyStripeSignature(body, stripeHeader(body.toString()), STRIPE_WEBHOOK)).toBe(true);
+    expect(verifyStripeSignature(Buffer.from('{"id":"evt_2"}'), stripeHeader(body.toString()), STRIPE_WEBHOOK)).toBe(false);
+    expect(verifyStripeSignature(body, stripeHeader(body.toString(), 'whsec_other'), STRIPE_WEBHOOK)).toBe(false);
+    expect(verifyStripeSignature(body, stripeHeader(body.toString(), STRIPE_WEBHOOK, Math.floor(Date.now() / 1000) - 600), STRIPE_WEBHOOK)).toBe(false);
+    expect(verifyStripeSignature(body, undefined, STRIPE_WEBHOOK)).toBe(false);
+  });
+});
+
+describe.skipIf(!url)("the store's own website", () => {
+  let db: PrismaClient;
+  let practiceSite: FastifyInstance;
+  let stripeSite: FastifyInstance;
+  let tenantId = '';
+  const stripeCalls: { url: string; auth: string; form: URLSearchParams }[] = [];
+  let variantId = '';
+  let diamondIds: string[] = [];
+
+  const api = (app: FastifyInstance, method: 'GET' | 'POST', path: string, payload?: object) =>
+    app.inject({ method, url: `/site/api/v1${path}`, payload });
+
+  beforeAll(async () => {
+    db = new PrismaClient({ datasources: { db: { url } } });
+    await db.$executeRawUnsafe(
+      'TRUNCATE "tenants", "diamond_cache", "virtual_settings", "casting_vendors", "custom_merchant_stock" RESTART IDENTITY CASCADE',
+    );
+    const log = console.log;
+    console.log = () => {};
+    try {
+      await practice({ site: 'https://my-shop.example.com' }, db);
+    } finally {
+      console.log = log;
+    }
+    tenantId = (await db.tenant.findUniqueOrThrow({ where: { slug: 'practice' } })).id;
+
+    practiceSite = await buildServer({ db, cache: new MemoryCache(), logger: false, config: loadConfig({ ...base, PRACTICE_SITE: 'https://my-shop.example.com' }) });
+    stripeSite = await buildServer({
+      db,
+      cache: new MemoryCache(),
+      logger: false,
+      config: loadConfig({ ...base, SITE_STORE: 'practice', STRIPE_SECRET_KEY: STRIPE_KEY, STRIPE_WEBHOOK_SECRET: STRIPE_WEBHOOK, SHIP_TO_COUNTRIES: 'US,CA', MERCHANT_URL: 'dash.example.com' }),
+      // Stand-in for Stripe's API.
+      fetch: (async (u: string, init: RequestInit) => {
+        stripeCalls.push({ url: u, auth: String((init.headers as Record<string, string>).authorization), form: new URLSearchParams(String(init.body)) });
+        const n = stripeCalls.length;
+        return new Response(JSON.stringify({ id: `cs_test_${n}`, url: `https://checkout.stripe.com/c/pay/cs_test_${n}` }), { status: 200 });
+      }) as typeof fetch,
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await practiceSite?.close();
+    await stripeSite?.close();
+    await db?.$disconnect();
+  });
+
+  /**
+   * A ring from the shop: a setting and a diamond, priced by the server into a signed quote. Each
+   * gets its own diamond: an ordered one is held for its order.
+   */
+  async function shopRing() {
+    if (!variantId) {
+      const settings = (await api(practiceSite, 'GET', '/settings')).json().data;
+      variantId = settings[0].variants[0].id;
+      diamondIds = (await api(practiceSite, 'GET', '/diamonds?limit=10')).json().data.map((d: { id: string }) => d.id);
+    }
+    const res = await api(practiceSite, 'POST', '/bundle', { settingVariantId: variantId, diamondId: diamondIds.shift(), ringSize: 6 });
+    expect(res.statusCode).toBe(200);
+    return res.json() as { token: string; lineItem: { title: string; price: { amount: string } } };
+  }
+
+  it('serves the pages under the brand, with the shop and both builders', async () => {
+    const home = await practiceSite.inject({ method: 'GET', url: '/' });
+    expect(home.statusCode).toBe(200);
+    expect(home.headers['content-type']).toMatch(/text\/html/);
+    expect(home.body).toContain('<title>Meloré · Fine jewellery, made to your design</title>');
+    expect(home.body).toMatch(/window\.SITE = \{"brand":"Meloré".*"payments":"practice"/);
+    expect(home.body).not.toMatch(/\{\{\w+\}\}/);
+    const shop = (await practiceSite.inject({ method: 'GET', url: '/shop' })).body;
+    expect(shop).toContain('<jewelry-configurator api-base="/site" platform="site"');
+    expect(shop).toContain('<body data-page="shop">');
+    expect((await practiceSite.inject({ method: 'GET', url: '/ring-builder' })).body).toContain('src="/builder/ring-builder.html?embed"');
+    expect((await practiceSite.inject({ method: 'GET', url: '/band-builder' })).body).toContain('src="/builder/band-builder.html?embed"');
+    expect((await practiceSite.inject({ method: 'GET', url: '/order/ML-ABCDEFGH' })).statusCode).toBe(200);
+
+    const css = await practiceSite.inject({ method: 'GET', url: '/site/assets/site.css' });
+    expect(css.statusCode).toBe(200);
+    expect(css.headers['content-type']).toMatch(/text\/css/);
+    expect((await practiceSite.inject({ method: 'GET', url: '/site/assets/melore-logo.png' })).headers['content-type']).toBe('image/png');
+    expect((await practiceSite.inject({ method: 'GET', url: '/site/assets/..%2Flayout.html' })).statusCode).toBe(404);
+    // The Merchant link goes to the dashboard once its address is set.
+    expect((await stripeSite.inject({ method: 'GET', url: '/merchant' })).headers.location).toBe('https://dash.example.com');
+  });
+
+  it('runs the storefront API for its store without a key, and shows no wholesale figures', async () => {
+    const res = await api(practiceSite, 'GET', '/settings');
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.length).toBe(8);
+    expect(res.body).not.toMatch(/wholesale|castingCost|cadId|supplier/i);
+  });
+
+  it('prices a design from the 3D builders without creating anything', async () => {
+    const before = await db.checkoutSession.count();
+    const ring = await api(practiceSite, 'POST', '/custom/quote', { kind: 'ring', design: { shape: 'oval', carat: 1.5 } });
+    expect(ring.statusCode).toBe(200);
+    expect(ring.json()).toMatchObject({ kind: 'ring', title: expect.stringContaining('1.50 ct Oval'), price: { currency: 'USD' } });
+    expect(Number(ring.json().price.amount)).toBeGreaterThan(0);
+    const band = await api(practiceSite, 'POST', '/custom/quote', { kind: 'band', design: { width: 4, size: 54 } });
+    expect(band.json().properties['Ring size']).toBe('EU 54');
+    expect((await api(practiceSite, 'POST', '/custom/quote', { kind: 'ring', design: { engraving: '<script>' } })).statusCode).toBeLessThan(500);
+    expect((await api(practiceSite, 'POST', '/custom/quote', { kind: 'brooch', design: {} })).statusCode).toBe(400);
+    expect(await db.checkoutSession.count()).toBe(before);
+  });
+
+  it('places a practice order for the whole bag, priced again, and shows it on the order page', async () => {
+    const shop = await shopRing();
+    const res = await api(practiceSite, 'POST', '/bag/checkout', {
+      items: [
+        { type: 'bundle', token: shop.token },
+        { type: 'custom', kind: 'ring', design: { shape: 'round', carat: 1 } },
+        { type: 'custom', kind: 'band', design: { width: 5, size: 60, engraving: 'Always' } },
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body).toMatchObject({ mode: 'practice', currency: 'USD' });
+    expect(body.ref).toMatch(/^ML-[0-9A-Z]{8}$/);
+    expect(body.orderUrl).toBe(`/order/${body.ref}`);
+
+    const orders = await db.castingOrder.findMany({ where: { tenantId, externalOrderId: body.ref }, orderBy: { createdAt: 'asc' } });
+    expect(orders).toHaveLength(3);
+    expect(orders.filter((o) => o.customDesign)).toHaveLength(2);
+    const sum = orders.reduce((s, o) => s + Number(o.retailTotal), 0);
+    expect(sum.toFixed(2)).toBe(body.total);
+
+    const page = (await api(practiceSite, 'GET', `/orders/${body.ref}`)).json();
+    expect(page).toMatchObject({ status: 'placed', practice: true, total: body.total });
+    expect(page.items.map((i: { kind: string }) => i.kind)).toEqual(['ring', 'ring', 'band']);
+    expect(page.items[0].title).toContain(shop.lineItem.title.split(' in ')[0]);
+    expect(page.items[2]).toMatchObject({ ringSize: 'EU 60', engraving: 'Always', jobBagNumber: orders[2]!.jobBagNumber });
+    expect(page.items[1].ringSize).toBe('US 6');
+  });
+
+  it('re-prices a quote that expired in the bag, and refuses one it did not sign', async () => {
+    const shop = await shopRing();
+    const claims = verifyBundleToken(shop.token, SECRET)!;
+    // An old quote at a price the store no longer charges.
+    const stale = signBundleToken({ ...claims, total: '1.00', settingPrice: '0.50', stonePrice: '0.50', expiresAt: Math.floor(Date.now() / 1000) - 86_400 }, SECRET);
+    const res = await api(practiceSite, 'POST', '/bag/checkout', { items: [{ type: 'bundle', token: stale }] });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().total).toBe(Number(shop.lineItem.price.amount).toFixed(2));
+
+    const forged = signBundleToken({ ...claims, total: '1.00' }, 'another-secret-another-secret-123456');
+    const bad = await api(practiceSite, 'POST', '/bag/checkout', { items: [{ type: 'custom', kind: 'ring', design: {} }, { type: 'bundle', token: forged }] });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().error).toMatchObject({ code: 'invalid_item', details: { item: 1 } });
+  });
+
+  it('sends the bag to Stripe Checkout and orders it when Stripe says it was paid', async () => {
+    const shop = await shopRing();
+    const res = await stripeSite.inject({
+      method: 'POST',
+      url: '/site/api/v1/bag/checkout',
+      headers: { host: 'shop.example.com', 'x-forwarded-proto': 'https' },
+      payload: { items: [{ type: 'bundle', token: shop.token }, { type: 'custom', kind: 'band', design: {} }] },
+    });
+    expect(res.statusCode).toBe(200);
+    const { ref, checkoutUrl, total } = res.json();
+    expect(checkoutUrl).toMatch(/^https:\/\/checkout\.stripe\.com\//);
+
+    const call = stripeCalls.at(-1)!;
+    expect(call.url).toBe('https://api.stripe.com/v1/checkout/sessions');
+    expect(call.auth).toBe(`Bearer ${STRIPE_KEY}`);
+    const f = call.form;
+    expect(f.get('mode')).toBe('payment');
+    expect(f.get('client_reference_id')).toBe(ref);
+    expect(f.get('metadata[store]')).toBe(tenantId);
+    expect(f.get('success_url')).toMatch(new RegExp(`/order/${ref}\\?paid=1$`));
+    expect(f.get('shipping_address_collection[allowed_countries][1]')).toBe('CA');
+    expect(f.get('line_items[0][price_data][unit_amount]')).toBe(String(Math.round(Number(shop.lineItem.price.amount) * 100)));
+    const bundles = f.get('metadata[bundles]')!.split(',');
+    expect(bundles).toHaveLength(2);
+
+    // Nothing is ordered before payment.
+    expect((await api(stripeSite, 'GET', `/orders/${ref}`)).json()).toEqual({ ref, status: 'pending' });
+
+    const event = (type: string, paid: string, amount = Math.round(Number(total) * 100)) =>
+      JSON.stringify({
+        id: 'evt_1',
+        type,
+        data: { object: { id: 'cs_test_1', payment_status: paid, amount_total: amount, currency: 'usd', client_reference_id: ref, metadata: { store: tenantId, bundles: bundles.join(',') } } },
+      });
+    const hook = (body: string, signature = stripeHeader(body)) =>
+      stripeSite.inject({ method: 'POST', url: '/webhooks/stripe/site', headers: { 'content-type': 'application/json', 'stripe-signature': signature }, payload: body });
+
+    const paid = event('checkout.session.completed', 'paid');
+    expect((await hook(paid, stripeHeader(paid, 'whsec_wrong'))).statusCode).toBe(401);
+    expect((await hook(event('checkout.session.completed', 'unpaid'))).json()).toMatchObject({ handled: false });
+
+    const done = await hook(paid);
+    expect(done.statusCode).toBe(200);
+    expect(done.json()).toMatchObject({ received: true, handled: true });
+    expect(done.json().castingOrders).toHaveLength(2);
+    const page = (await api(stripeSite, 'GET', `/orders/${ref}`)).json();
+    expect(page).toMatchObject({ status: 'placed', practice: false, total });
+    expect(page.items[0].jobBagNumber).toBeUndefined();
+
+    // Stripe sends events again; the order is made once.
+    const again = await hook(paid);
+    expect(again.json().castingOrders).toHaveLength(0);
+    expect(await db.castingOrder.count({ where: { externalOrderId: ref } })).toBe(2);
+  });
+
+  it('takes no orders on a real store without Stripe', async () => {
+    await db.tenant.create({ data: { name: 'Atelier', slug: 'atelier', platformType: 'WOOCOMMERCE', platformStoreId: 'https://atelier.example.com', subscriptionStatus: 'ACTIVE' } });
+    const app = await buildServer({ db, cache: new MemoryCache(), logger: false, config: loadConfig({ ...base, SITE_STORE: 'atelier' }) });
+    try {
+      expect((await app.inject({ method: 'GET', url: '/cart' })).body).toContain('"payments":"none"');
+      const before = await db.checkoutSession.count();
+      const res = await app.inject({ method: 'POST', url: '/site/api/v1/bag/checkout', payload: { items: [{ type: 'custom', kind: 'ring', design: {} }] } });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('payments_not_configured');
+      expect(await db.checkoutSession.count()).toBe(before);
+    } finally {
+      await app.close();
+    }
+  });
+});

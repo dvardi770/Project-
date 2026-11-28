@@ -11,6 +11,7 @@ import { css } from 'lit';
  *   --jc-accent        buttons and selections      --jc-on-accent  text on it
  *   --jc-highlight     fine detail: selected items, step markers
  *   --jc-bg  --jc-surface  --jc-text  --jc-muted  --jc-border  --jc-radius
+ *   --jc-gutter        side margin with layout="page" (default 28px)
  */
 export const styles = css`
   :host {
@@ -981,6 +982,21 @@ export const styles = css`
     to {
       transform: rotate(360deg);
     }
+  }
+
+  /* layout="page": the widget is the page itself (the store's own website), edge to edge with no frame. */
+  :host([layout='page']) .jc {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+  :host([layout='page']) .body,
+  :host([layout='page']) .bar {
+    padding-inline: var(--jc-gutter, 28px);
+  }
+  :host([layout='page']) .steps {
+    padding-inline: max(0px, calc(var(--jc-gutter, 28px) - 12px));
   }
 
   /* The widget's own width, not the viewport's, decides the layout. */

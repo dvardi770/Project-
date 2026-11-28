@@ -1,5 +1,8 @@
 # Practise on your own WordPress site
 
+> **No WordPress needed any more:** the server now has its own website (Meloré) with the shop and both
+> 3D builders. See [melore-site.md](melore-site.md). Steps 1 and 2 below still set up the server.
+
 Practice mode runs the whole ring builder on your WordPress site with sample rings and sample
 diamonds, so you can try it as a customer and as a jeweller before offering it to anyone:
 

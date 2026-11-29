@@ -27,7 +27,7 @@ export interface StudioShot {
 }
 
 /** The centre stone shapes the engine cuts, as the API names them. */
-export const LIVE_SHAPES = ['ROUND', 'OVAL', 'CUSHION', 'PRINCESS', 'EMERALD', 'PEAR', 'RADIANT', 'ASSCHER', 'MARQUISE'];
+export const LIVE_SHAPES = ['ROUND', 'OVAL', 'CUSHION', 'PRINCESS', 'EMERALD', 'PEAR', 'RADIANT', 'ASSCHER', 'MARQUISE', 'HEART'];
 
 /** The engine's shape for a DiamondShape, or null when the engine does not cut it. */
 export const liveShape = (shape: string | null | undefined): string | null =>

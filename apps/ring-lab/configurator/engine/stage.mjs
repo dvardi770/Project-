@@ -31,12 +31,14 @@ const gemVertex = /* glsl */`
   varying vec3 vW1;
   varying vec3 vW2;
   varying float vScale;
+  varying vec3 vCentre;
   void main() {
     mat4 m = modelMatrix;
     #ifdef USE_INSTANCING
       m = modelMatrix * instanceMatrix;
     #endif
     gl_Position = projectionMatrix * viewMatrix * (m * vec4(position, 1.0));
+    vCentre = m[3].xyz;
     vLocalCam = (inverse(m) * vec4(cameraPosition, 1.0)).xyz;
     vLocalPos = position;
     vLocalNormal = normal;
@@ -57,6 +59,9 @@ const gemFragment = /* glsl */`
   // -1: moving (fire added where light leaves); 0, 1, 2: trace only red, green or blue.
   uniform int channel;
   uniform float iorJitter;
+  // How much the camera and the photographer behind it darken the light from their direction.
+  uniform float cameraShade;
+  varying vec3 vCentre;
   varying vec3 vLocalPos;
   varying vec3 vLocalCam;
   varying vec3 vLocalNormal;
@@ -65,20 +70,33 @@ const gemFragment = /* glsl */`
   varying vec3 vW2;
   varying float vScale;
 
+  // A heart (MIRROR) is traced in its right half only: light reaching the mirror between the
+  // halves (planes[0]) carries on into the left half, which is the right half mirrored. flipX
+  // says whether the ray being followed is the mirror image of the real one.
+  float flipX = 1.0;
+
+  // Light from a direction, as the stone sees it. In a photo, the camera and whoever holds it
+  // block the light from their side: that dark patch, seen through the facets, is what gives a
+  // diamond its contrast (the dark arrows of a round brilliant) instead of a glassy white.
   vec3 studio(vec3 localDir) {
-    return textureLod(envMap, normalize(mat3(vW0, vW1, vW2) * localDir), 0.0).rgb;
+    localDir.x *= flipX;
+    vec3 w = normalize(mat3(vW0, vW1, vW2) * localDir);
+    float toCamera = dot(w, normalize(cameraPosition - vCentre));
+    float shade = 1.0 - cameraShade * smoothstep(0.93, 0.985, toCamera);
+    return textureLod(envMap, w, 0.0).rgb * shade;
   }
 
   // The facet a ray inside the stone leaves through is the nearest plane ahead of it.
-  float leave(vec3 p, vec3 d, out vec3 n) {
+  float leave(vec3 p, vec3 d, out vec3 n, out int hit) {
     float best = 1e6;
     n = -d;
+    hit = -1;
     for (int i = 0; i < PLANES; i++) {
       vec4 pl = planes[i];
       float nd = dot(pl.xyz, d);
       if (nd > 1e-5) {
         float t = (pl.w - dot(pl.xyz, p)) / nd;
-        if (t < best) { best = t; n = -pl.xyz; }
+        if (t < best) { best = t; n = -pl.xyz; hit = i; }
       }
     }
     return max(best, 0.0);
@@ -95,9 +113,19 @@ const gemFragment = /* glsl */`
     for (int i = 0; i < BOUNCES; i++) {
       if (i >= bounces) break;
       vec3 n;
-      float dist = leave(pos, dir, n);
+      int hit;
+      float dist = leave(pos, dir, n, hit);
       travelled += dist;
       pos += dir * dist;
+      #ifdef MIRROR
+        // Into the other half: follow the mirror image instead, still in this half.
+        if (hit == 0) {
+          dir.x = -dir.x;
+          flipX = -flipX;
+          pos.x = max(pos.x, 0.0) + 1e-5;
+          continue;
+        }
+      #endif
       vec3 outDir = refract(dir, n, eta);
       if (dot(outDir, outDir) > 0.0) {
         float F = fresnel(f0, clamp(dot(outDir, -n), 0.0, 1.0));
@@ -127,6 +155,10 @@ const gemFragment = /* glsl */`
     float F = fresnel(f0, clamp(dot(-V, N), 0.0, 1.0));
     vec3 reflected = studio(reflect(V, N));
     vec3 start = vLocalPos - N * 0.0006;
+    #ifdef MIRROR
+      // A point on the left half: trace its mirror image in the right half.
+      if (start.x < 0.0) { start.x = -start.x; V.x = -V.x; N.x = -N.x; flipX = -1.0; }
+    #endif
     vec3 inside;
     if (channel >= 0) {
       float eta = ior + (float(channel) - 1.0) * dispersion + iorJitter;
@@ -272,11 +304,18 @@ function studioMaps(renderer, { soft = false } = {}) {
     box(32, 12, 12, 14, 46), box(38, 6, 0, 12, -46), box(16, 6, -30, -6, -30),
   ];
   const sparks = [[22, 34, 26], [-26, 28, -14], [6, 40, -22], [-18, 22, 34], [34, 18, 6], [-34, 12, -30]].map(([x, y, z]) => box(2.2, 0, x, y, z, true));
+  // More small lights for the stones only, spread round the sky on a golden-angle spiral: each
+  // one a point of sparkle, and through the stone's dispersion a fleck of fire.
+  const glints = Array.from({ length: 22 }, (_, i) => {
+    const y = 0.92 - (i / 21) * 0.95, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+    return box(1.3, 0, 52 * r * Math.cos(a), 52 * y, 52 * r * Math.sin(a), true);
+  });
   const flags = [[-44, -16], [44, 18], [18, -44], [-14, 46]].map(([x, z]) => box(9, 62, x, 6, z));
   const make = (o) => {
     dome.uniforms.top.value = o.top; dome.uniforms.mid.value = o.mid; dome.uniforms.low.value = o.low;
     keys.forEach((k, i) => k.material.color.setScalar(o.keys[i]));
     sparks.forEach((s) => s.material.color.setScalar(o.spark));
+    glints.forEach((g) => { g.visible = !!o.glint; g.material.color.setScalar(o.glint ?? 0); });
     flags.forEach((f) => f.material.color.setScalar(o.flag));
     const rt = new THREE.WebGLCubeRenderTarget(o.size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     new THREE.CubeCamera(0.5, 200, rt).update(renderer, scene);
@@ -285,7 +324,9 @@ function studioMaps(renderer, { soft = false } = {}) {
   const metalCube = soft
     ? make({ top: 1.25, mid: 0.42, low: 0.6, keys: [3.2, 5.6, 5.0, 2.8, 4.0, 2.8], spark: 5, flag: 0.04, size: 512 })
     : make({ top: 1.3, mid: 0.58, low: 0.72, keys: [2.8, 5.2, 4.4, 2.2, 3.6, 2.4], spark: 7, flag: 0.2, size: 512 });
-  const stoneCube = make({ top: 0.75, mid: 0.17, low: 0.05, keys: [3.4, 7.5, 6.0, 2.4, 4.5, 3.0], spark: 16, flag: 0.0, size: 512 });
+  // The stones' studio is darker than the metal's, with bright lights and many small ones: dark
+  // facets beside bright ones (a diamond's contrast), sparkle, and fire from the small lights.
+  const stoneCube = make({ top: 0.9, mid: 0.07, low: 0.012, keys: [3.8, 8.5, 7.0, 2.8, 5.0, 3.4], spark: 20, glint: 18, flag: 0.0, size: 512 });
   const pmrem = new THREE.PMREMGenerator(renderer);
   const metal = pmrem.fromCubemap(metalCube.texture).texture;
   pmrem.dispose();
@@ -563,18 +604,21 @@ export class Stage {
     const planes = [];
     for (let i = 0; i < c.planeCount; i++) planes.push(new THREE.Vector4(c.planes[i * 4], c.planes[i * 4 + 1], c.planes[i * 4 + 2], c.planes[i * 4 + 3]));
     const m = new THREE.ShaderMaterial({
-      defines: { PLANES: c.planeCount, BOUNCES: accent ? 4 : 7 },
+      // Crossing a heart's mirror is not a bounce, so a heart gets a few more steps.
+      defines: { PLANES: c.planeCount, BOUNCES: (accent ? 4 : 7) + (c.mirror ? 3 : 0), ...(c.mirror ? { MIRROR: 1 } : {}) },
       uniforms: {
         planes: { value: planes },
         envMap: { value: this.maps.stones },
         ior: { value: g.ior },
-        // A camera blends a small stone's few pixels, so its fire looks softer.
-        dispersion: { value: g.dispersion * (accent ? 0.45 : 1) },
+        // A camera blends a small stone's few pixels, so its fire looks softer. A centre stone's
+        // is shown a little stronger than nature's, as jewellery photographs show it.
+        dispersion: { value: g.dispersion * (accent ? 0.45 : 1.35) },
         absorption: { value: new THREE.Vector3(...g.absorption) },
         brightness: { value: accent ? 1.25 : 1.0 },
-        bounces: { value: accent ? 4 : 7 },
+        bounces: { value: (accent ? 4 : 7) + (c.mirror ? 3 : 0) },
         channel: { value: -1 },
         iorJitter: { value: 0 },
+        cameraShade: { value: accent ? 0.5 : 0.8 },
       },
       vertexShader: gemVertex,
       fragmentShader: gemFragment,

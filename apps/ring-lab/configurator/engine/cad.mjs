@@ -13,7 +13,7 @@ import { decodeMesh } from './meshDecode.mjs';
 import { cut } from './cuts.mjs';
 
 const SHAPE_NAMES = ['round', 'oval', 'cushion', 'emerald', 'princess', 'pear', 'marquise', 'radiant', 'asscher', 'heart', 'baguette', 'trillion', 'trilliant', 'halfmoon', 'half moon', 'half_moon', 'half-moon'];
-const NEAREST = { radiant: 'cushion', asscher: 'emerald', heart: 'pear', trilliant: 'trillion', halfmoon: 'half-moon', 'half moon': 'half-moon', half_moon: 'half-moon' };
+const NEAREST = { radiant: 'cushion', asscher: 'emerald', trilliant: 'trillion', halfmoon: 'half-moon', 'half moon': 'half-moon', half_moon: 'half-moon' };
 /**
  * The builder's cut for a CAD stone's block name ("Diamond_Oval"), or null. A baguette is tapered
  * when one end is clearly narrower than the other (`taper`: narrow end ÷ wide end).

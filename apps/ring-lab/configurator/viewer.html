@@ -78,7 +78,13 @@ async function designFor(spec) {
 const studioMode = params.has('studio');
 let stage;
 try {
-  stage = new Stage(document.getElementById('stage'), { background: params.get('background') || '#ffffff', autoRotate: params.get('rotate') === '1', rotateSpeed: 2.6, adaptive: !params.has('render') && !studioMode, studio: 'soft' });
+  // The 360° (lying down) turns once in about 13 seconds; the 3D view turns gently until touched.
+  // In a shop's frame, every drag turns the ring (touch-action: none): the page scrolls outside it.
+  stage = new Stage(document.getElementById('stage'), {
+    background: params.get('background') || '#ffffff', autoRotate: params.get('rotate') === '1',
+    rotateSpeed: params.get('pose') === 'flat' ? 4.5 : 2.6, adaptive: !params.has('render') && !studioMode,
+    studio: 'soft', touchScroll: false,
+  });
   // Rendering media or photos: frames are made on request only, at a fixed resolution.
   if (params.has('render') || studioMode) stage.renderer.setAnimationLoop(null);
   if (studioMode) { stage.maxRatio = stage.ratio = 1; stage.resize(); status.hidden = true; }
@@ -97,7 +103,10 @@ async function show(spec) {
   return design;
 }
 
-/** The 360° camera: a little above the table, fixed, framing the ring at every turn. */
+/**
+ * The 360° camera: a little above the table, fixed, framing the ring at every turn. It starts on
+ * the stone's side (lying down, the head points along −z), so the 360° opens on the diamond.
+ */
 function turntableView() {
   const box = stage.bounds();
   const c = box.getCenter(box.min.clone());
@@ -106,7 +115,7 @@ function turntableView() {
   const turnBox = box.clone();
   turnBox.min.x = c.x - r; turnBox.max.x = c.x + r; turnBox.min.z = c.z - r; turnBox.max.z = c.z + r;
   // The box is round the circle the ring sweeps; its corners may fall outside the frame.
-  stage.look({ target: c, polar: 58, azimuth: 0, box: turnBox, margin: 1.22, animate: false, rotateAfter: false });
+  stage.look({ target: c, polar: 58, azimuth: 180, box: turnBox, margin: 1.22, animate: false, rotateAfter: false });
 }
 
 // ── Embedded in the ring builder: one combo from the collection's manifest ──
@@ -154,6 +163,8 @@ if (studioMode) {
         // The same ring from another angle needs no rebuilding.
         const key = JSON.stringify(spec);
         if (key !== shown) { await show(spec); shown = key; }
+        // Building and drawing are separate tasks, so the page stays responsive between them.
+        await new Promise((r) => setTimeout(r, 0));
         stage.setTurn(0);
         stage.focus(VIEWS[m.view] ?? 'overview', { animate: false });
         stage.settleOcclusion();

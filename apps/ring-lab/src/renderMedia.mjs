@@ -179,8 +179,8 @@ for (const { entry, shape, metal, colour } of jobs) {
     await rv((s) => window.studio.show(s), { ...spec, pose: 'flat' });
     const tmp = mkdtempSync(join(tmpdir(), 'ring-spin-'));
     for (let f = 0; f < frames; f++) {
-      // Starting with the stone towards the camera, so the first frame makes a good poster.
-      const png = await rv((o) => window.studio.turn(o), { angle: Math.PI + (f / frames) * Math.PI * 2, samples: videoSamples });
+      // The camera starts on the stone's side (viewer.html), so the first frame makes a good poster.
+      const png = await rv((o) => window.studio.turn(o), { angle: (f / frames) * Math.PI * 2, samples: videoSamples });
       writeFileSync(join(tmp, `${String(f).padStart(4, '0')}.png`), bytesOf(png));
     }
     ffmpeg('-framerate', String(fps), '-i', join(tmp, '%04d.png'), '-c:v', 'libx264', '-preset', 'slow', '-crf', '18',

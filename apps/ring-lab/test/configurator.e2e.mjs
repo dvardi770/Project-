@@ -318,7 +318,16 @@ console.log('viewer: photo studio and live 3D from a design');
     const q = new URLSearchParams({ design: JSON.stringify({ head: 'halo', shank: 'classic', shape: 'round', carat: 1 }), metal: 'rose', shape: 'oval', carat: '1.2', pose: 'flat', rotate: '1', still: '' });
     await p.goto(`${base}/viewer.html?embed&${q}`);
     await p.waitForFunction(() => document.getElementById('status').hidden, null, { timeout: 120_000 });
-    assert.equal(await p.evaluate(() => window.studio.stage.controls.enabled), false);
+    const view = await p.evaluate(() => {
+      const s = window.studio.stage;
+      return { enabled: s.controls.enabled, speed: s.controls.autoRotateSpeed, camera: s.camera.position.z - s.controls.target.z, touch: s.renderer.domElement.style.touchAction };
+    });
+    assert.equal(view.enabled, false);
+    // It opens on the stone's side (lying down, the head points along −z) and turns once in about 13 s.
+    assert.ok(view.camera < 0, `camera at z ${view.camera}`);
+    assert.equal(view.speed, 4.5);
+    // In a shop's frame, a drag on the 3D turns the ring rather than scrolling the page.
+    assert.equal(view.touch, 'none');
   });
   await test('no errors on the page', async () => assert.deepEqual(errors, []));
   await p.close();

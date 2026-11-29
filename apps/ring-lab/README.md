@@ -12,7 +12,10 @@ for a pair of rings.
   40.75°, 8 bezel, 8 star, 16 upper-half, 8 main and 16 lower-half facets, faceted girdle), an
   emerald step cut, princess and marquise. Sizes come from carats: a 1 ct round is 6.4 mm, a 1 ct
   oval 7.7 × 5.6 mm, as real stones are (weights use each gem's density). A radiant is a brilliant
-  on a cut-cornered rectangle; an asscher a square step cut with deep corners. Side stones for
+  on a cut-cornered rectangle; an asscher a square step cut with deep corners. A heart is not convex
+  (the cleft between its lobes), so it is cut as its right half against a mirror at x = 0 and made of
+  that half and its mirror image (`mirroredMesh`); its pavilion mains are angled to meet at one
+  culet, as a cutter does for fancy shapes (about 57% deep; a 1 ct heart is about 7 mm). Side stones for
   three-stone rings add baguette, tapered baguette, trillion and half moon (`SIDE_SHAPES`). Accent
   stones use a simpler cut with 33 facets, since they are a few pixels across.
 - **Ring parts** (`engine/ring.mjs`, `engine/geometry.mjs`): heads are prongs swept along curves
@@ -57,7 +60,12 @@ for a pair of rings.
   - Stones are traced through their own facet planes in the shader, with Fresnel reflection at each
     facet and up to 7 bounces. While the ring turns, fire is added where light leaves the stone (one
     trace instead of three); when it stops, the picture is refined over 14 steps, each tracing red,
-    green and blue separately at slightly varied refractive indices, with sub-pixel offsets.
+    green and blue separately at slightly varied refractive indices, with sub-pixel offsets. A heart
+    is traced in its right half: light reaching the mirror carries on as its mirror image.
+  - The stones' studio is darker than the metal's, with bright lights and many small ones (sparkle and
+    fire), and the camera's own side is a little darker, as the camera and photographer are in a
+    real photo: that gives a diamond its dark-and-bright contrast instead of a glassy white. A centre
+    stone's fire is shown at 1.35 × nature's, as jewellery photographs show it.
   - Metal: physically based, in a studio of softboxes rendered once into an environment map;
     finishes as normal maps at real scale (brushed ones anisotropic); a deep, warm yellow gold, a
     rich rose and a crisp, slightly cool white. Both builders and the shop's photos, 360° videos

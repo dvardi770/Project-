@@ -26,8 +26,10 @@ describe('gem cuts', () => {
       const c = cut(key);
       expect(c.volume, key).toBeGreaterThan(0);
       for (let i = 0; i < c.positions.length; i += 3) {
+        // A heart's planes are its right half's; its left half is that half's mirror image.
+        const x = c.mirror ? Math.abs(c.positions[i]) : c.positions[i];
         for (let k = 0; k < c.planeCount; k++) {
-          const d = c.planes[k * 4] * c.positions[i] + c.planes[k * 4 + 1] * c.positions[i + 1] + c.planes[k * 4 + 2] * c.positions[i + 2] - c.planes[k * 4 + 3];
+          const d = c.planes[k * 4] * x + c.planes[k * 4 + 1] * c.positions[i + 1] + c.planes[k * 4 + 2] * c.positions[i + 2] - c.planes[k * 4 + 3];
           expect(d, key).toBeLessThan(1e-4);
         }
       }
@@ -53,6 +55,54 @@ describe('gem cuts', () => {
       const c = cut(key);
       expect(c.top - c.bottom, key).toBeGreaterThan(0.57);
       expect(c.top - c.bottom, key).toBeLessThan(0.65);
+    }
+  });
+
+  it('cut a heart as two mirror halves, with a cleft between its lobes', () => {
+    const c = cut('heart');
+    expect(c.mirror).toBe(true);
+    // The mirror is the first plane, where the stone shader looks for it.
+    expect(Array.from(c.planes.slice(0, 4))).toEqual([-1, 0, 0, 0]);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < c.positions.length; i += 3) {
+      minX = Math.min(minX, c.positions[i]); maxX = Math.max(maxX, c.positions[i]);
+      minZ = Math.min(minZ, c.positions[i + 2]); maxZ = Math.max(maxZ, c.positions[i + 2]);
+    }
+    expect(maxX - minX).toBeCloseTo(1, 1);
+    expect(maxX + minX).toBeCloseTo(0, 5);
+    expect(maxZ - minZ).toBeCloseTo(1, 1);
+    // The cleft: where the outline crosses the middle at the lobes' end, it dips below their tops.
+    const cleft = c.outline.at(0).p[1];
+    expect(cleft - minZ).toBeGreaterThan(0.06);
+    // The point, at the other end of the middle.
+    expect(c.outline.at(Math.PI).p[1]).toBeCloseTo(maxZ, 2);
+    // A heart brilliant's depth, and a 1 ct heart about 7 mm across.
+    expect(c.top - c.bottom).toBeGreaterThan(0.5);
+    expect(c.top - c.bottom).toBeLessThan(0.62);
+    expect(widthForCarats('heart', 1)).toBeGreaterThan(6.6);
+    expect(widthForCarats('heart', 1)).toBeLessThan(7.4);
+
+    // Closed (every edge shared by two triangles, across the seam too) and facing outwards.
+    const key = (i: number) => [0, 1, 2].map((k) => Math.round(c.positions[i + k] * 1e5)).join(',');
+    const edges = new Map<string, number>();
+    for (let t = 0; t < c.positions.length; t += 9) {
+      const v = [key(t), key(t + 3), key(t + 6)];
+      for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const e = [v[a], v[b]].sort().join('|'); edges.set(e, (edges.get(e) ?? 0) + 1); }
+      const p = (k: number) => [c.positions[t + k * 3], c.positions[t + k * 3 + 1], c.positions[t + k * 3 + 2]];
+      const [A, B, C] = [p(0), p(1), p(2)];
+      const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      expect(n[0] * c.normals[t] + n[1] * c.normals[t + 1] + n[2] * c.normals[t + 2]).toBeGreaterThan(0);
+    }
+    expect([...edges.values()].every((count) => count === 2)).toBe(true);
+  });
+
+  it('set a heart in every head', () => {
+    for (const head of Object.keys(HEADS)) {
+      const r = buildRing({ shape: 'heart', head, carat: 1.5 });
+      expect(r.specs.centre.label, head).toBe('Heart');
+      expect(r.specs.centre.carats, head).toBeCloseTo(1.5, 1);
+      expect(allFinite(r.metal.head.positions), head).toBe(true);
     }
   });
 
@@ -397,6 +447,7 @@ describe('CAD rings', () => {
   it('knows a stone block’s shape from its name', () => {
     expect(shapeOfName('Diamond_Oval')).toBe('oval');
     expect(shapeOfName('Diamond_Cushion')).toBe('cushion');
+    expect(shapeOfName('Diamond_Heart')).toBe('heart');
     expect(shapeOfName('Radiant 7x5')).toBe('cushion');
     expect(shapeOfName('Block 12')).toBeNull();
     // MatrixGold's baguette blocks: tapered when one end is narrower.

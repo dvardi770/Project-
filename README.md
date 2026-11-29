@@ -121,7 +121,7 @@ TEST_DATABASE_URL=postgresql://... TEST_REDIS_URL=redis://... pnpm test
 
 To try everything on your own site before offering it: `pnpm --filter @jewelry/api practice <your site>`
 on a database of its own adds a practice store with the 8 demo ring designs (drawn live: photos, 360°
-and 3D in any metal and with the chosen diamond), 48 sample diamonds, a starting markup and keys. The Docker image
+and 3D in any metal and with the chosen diamond), 51 sample diamonds, a starting markup and keys. The Docker image
 (`infra/docker/Dockerfile`) and `render.yaml` start a practice server with `PRACTICE_SITE` set. Step by
 step for WordPress: [docs/practice-wordpress.md](docs/practice-wordpress.md).
 
@@ -329,8 +329,9 @@ the design), and the widget draws everything in the shopper's browser with the r
 - The 360° and 3D frame `viewer.html?embed&design=…&metal=…&shape=…&carat=…` (`&pose=flat&still` for
   the 360°). three.js comes from jsDelivr, as for the builders.
 
-The practice store's designs are drawn this way. Shapes the engine does not cut (heart) are shown
-with the design's own stone.
+The practice store's designs are drawn this way. Every centre stone shape the shop sells is cut by
+the engine, the heart included (its two halves are mirror images, so the stone shader follows light
+across the middle into the other half); a shape it does not cut would be shown with the design's own.
 
 ### Rendered photos, 360° video and 3D
 

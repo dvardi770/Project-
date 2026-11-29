@@ -8,7 +8,7 @@ diamonds, so you can try it as a customer and as a jeweller before offering it t
 
 - **8 ring designs**: solitaire, cathedral, bezel, pavé, halo, hidden halo, three stone, vintage.
   Each comes in white, yellow and rose gold and platinum, with photos, a 360° video and live 3D.
-- **48 sample diamonds**: natural and lab-grown, in nine shapes, from 0.5 to 3 ct.
+- **51 sample diamonds**: natural and lab-grown, in ten shapes (heart included), from 0.5 to 3 ct.
 - **A starting markup** that you change in the dashboard.
 - **Real orders through WooCommerce**, paid with "Cash on delivery", so no money moves.
 

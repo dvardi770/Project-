@@ -46,6 +46,19 @@ describe('reading CAD files', () => {
     await expect(readCad(new TextEncoder().encode('not a rhino file'))).rejects.toThrow();
   });
 
+  it('a setting saved without its centre stone is a ring', async () => {
+    const setting = await readCad(file3dm([torus(9.5, 1), stone(5, 0, 0, 12)]));
+    expect(setting.kind).toBe('RING');
+    expect(setting.reason).toMatch(/^a head 3\.5 mm above the band, without its centre stone$/);
+  });
+
+  it('finds the metal when the designer left it off the Metal layers', async () => {
+    // A Gem layer exists, so the file is in MatrixGold style, but the band sits on "Default".
+    const b = await readCad(file3dm([torus(9.5, 1)], [], '', 'Default'));
+    expect(b.kind).toBe('BAND');
+    expect(b.facts.sizeMm).toEqual([2, 21, 21]);
+  });
+
   it('three-stone rings count as rings', () => {
     const facts: CadFacts = {
       sizeMm: [8.6, 23.6, 27.9], metalPieces: 8, metalVolumeMm3: 1824, metalAreaMm2: 1085, stones: 3, stoneSizesMm: [9.1, 6.5, 6.5], open: true, units: 'Millimeters',

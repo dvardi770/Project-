@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start -p 3100",
     "typecheck": "tsc -p tsconfig.json",
-    "test:e2e": "next build && tsx test/e2e.ts"
+    "test:e2e": "next build && tsx test/e2e.ts",
+    "designs:import": "tsx scripts/import-designs.ts"
   },
   "dependencies": {
     "@jewelry/db": "workspace:*",

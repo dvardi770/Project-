@@ -239,8 +239,16 @@ file is checked before it is kept (`src/lib/designs.ts`):
 | Ring or band | A ring has a centre stone (3 mm or more, a quarter larger than the rest, or 5 mm and up among at most five stones); a band has none | Uploaded as one and read as the other: kept under "Need a look", with "It's a ring" / "It's a band" buttons. |
 
 MatrixGold's layer names are used when present (metal on "Metal…", stones on "Gem…"; hidden layers are
-skipped). Files saved without render meshes still get sizes and stones, but no finger-hole check and
+skipped). Only solids count as metal (no dimensions, curves or flat helper surfaces); when the Metal layers
+do not make a ring, every solid outside the Gem layers is tried, since some designers leave the ring on
+"Default". A ring saved without its centre stone is still a ring when its head rises 3 mm or more above
+the band. Files saved without render meshes still get sizes and stones, but no finger-hole check and
 no metal volume (duplicates are then matched on the number of metal pieces instead).
+
+For big collections (a Google Drive folder synced by Drive for desktop, say), the same checks run from
+the command line: `pnpm --filter @jewelry/dashboard designs:import --store <slug> [--kind RING|BAND|AUTO]
+<folder>`, with the dashboard's `DATABASE_URL` and CAD storage settings. Without `--kind`, files under a
+top folder named "Rings" are uploaded as rings and under "Bands" as bands; sub-folders are kept.
 
 Files are kept in CAD storage, never in the database or in API responses: `CAD_STORAGE=disk` (a folder,
 `CAD_LIBRARY_DIR`, which needs a disk that survives restarts) or `CAD_STORAGE=s3` with any

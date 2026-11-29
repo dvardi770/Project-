@@ -61,11 +61,11 @@ export function disc(radius: number, thickness: number, segments = 48) {
 export type Shape = { P: number[]; I: number[] };
 
 /** A .3dm file: metal on "Metal 01", stones on "Gem" (as MatrixGold saves them). */
-export function file3dm(metal: Shape[], gems: Shape[] = [], note = ''): Uint8Array {
+export function file3dm(metal: Shape[], gems: Shape[] = [], note = '', metalLayerName = 'Metal 01'): Uint8Array {
   const doc = new r.File3dm();
   doc.settings().modelUnitSystem = r.UnitSystem.Millimeters;
   const metalLayer = new r.Layer();
-  metalLayer.name = 'Metal 01';
+  metalLayer.name = metalLayerName;
   const gemLayer = new r.Layer();
   gemLayer.name = 'Gem';
   const mi = doc.layers().add(metalLayer);

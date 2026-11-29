@@ -105,7 +105,9 @@ export async function readCad(bytes: Uint8Array): Promise<CadReading> {
     }
     const named = layers.some((l) => /^(Metal|Gem)/i.test(l.name));
 
-    const metal: { box: Box; meshes: Mesh[] }[] = [];
+    // Solids only: dimensions, curves and text are drawing helpers, and flat surfaces are not metal.
+    type Piece = { box: Box; onMetalLayer: boolean; geometry: Rhino; meshes?: Mesh[] };
+    const solids: Piece[] = [];
     const stones: Box[] = [];
     const objects = doc.objects();
     for (let i = 0; i < objects.count; i++) {
@@ -117,69 +119,70 @@ export async function readCad(bytes: Uint8Array): Promise<CadReading> {
       if (a.mode && a.mode.value === 3) continue; // inside a block definition
       const type = g.constructor.name;
       const block = type === 'InstanceReference';
-      let kind: 'metal' | 'gem' | null;
-      if (named) kind = /^Gem/i.test(layer.name) ? 'gem' : /^Metal/i.test(layer.name) ? 'metal' : null;
-      else kind = block ? 'gem' : ['Brep', 'Extrusion', 'Mesh', 'SubD'].includes(type) ? 'metal' : null;
-      if (!kind) continue;
+      const gemLayer = /^Gem/i.test(layer.name);
+      if (!block && !['Brep', 'Extrusion', 'Mesh', 'SubD'].includes(type)) continue;
       const bb = g.getBoundingBox();
       const box = { min: bb.min.map((v: number) => v * scale), max: bb.max.map((v: number) => v * scale) };
       if (!box.min.every(Number.isFinite) || !box.max.every(Number.isFinite)) continue;
-      if (kind === 'gem') stones.push(box);
-      else metal.push({ box, meshes: block ? [] : meshesOf(r, g) });
+      if (gemLayer || (block && !named)) stones.push(box);
+      else if (!block && Math.min(...sizeOf(box)) >= 0.05) solids.push({ box, onMetalLayer: /^Metal/i.test(layer.name), geometry: g });
     }
-    if (!metal.length) throw new Error('No metal was found in this file.');
 
-    const all: Box = {
-      min: [0, 1, 2].map((k) => Math.min(...metal.map((m) => m.box.min[k]!))),
-      max: [0, 1, 2].map((k) => Math.max(...metal.map((m) => m.box.max[k]!))),
-    };
-    const dims = sizeOf(all);
-    const sizeMm = [...dims].sort((a, b) => a - b).map((v) => round(v)) as [number, number, number];
-
-    let volume = 0;
-    let area = 0;
-    let meshed = true;
-    for (const m of metal) {
-      if (!m.meshes.length) { meshed = false; continue; }
-      for (const mesh of m.meshes) {
-        const s = measure(mesh);
-        volume += s.volume * scale ** 3;
-        area += s.area * scale ** 2;
+    const measureMetal = (metal: Piece[]) => {
+      const all: Box = {
+        min: [0, 1, 2].map((k) => Math.min(...metal.map((m) => m.box.min[k]!))),
+        max: [0, 1, 2].map((k) => Math.max(...metal.map((m) => m.box.max[k]!))),
+      };
+      const dims = sizeOf(all);
+      const sizeMm = [...dims].sort((a, b) => a - b).map((v) => round(v)) as [number, number, number];
+      let volume = 0;
+      let area = 0;
+      let meshed = true;
+      for (const m of metal) {
+        m.meshes ??= meshesOf(r, m.geometry);
+        if (!m.meshes.length) { meshed = false; continue; }
+        for (const mesh of m.meshes) {
+          const s = measure(mesh);
+          volume += s.volume * scale ** 3;
+          area += s.area * scale ** 2;
+        }
       }
-    }
-
-    // The finger hole: looking along the thinnest direction, the middle of the piece is empty.
-    let open: boolean | null = null;
-    if (meshed) {
-      const axis = dims.indexOf(Math.min(...dims));
-      const [u, v] = [0, 1, 2].filter((k) => k !== axis) as [number, number];
-      // A ring's head sits above the hole, so the hole is off-centre: test a few points across the middle.
-      const cu = (all.min[u]! + all.max[u]!) / 2;
-      const cv = (all.min[v]! + all.max[v]!) / 2;
-      const steps = [0.35, 0.42, 0.5, 0.58, 0.65];
-      const probes = [
-        ...steps.map((f) => [cu, all.min[v]! + f * dims[v]!] as const),
-        ...steps.map((f) => [all.min[u]! + f * dims[u]!, cv] as const),
-      ];
-      const covered = probes.map(([pu, pv]) => metal.some((m) => m.meshes.some((mesh) => covers(mesh, scale, u, v, pu, pv))));
-      open = covered.some((c) => !c);
-    }
+      // The finger hole: looking along the thinnest direction, the middle of the piece is empty.
+      let open: boolean | null = null;
+      if (meshed) {
+        const axis = dims.indexOf(Math.min(...dims));
+        const [u, v] = [0, 1, 2].filter((k) => k !== axis) as [number, number];
+        // A ring's head sits above the hole, so the hole is off-centre: test a few points across the middle.
+        const cu = (all.min[u]! + all.max[u]!) / 2;
+        const cv = (all.min[v]! + all.max[v]!) / 2;
+        const steps = [0.35, 0.42, 0.5, 0.58, 0.65];
+        const probes = [
+          ...steps.map((f) => [cu, all.min[v]! + f * dims[v]!] as const),
+          ...steps.map((f) => [all.min[u]! + f * dims[u]!, cv] as const),
+        ];
+        const covered = probes.map(([pu, pv]) => metal.some((m) => m.meshes!.some((mesh) => covers(mesh, scale, u, v, pu, pv))));
+        open = covered.some((c) => !c);
+      }
+      return { sizeMm, metalPieces: metal.length, metalVolumeMm3: meshed ? round(volume, 0.1) : null, metalAreaMm2: meshed ? round(area, 0.1) : null, open };
+    };
 
     const stoneSizesMm = stones
       .map((b) => { const s = sizeOf(b).sort((x, y) => y - x); return round(s[0]!); })
       .sort((a, b) => b - a)
       .slice(0, 12);
 
-    const facts: CadFacts = {
-      sizeMm,
-      metalPieces: metal.length,
-      metalVolumeMm3: meshed ? round(volume, 0.1) : null,
-      metalAreaMm2: meshed ? round(area, 0.1) : null,
-      stones: stones.length,
-      stoneSizesMm,
-      open,
-      units: unitName,
-    };
+    const factsOf = (metal: Piece[]): CadFacts => ({ ...measureMetal(metal), stones: stones.length, stoneSizesMm, units: unitName });
+
+    // MatrixGold files keep the metal on "Metal" layers. Some designers leave it elsewhere (the
+    // "Default" layer, say) and use the Metal layer for helpers: when the Metal layers do not make a
+    // ring, every solid outside the Gem layers is tried.
+    const onMetal = named ? solids.filter((m) => m.onMetalLayer) : solids;
+    let facts = onMetal.length ? factsOf(onMetal) : null;
+    if ((!facts || classify(facts).kind === 'OTHER') && onMetal.length < solids.length) {
+      const wider = factsOf(solids);
+      if (!facts || classify(wider).kind !== 'OTHER') facts = wider;
+    }
+    if (!facts) throw new Error('No metal was found in this file.');
     return { facts, ...classify(facts) };
   } finally {
     doc.delete?.();
@@ -206,14 +209,15 @@ function covers(m: Mesh, scale: number, u: number, v: number, pu: number, pv: nu
 }
 
 /**
- * Ring, band or something else. A ring or band is 13–40 mm across in both large directions and
- * open in the middle. A ring has a centre stone (at least 3 mm, a quarter bigger than the rest, or
- * 5 mm and up among at most five stones, as in a three-stone ring);
+ * Ring, band or something else. A ring or band is 13–40 mm across in both large directions (and at
+ * most 30 mm along the finger) and open in the middle. A ring has a centre stone (at least 3 mm, a quarter bigger than the rest, or
+ * 5 mm and up among at most five stones, as in a three-stone ring) or a head rising 3 mm or more
+ * above the band (a setting saved without its stone);
  * a band has none: plain, or stones all of a size (eternity and half-eternity bands).
  */
 export function classify(f: CadFacts): { kind: CadKind; reason: string } {
   const [thin, mid, big] = f.sizeMm;
-  if (mid < 13 || big > 40 || thin > 18) {
+  if (mid < 13 || big > 40 || thin > 30) {
     return { kind: 'OTHER', reason: `${big.toFixed(1)} × ${mid.toFixed(1)} × ${thin.toFixed(1)} mm is not the size of a ring` };
   }
   if (f.open === false) return { kind: 'OTHER', reason: 'there is no finger hole in the middle' };
@@ -223,6 +227,8 @@ export function classify(f: CadFacts): { kind: CadKind; reason: string } {
   if (centre) {
     return { kind: 'RING', reason: `a ${first!.toFixed(1)} mm centre stone` };
   }
+  // A head rising above the band, with no centre stone placed in it: a setting.
+  if (big - mid >= 3) return { kind: 'RING', reason: `a head ${(big - mid).toFixed(1)} mm above the band, without its centre stone` };
   if (!f.stones) return { kind: 'BAND', reason: 'plain metal, no stones' };
   return { kind: 'BAND', reason: `${f.stones} stones of about the same size, no centre stone` };
 }

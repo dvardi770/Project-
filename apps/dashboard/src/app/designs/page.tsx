@@ -1,0 +1,166 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { prisma } from '@jewelry/db';
+import { Shell } from '../../components/Shell';
+import type { CadFacts } from '../../lib/cad';
+import { FORMAT_LABEL, KIND_LABEL, STATUS_LABEL, librarySummary, listDesigns, type LibraryView } from '../../lib/designs';
+import { requireTenant } from '../../lib/session';
+import { removeDesignAction, settleKindAction } from './actions';
+import { Uploader } from './Uploader';
+
+export const metadata: Metadata = { title: 'Designs' };
+
+const VIEWS: { view: LibraryView; label: string }[] = [
+  { view: 'rings', label: 'Rings' },
+  { view: 'bands', label: 'Bands' },
+  { view: 'check', label: 'Need a look' },
+  { view: 'skipped', label: 'Skipped' },
+];
+
+const day = (date: Date) => date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function mb(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  if (bytes < 1e5) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
+  return `${(bytes / 1e6).toFixed(bytes >= 1e7 ? 0 : 1)} MB`;
+}
+
+function describe(facts: CadFacts | null): string {
+  if (!facts) return '';
+  const [, mid, big] = facts.sizeMm;
+  if (facts.format === 'stl') return `${big.toFixed(1)} × ${mid.toFixed(1)} mm`;
+  const stones = facts.stones === 0 ? 'no stones' : facts.stones === 1 ? '1 stone' : `${facts.stones} stones`;
+  const centre = facts.stoneSizesMm[0] ? `, largest ${facts.stoneSizesMm[0].toFixed(1)} mm` : '';
+  return `${big.toFixed(1)} × ${mid.toFixed(1)} mm, ${stones}${centre}`;
+}
+
+export default async function DesignsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const tenant = await requireTenant();
+  const requested = (await searchParams).view;
+  const view: LibraryView = VIEWS.some((v) => v.view === requested) ? (requested as LibraryView) : 'rings';
+  const [summary, rows] = await Promise.all([librarySummary(prisma, tenant.id), listDesigns(prisma, tenant.id, view)]);
+  const count: Record<LibraryView, number> = { rings: summary.rings, bands: summary.bands, check: summary.check, skipped: summary.skipped };
+
+  return (
+    <Shell tenant={tenant} current="/designs">
+      <h1>Designs</h1>
+      <p className="lede">
+        Your ring and band CAD files (Rhino .3dm and STL). {plural(summary.rings, 'ring')} and {plural(summary.bands, 'band')} in the library
+        {summary.otherFormats ? `, ${summary.otherFormats} of them also in a second format` : ''}
+        {summary.bytes ? `, ${mb(summary.bytes)}` : ''}.
+      </p>
+
+      <Uploader />
+
+      <nav className="tabs" aria-label="Library">
+        {VIEWS.map((v) => (
+          <Link key={v.view} href={`/designs?view=${v.view}`} aria-current={v.view === view ? 'page' : undefined}>
+            {v.label} <span className="count">{count[v.view]}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {rows.length === 0 ? (
+        <div className="card">
+          <p className="muted" style={{ margin: 0 }}>
+            {view === 'check'
+              ? 'Nothing needs a look.'
+              : view === 'skipped'
+                ? 'No files were skipped.'
+                : `No ${view} yet. Add files above.`}
+          </p>
+        </div>
+      ) : (
+        <div className="card table-wrap" style={{ padding: 0 }}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Design</th>
+                <th scope="col">What it is</th>
+                <th scope="col">{view === 'skipped' ? 'Why it was skipped' : 'Status'}</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <span className="order-main">
+                      <strong>{r.name}</strong>
+                      {r.folder ? <span className="muted small">{r.folder}</span> : null}
+                      <span className="muted small">
+                        {FORMAT_LABEL[r.format]} · added {day(r.createdAt)} · {mb(r.sizeBytes)}
+                      </span>
+                      {r.duplicates.map((d) => (
+                        <span key={d.id} className="small">
+                          Also as {FORMAT_LABEL[d.format]}:{' '}
+                          <a href={`/api/designs/${d.id}/file`} aria-label={`Download ${r.name} as ${FORMAT_LABEL[d.format]}`}>
+                            download
+                          </a>
+                        </span>
+                      ))}
+                    </span>
+                  </td>
+                  <td>
+                    <span className="order-main">
+                      <strong>{KIND_LABEL[r.kind]}</strong>
+                      <span className="small">{describe(r.facts as unknown as CadFacts | null)}</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span className="order-main">
+                      <span className={`badge ${r.status === 'READY' ? 'ok' : r.status === 'CHECK_KIND' ? 'warn' : ''}`}>{STATUS_LABEL[r.status]}</span>
+                      <span className="muted small">
+                        {r.status === 'DUPLICATE'
+                          ? r.duplicateOf
+                            ? `Same as “${r.duplicateOf.name}”${r.duplicateOf.folder ? ` in ${r.duplicateOf.folder}` : ''}`
+                            : 'The other file was removed'
+                          : r.status === 'CHECK_KIND'
+                            ? `Uploaded as ${r.chosenKind === 'RING' ? 'a ring' : 'a band'}, but reads as ${r.kind === 'RING' ? 'a ring' : 'a band'}: ${r.kindReason}`
+                            : r.kindReason}
+                      </span>
+                    </span>
+                  </td>
+                  <td>
+                    <div className="row-actions">
+                      {r.status === 'CHECK_KIND' ? (
+                        <>
+                          <form action={settleKindAction}>
+                            <input type="hidden" name="id" value={r.id} />
+                            <button type="submit" name="kind" value="RING" className="btn small">
+                              It’s a ring
+                            </button>
+                          </form>
+                          <form action={settleKindAction}>
+                            <input type="hidden" name="id" value={r.id} />
+                            <button type="submit" name="kind" value="BAND" className="btn small">
+                              It’s a band
+                            </button>
+                          </form>
+                        </>
+                      ) : null}
+                      {r.storageKey ? (
+                        <a className="btn small ghost" href={`/api/designs/${r.id}/file`}>
+                          Download
+                        </a>
+                      ) : null}
+                      <form action={removeDesignAction}>
+                        <input type="hidden" name="id" value={r.id} />
+                        <button type="submit" className="linklike" aria-label={`Remove ${r.name}`}>
+                          Remove
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {rows.length >= 300 ? <p className="muted small">Showing the 300 most recent.</p> : null}
+    </Shell>
+  );
+}

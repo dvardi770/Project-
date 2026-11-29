@@ -15,7 +15,10 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { PrismaClient } from '@jewelry/db';
+import { band, disc, file3dm, loadRhino, ring, stl, torus, zipOf } from './cad-fixtures';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -134,6 +137,8 @@ const next = spawn(process.execPath, [require.resolve('next/dist/bin/next'), 'st
     STRIPE_WEBHOOK_SECRET: WHSEC,
     STRIPE_API_BASE: `http://localhost:${stripePort}`,
     BILLING_PRICE_USD: '99.00',
+    CAD_STORAGE: 'disk',
+    CAD_LIBRARY_DIR: mkdtempSync(join(tmpdir(), 'e2e-cad-')),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -158,6 +163,17 @@ page.on('pageerror', (e) => pageErrors.push(e.message));
 const shot = async (name: string) => {
   if (shots) await page.screenshot({ path: join(shots, `dashboard-${name}.png`), fullPage: true });
 };
+/** Waits (up to 15 s) until the element's text matches: the page refreshes its lists after uploads. */
+async function waitForText(locator: import('playwright').Locator, pattern: RegExp): Promise<void> {
+  const until = Date.now() + 15_000;
+  let text = '';
+  while (Date.now() < until) {
+    text = await locator.innerText().catch(() => '');
+    if (pattern.test(text)) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.match(text, pattern);
+}
 let passed = 0;
 const step = (name: string) => {
   passed++;
@@ -285,6 +301,76 @@ try {
   assert.equal(anonymous.status, 303);
   assert.match(anonymous.headers.get('location') ?? '', /\/login$/);
   step('billing actions refuse cross-site and signed-out requests');
+
+  // ── Designs ──
+  await loadRhino();
+  const solitaire = Buffer.from(ring(6.5, 'v1'));
+  const solitaireFinal = Buffer.from(ring(6.5, 'v2'));
+  const files = [
+    { name: 'Solitaire.3dm', buffer: solitaire },
+    { name: 'Solitaire (1).3dm', buffer: solitaire },
+    { name: 'Solitaire final.3dm', buffer: solitaireFinal },
+    { name: 'Two carat.3dm', buffer: Buffer.from(ring(8)) },
+    { name: 'Plain band.3dm', buffer: Buffer.from(band()) },
+    { name: 'Pendant.3dm', buffer: Buffer.from(file3dm([disc(10, 2)])) },
+    { name: 'notes.txt', buffer: Buffer.from('not a design') },
+  ].map((f) => ({ ...f, mimeType: 'application/octet-stream' }));
+  await page.goto(`${APP}/designs`);
+  await page.getByLabel('Rings', { exact: true }).check();
+  const picker = page.locator('input[type=file][accept=".3dm,.stl,.zip"]');
+  await picker.setInputFiles(files);
+  await page.getByText('Done: 6 files checked.').waitFor({ timeout: 60_000 });
+  const log = await page.locator('.upload-log').innerText();
+  // Two saves of one design, checked side by side: whichever is read first is kept.
+  const kept = /Solitaire final\s+Added as a ring/.test(log) ? 'Solitaire final' : 'Solitaire';
+  const copy = kept === 'Solitaire' ? 'Solitaire final' : 'Solitaire';
+  assert.match(log, new RegExp(`(^|\\n)${kept}\\s+Added as a ring \\(a 6\\.5 mm centre stone\\)`));
+  assert.match(log, new RegExp(`(^|\\n)${copy}\\s+Skipped: the same design as “${kept}”`));
+  assert.match(log, /Solitaire \(1\)\s+The same file as “Solitaire”, already in this upload/);
+  assert.match(log, /Plain band\s+Added, but it reads as a band/);
+  assert.match(log, /Pendant\s+Skipped: not a ring or band \(there is no finger hole in the middle\)/);
+  assert.match(await page.locator('.uploader [role=alert]').innerText(), /Left out 1 file that is not \.3dm, STL or \.zip\./);
+  await waitForText(page.locator('.tabs'), /Rings 2[\s\S]*Bands 0[\s\S]*Need a look 1[\s\S]*Skipped 2/);
+  await shot('designs');
+  step('the Designs page adds rings, and skips the same file, copies of a design and what is not a ring');
+
+  await page.getByRole('link', { name: /^Need a look/ }).click();
+  await page.getByRole('button', { name: 'It’s a band' }).click();
+  await page.getByText('Nothing needs a look.').waitFor();
+  await waitForText(page.locator('.tabs'), /Bands 1/);
+  await page.getByRole('link', { name: /^Rings/ }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('row', { name: new RegExp(`^${kept}\\b`) }).getByRole('link', { name: 'Download' }).click();
+  const downloaded = await (await download).path();
+  const { readFileSync } = await import('node:fs');
+  assert.equal(createHash('sha256').update(readFileSync(downloaded)).digest('hex'), createHash('sha256').update(kept === 'Solitaire' ? solitaire : solitaireFinal).digest('hex'));
+  assert.equal((await db.cadFile.count({ where: { tenantId: tenant.id } })), 5);
+  step('an unsure file is settled as a band; a kept file downloads exactly as uploaded');
+
+  // A .zip with the band's STL (the same shape as Plain band.3dm) and a note.
+  await page.getByLabel('Bands', { exact: true }).check();
+  await picker.setInputFiles([
+    {
+      name: 'Band exports.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zipOf([
+        { path: 'Plain band.stl', bytes: stl([torus(9.5, 1)]) },
+        { path: 'readme.txt', bytes: Buffer.from('exported from Rhino') },
+      ])),
+    },
+  ]);
+  await page.getByText('Done: 1 file checked.').waitFor({ timeout: 60_000 });
+  assert.match(await page.locator('.upload-log').innerText(), /Plain band \(STL\)\s+Kept with “Plain band” as its STL/);
+  assert.match(await page.locator('.uploader [role=alert]').innerText(), /Left out 1 file that is not \.3dm or STL inside \.zip archives\./);
+  await page.getByRole('link', { name: /^Bands/ }).click();
+  const bandRow = page.getByRole('row', { name: /^Plain band\b/ });
+  await waitForText(bandRow, /\.3dm · added[\s\S]*Also as STL: download/);
+  const stlDownload = page.waitForEvent('download');
+  await bandRow.getByRole('link', { name: 'Download Plain band as STL' }).click();
+  assert.match((await stlDownload).suggestedFilename(), /^Plain band\.stl$/);
+  await waitForText(page.locator('.lede'), /1 of them also in a second format/);
+  await shot('designs-bands');
+  step('a .zip is unpacked; a band’s STL is kept with its .3dm and downloads as .stl');
 
   await page.goto(`${APP}/fulfillment`);
   await page.getByRole('button', { name: 'Sign out' }).click();

@@ -85,3 +85,15 @@ services:
       # Shown on the Billing page; keep it the same as the API's.
       - key: TRANSACTION_FEE_PERCENT
         value: "3"
+      # Design library: the free plan has no lasting disk, so keep .3dm files in a private
+      # S3-compatible bucket (e.g. Cloudflare R2). Without these, uploads are lost on restart.
+      - key: CAD_STORAGE
+        value: s3
+      - key: CAD_S3_ENDPOINT
+        sync: false
+      - key: CAD_S3_BUCKET
+        sync: false
+      - key: CAD_S3_ACCESS_KEY_ID
+        sync: false
+      - key: CAD_S3_SECRET_ACCESS_KEY
+        sync: false

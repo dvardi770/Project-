@@ -263,6 +263,7 @@ model Tenant {
   castingOrders    CastingOrder[]
   checkoutSessions CheckoutSession[]
   platformCharges  PlatformCharge[]
+  cadFiles         CadFile[]
 
   @@unique([platformType, platformStoreId])
   @@index([subscriptionStatus])
@@ -813,4 +814,75 @@ model MetalPrice {
 
   @@index([metal, fetchedAt(sort: Desc)])
   @@map("metal_prices")
+}
+
+/// What a CAD file was taken for: a ring (centre stone), a band, or neither.
+enum CadKind {
+  RING
+  BAND
+  OTHER
+}
+
+enum CadFileStatus {
+  /// In the library.
+  READY
+  /// The same design as another file in the library (re-saved, renamed or copied); kept aside.
+  DUPLICATE
+  /// Uploaded as one kind but reads as the other: someone should look.
+  CHECK_KIND
+  /// Not a ring or a band (a pendant, earrings, a part); not stored.
+  NOT_A_RING
+  /// Not a Rhino file that could be read; not stored.
+  UNREADABLE
+  /// The same design as a kept file, in another format (its STL, or its .3dm): kept with that file.
+  OTHER_FORMAT
+}
+
+/// A design file's format: Rhino (.3dm, with layers and stones) or STL (a mesh of the metal).
+enum CadFormat {
+  RHINO
+  STL
+}
+
+/// A ring or band CAD file (Rhino / MatrixGold .3dm, or STL) in a store's design library. The file itself is
+/// in CAD storage (CAD_STORAGE: a disk folder or an S3-compatible bucket), never in the database,
+/// and never in an API response.
+model CadFile {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String        @db.Uuid
+  /// The file's name without .3dm, and the folder it came from (e.g. "Rings/Solitaires").
+  name          String
+  folder        String?
+  /// What it was uploaded as (null: let the reader decide) and what the reader took it for.
+  chosenKind    CadKind?
+  kind          CadKind
+  kindReason    String
+  status        CadFileStatus
+  format        CadFormat     @default(RHINO)
+  sha256        String        @db.Char(64)
+  sizeBytes     Int
+  /// Where the file is kept in CAD storage; null for files that were not kept.
+  storageKey    String?
+  /// What the reader found (apps/dashboard/src/lib/cad.ts: sizes, metal, stones).
+  facts         Json?
+  /// For finding the same design quickly: number of stones, the largest size and the metal volume.
+  stoneCount    Int?
+  sizeMaxMm     Decimal?      @db.Decimal(6, 2)
+  /// Metal volume (mm³): finds the same design in a file saved turned another way.
+  volumeMm3     Decimal?      @db.Decimal(10, 1)
+  /// DUPLICATE: the kept file it copies. OTHER_FORMAT: the design it is another format of.
+  duplicateOfId String?       @db.Uuid
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  duplicateOf CadFile?  @relation("CadDuplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates  CadFile[] @relation("CadDuplicates")
+
+  /// The same bytes are one file per store.
+  @@unique([tenantId, sha256])
+  @@index([tenantId, sizeMaxMm])
+  @@index([tenantId, volumeMm3])
+  @@index([tenantId, status, createdAt(sort: Desc)])
+  @@map("cad_files")
 }

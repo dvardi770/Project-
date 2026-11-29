@@ -15,7 +15,10 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { PrismaClient } from '@jewelry/db';
+import { band, disc, file3dm, loadRhino, ring } from './cad-fixtures';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -134,6 +137,8 @@ const next = spawn(process.execPath, [require.resolve('next/dist/bin/next'), 'st
     STRIPE_WEBHOOK_SECRET: WHSEC,
     STRIPE_API_BASE: `http://localhost:${stripePort}`,
     BILLING_PRICE_USD: '99.00',
+    CAD_STORAGE: 'disk',
+    CAD_LIBRARY_DIR: mkdtempSync(join(tmpdir(), 'e2e-cad-')),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -285,6 +290,47 @@ try {
   assert.equal(anonymous.status, 303);
   assert.match(anonymous.headers.get('location') ?? '', /\/login$/);
   step('billing actions refuse cross-site and signed-out requests');
+
+  // ── Designs ──
+  await loadRhino();
+  const solitaire = Buffer.from(ring(6.5, 'v1'));
+  const files = [
+    { name: 'Solitaire.3dm', buffer: solitaire },
+    { name: 'Solitaire (1).3dm', buffer: solitaire },
+    { name: 'Solitaire final.3dm', buffer: Buffer.from(ring(6.5, 'v2')) },
+    { name: 'Two carat.3dm', buffer: Buffer.from(ring(8)) },
+    { name: 'Plain band.3dm', buffer: Buffer.from(band()) },
+    { name: 'Pendant.3dm', buffer: Buffer.from(file3dm([disc(10, 2)])) },
+    { name: 'notes.txt', buffer: Buffer.from('not a design') },
+  ].map((f) => ({ ...f, mimeType: 'application/octet-stream' }));
+  await page.goto(`${APP}/designs`);
+  await page.getByLabel('Rings', { exact: true }).check();
+  await page.locator('input[type=file][accept=".3dm"]').setInputFiles(files);
+  await page.getByText('Done: 6 files checked.').waitFor({ timeout: 60_000 });
+  const log = await page.locator('.upload-log').innerText();
+  assert.match(log, /Solitaire\s+Added as a ring \(a 6\.5 mm centre stone\)/);
+  assert.match(log, /Solitaire\s+Already in your library/);
+  assert.match(log, /Solitaire final\s+Skipped: the same design as “Solitaire”/);
+  assert.match(log, /Plain band\s+Added, but it reads as a band/);
+  assert.match(log, /Pendant\s+Skipped: not a ring or band \(there is no finger hole in the middle\)/);
+  assert.match(await page.locator('.uploader [role=alert]').innerText(), /Left out 1 file that is not \.3dm\./);
+  await page.getByRole('link', { name: /^Rings/ }).waitFor();
+  assert.match(await page.locator('.tabs').innerText(), /Rings 2[\s\S]*Bands 0[\s\S]*Need a look 1[\s\S]*Skipped 2/);
+  await shot('designs');
+  step('the Designs page adds rings, and skips the same file, copies of a design and what is not a ring');
+
+  await page.getByRole('link', { name: /^Need a look/ }).click();
+  await page.getByRole('button', { name: 'It’s a band' }).click();
+  await page.getByText('Nothing needs a look.').waitFor();
+  assert.match(await page.locator('.tabs').innerText(), /Bands 1/);
+  await page.getByRole('link', { name: /^Rings/ }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('row', { name: /^Solitaire\b/ }).getByRole('link', { name: 'Download' }).click();
+  const downloaded = await (await download).path();
+  const { readFileSync } = await import('node:fs');
+  assert.equal(createHash('sha256').update(readFileSync(downloaded)).digest('hex'), createHash('sha256').update(solitaire).digest('hex'));
+  assert.equal((await db.cadFile.count({ where: { tenantId: tenant.id } })), 5);
+  step('an unsure file is settled as a band; a kept file downloads exactly as uploaded');
 
   await page.goto(`${APP}/fulfillment`);
   await page.getByRole('button', { name: 'Sign out' }).click();

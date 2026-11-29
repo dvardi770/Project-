@@ -38,11 +38,15 @@ diamond feeds (Nivoda, RapNet) through an embeddable ring builder.
 │   │   │   ├── markup-settings/    # markup by carat tier and stone origin
 │   │   │   ├── fulfillment/        # order history, "Fulfill Casting via Platform Foundry"
 │   │   │   ├── billing/            # subscription status, subscribe, manage
-│   │   │   └── api/billing/        # subscribe, portal, Stripe + Shopify webhooks, Shopify return
+│   │   │   ├── designs/            # design library: upload ring and band .3dm files, duplicate checks
+│   │   │   └── api/                # billing (subscribe, portal, webhooks), designs (check, upload, download)
 │   │   ├── src/lib/
 │   │   │   ├── billing.ts          # Shopify Billing API + Stripe Subscriptions
 │   │   │   ├── markup.ts           # matrix <-> MarkupRule rows
 │   │   │   ├── fulfillment.ts      # order list, release to the foundry
+│   │   │   ├── cad.ts              # reads .3dm files: size, metal, stones; ring, band or neither
+│   │   │   ├── cad-storage.ts      # where design files are kept: a folder or an S3-compatible bucket
+│   │   │   ├── designs.ts          # the library: duplicate checks, kinds, listing
 │   │   │   └── session.ts          # signed session cookie
 │   │   └── test/                   # database-backed tests + browser test
 │   ├── ring-lab/               # 3D: ring and band builders, CAD configurator, render studio (see its README)
@@ -218,6 +222,33 @@ See `apps/dashboard/.env.example`. A merchant signs in with their account's secr
   confirmed order into production at the vendor named by `PLATFORM_FOUNDRY_NAME` and starts its first
   production step. Orders on hold show the reason and cannot be sent until that is resolved.
 - **Billing** shows the subscription and starts or manages it.
+- **Designs** is the store's library of ring and band CAD files (Rhino / MatrixGold `.3dm`). See below.
+
+### Design library
+
+The Designs page takes many `.3dm` files at once: chosen one by one, a whole folder with its
+sub-folders, or dropped onto the page. The store says whether they are rings, bands or mixed. Each
+file is checked before it is kept (`src/lib/designs.ts`):
+
+| Check | How | What happens |
+| --- | --- | --- |
+| The same file again | SHA-256 of the bytes. The page hashes files in the browser and asks first, so known files are not even sent. | Nothing new is saved ("Already in your library"). |
+| Not a readable Rhino file | rhino3dm cannot open it, or it has no metal | Recorded under Skipped, not kept. |
+| Not a ring or band | The metal must be 13–40 mm across and open in the middle (a finger hole), read from the render meshes saved in the file | Recorded under Skipped, not kept. |
+| The same design re-saved, renamed or copied | Same number of stones, same size to 0.25 mm, same stone sizes to 0.1 mm, same metal volume to 1.5% | Recorded as a duplicate of the kept file, not kept. Another ring size or centre stone is a different design. |
+| Ring or band | A ring has a centre stone (3 mm or more, a quarter larger than the rest, or 5 mm and up among at most five stones); a band has none | Uploaded as one and read as the other: kept under "Need a look", with "It's a ring" / "It's a band" buttons. |
+
+MatrixGold's layer names are used when present (metal on "Metal…", stones on "Gem…"; hidden layers are
+skipped). Files saved without render meshes still get sizes and stones, but no finger-hole check and
+no metal volume (duplicates are then matched on the number of metal pieces instead).
+
+Files are kept in CAD storage, never in the database or in API responses: `CAD_STORAGE=disk` (a folder,
+`CAD_LIBRARY_DIR`, which needs a disk that survives restarts) or `CAD_STORAGE=s3` with any
+S3-compatible private bucket (Cloudflare R2, Backblaze B2, Amazon S3): `CAD_S3_ENDPOINT`,
+`CAD_S3_BUCKET`, `CAD_S3_REGION` (default `auto`), `CAD_S3_ACCESS_KEY_ID`, `CAD_S3_SECRET_ACCESS_KEY`.
+Render's free plan has no lasting disk, so use a bucket there. Requests are signed in
+`cad-storage.ts` (checked against Amazon's published Signature Version 4 example), not tried against a
+real bucket.
 
 ### Billing setup
 
@@ -264,7 +295,8 @@ errors are retried, then the charge is marked `FAILED` with the reason. The Bill
 month's charges and their status. Checked against Stripe's and Shopify's published APIs and tested with
 stand-ins, not with real accounts.
 
-Tests: `TEST_DATABASE_URL=... pnpm test` covers billing, fees, markup and fulfilment;
+Tests: `TEST_DATABASE_URL=... pnpm test` covers billing, fees, markup, fulfilment and the design library
+(with small `.3dm` files made by `test/cad-fixtures.ts`);
 `TEST_DATABASE_URL=... pnpm --filter @jewelry/dashboard test:e2e` drives the built app in a browser.
 
 ## Background worker

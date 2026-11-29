@@ -6,6 +6,7 @@ import { hasActiveSubscription } from '../lib/session';
 
 const LINKS = [
   ['/fulfillment', 'Orders'],
+  ['/designs', 'Designs'],
   ['/markup-settings', 'Markup'],
   ['/billing', 'Billing'],
 ] as const;

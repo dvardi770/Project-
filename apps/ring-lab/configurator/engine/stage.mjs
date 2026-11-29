@@ -133,7 +133,10 @@ const gemFragment = /* glsl */`
         if (spread > 0.0) {
           vec3 outR = refract(dir, n, eta - spread);
           vec3 outB = refract(dir, n, eta + spread);
-          c = vec3(studio(outR).r, studio(outDir).g, dot(outB, outB) > 0.0 ? studio(outB).b : 0.0);
+          // Where blue light cannot leave this facet it goes on inside and leaves near by; the
+          // green ray's colour stands in for it (counting it as lost tints the stone yellow).
+          vec3 g = studio(outDir);
+          c = vec3(studio(outR).r, g.g, dot(outB, outB) > 0.0 ? studio(outB).b : g.b);
         } else {
           c = studio(outDir);
         }

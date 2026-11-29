@@ -33,7 +33,8 @@ export async function builderRoutes(app: FastifyInstance, deps: AppDeps): Promis
     }
     // The pages are written as fragments (the artifact host wraps them); make a whole document.
     if (!/^\s*<!doctype/i.test(body)) {
-      body = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+      // Always light: browsers that darken pages on their own leave a page marked "only light" alone.
+      body = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<meta name="color-scheme" content="only light">\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
     }
     return reply.headers(headers).type('text/html; charset=utf-8').send(body);
   });

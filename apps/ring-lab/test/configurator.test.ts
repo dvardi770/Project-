@@ -441,6 +441,21 @@ describe('poses for photos and the 360° video', () => {
       expect(headLow, head).toBeLessThan(0.05);
     }
   });
+
+  it('lays a heart point down: on its other side, the head towards +z', () => {
+    const ring = buildRing({ head: 'four-prong', shank: 'classic', shape: 'heart', carat: 1.5 });
+    const design = asDesign(ring);
+    const lying = posed(design, restingPose(design, ring.frame.radius + 0.3, { pointDown: true }));
+    const m = lying.groups[0].matrix;
+    // The stone's +z (its point) now runs down the picture, and the head points along +z.
+    expect(m[9]).toBeLessThan(-0.7);
+    expect(m[6]).toBeGreaterThan(0.7);
+    const pts = samplePoints(lying) as number[][];
+    expect(Math.min(...pts.map((p) => p[1]))).toBeCloseTo(0, 3);
+    const upright = samplePoints(design) as number[][];
+    const headLow = Math.min(...pts.filter((_, i) => upright[i][1] > ring.frame.radius + 0.3).map((p) => p[1]));
+    expect(headLow).toBeLessThan(0.05);
+  });
 });
 
 describe('CAD rings', () => {

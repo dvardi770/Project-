@@ -33,12 +33,15 @@ export function samplePoints(design, step = 7) {
 /**
  * The matrix that lays an upright design on its side, resting on the floor (y = 0) on both its
  * band and its head. `headAbove`: points higher than this (upright) count as the head.
+ * `pointDown`: lie on the other side, so the stone's +z end (a heart's point) is at the bottom of
+ * the picture; the head then points along +z instead of −z.
  */
-export function restingPose(design, headAbove) {
+export function restingPose(design, headAbove, { pointDown = false } = {}) {
   const pts = samplePoints(design);
   const head = pts.filter((p) => p[1] > headAbove), band = pts.filter((p) => p[1] <= headAbove);
-  // Finger axis up: the head now points along −z. Tipping by a about x lowers or raises it.
-  const posed = (a) => multiply(rotX(a), rotX(-Math.PI / 2));
+  // Finger axis upright: the head now points along −z (+z when pointDown). Tipping by a about x
+  // lowers or raises it.
+  const posed = (a) => multiply(rotX(a), rotX(pointDown ? Math.PI / 2 : -Math.PI / 2));
   const lowest = (list, m) => list.reduce((lo, p) => Math.min(lo, transform(m, p)[1]), Infinity);
   const gap = (a) => { const m = posed(a); return lowest(head, m) - lowest(band, m); };
   let lo = -Math.PI / 4, hi = Math.PI / 4;

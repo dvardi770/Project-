@@ -1,20 +1,12 @@
 <title>Ring Builder</title>
+<meta name="color-scheme" content="only light">
 <meta name="description" content="Design an engagement ring in live 3D: stone shape, carat, gem, head, band and metals.">
 <style>
   :root {
     --bg: #ffffff; --ink: #1d1c1a; --muted: #6f6a64; --faint: #a39d96; --line: #e9e5df; --chip: #f6f4f1;
     --accent: #8a6a3f; --accent-soft: #f3ede4; --stage: #ffffff; --icon-bg: #ffffff; --focus: #1d1c1a;
-    color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #151514; --ink: #f1eee9; --muted: #b3ada5; --faint: #8a847c; --line: #2c2a27; --chip: #201f1d;
-      --accent: #d4b07a; --accent-soft: #2a241b; --stage: #1b1b1a; --icon-bg: #151514; --focus: #f1eee9; color-scheme: dark;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #151514; --ink: #f1eee9; --muted: #b3ada5; --faint: #8a847c; --line: #2c2a27; --chip: #201f1d;
-    --accent: #d4b07a; --accent-soft: #2a241b; --stage: #1b1b1a; --icon-bg: #151514; --focus: #f1eee9; color-scheme: dark;
+    /* Always light, whatever the device's setting: the store's pages are light. */
+    color-scheme: only light;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--ink); }
@@ -450,7 +442,6 @@ try {
   document.getElementById('loading').textContent = 'This browser cannot show 3D. Try a recent Chrome, Safari or Firefox.';
   throw e;
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => stage.setBackground(getComputedStyle(document.documentElement).getPropertyValue('--stage').trim()));
 update();
 requestAnimationFrame(() => requestAnimationFrame(() => { document.getElementById('loading').hidden = true; }));
 // Compile the other stones' shaders in the background, so the first change does not pause.

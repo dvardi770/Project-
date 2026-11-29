@@ -1,20 +1,12 @@
 <title>Band Builder</title>
+<meta name="color-scheme" content="only light">
 <meta name="description" content="Design a pair of wedding bands in live 3D: profile, width, shape, metals, finishes, diamonds and engraving.">
 <style>
   :root {
     --bg: #ffffff; --ink: #1d1c1a; --muted: #6f6a64; --faint: #a39d96; --line: #e9e5df; --chip: #f6f4f1;
     --accent: #a9874f; --accent-soft: #f5efe5; --stage: #ffffff; --focus: #1d1c1a; --card: #faf7f2;
-    color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #151514; --ink: #f1eee9; --muted: #b3ada5; --faint: #8a847c; --line: #2c2a27; --chip: #201f1d;
-      --accent: #d4b07a; --accent-soft: #2a241b; --stage: #1b1b1a; --focus: #f1eee9; --card: #1d1c1a; color-scheme: dark;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #151514; --ink: #f1eee9; --muted: #b3ada5; --faint: #8a847c; --line: #2c2a27; --chip: #201f1d;
-    --accent: #d4b07a; --accent-soft: #2a241b; --stage: #1b1b1a; --focus: #f1eee9; --card: #1d1c1a; color-scheme: dark;
+    /* Always light, whatever the device's setting: the store's pages are light. */
+    color-scheme: only light;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--ink); }

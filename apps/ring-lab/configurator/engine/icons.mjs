@@ -13,10 +13,12 @@ export function shapeIcon(shape, span = 30) {
   const c = cut(shape);
   const longest = Math.max(1, c.ratio);
   const k = span / longest;
+  // A cut's +z (a pear's point) is drawn upwards; a heart is drawn as hearts are, point down.
+  const up = shape === 'heart' ? -1 : 1;
   const at = (t, s = 1) => {
     const { p } = c.outline.at(t);
     const cx = c.outline.centre?.[0] ?? 0, cz = c.outline.centre?.[1] ?? 0;
-    return [20 + (cx + (p[0] - cx) * s) * k, 20 - (cz + (p[1] - cz) * s) * k];
+    return [20 + (cx + (p[0] - cx) * s) * k, 20 - up * (cz + (p[1] - cz) * s) * k];
   };
   const outer = Array.from({ length: 96 }, (_, i) => at((i / 96) * 2 * Math.PI));
   let body = `<path d="${poly(outer)}"/>`;

@@ -46,16 +46,37 @@
     count();
   }
 
-  // ── Photos of the rendered rings ──
-  function renders() {
-    document.querySelectorAll('img[data-render]').forEach(function (img) {
-      var box = img.parentElement;
-      if (!SITE.renders) { img.remove(); return; }
-      img.addEventListener('error', function () { img.remove(); }, { once: true });
-      img.src = SITE.renders.replace(/\/$/, '') + '/catalog/media/' + img.dataset.render;
-      img.loading = box && box.classList.contains('hero-art') ? 'eager' : 'lazy';
-    });
+  // ── Photos of rings, drawn on the visitor's screen by the 3D engine (the shop's own photo studio) ──
+  function photos() {
     document.querySelectorAll('[data-practice-note]').forEach(function (el) { el.hidden = SITE.payments !== 'practice'; });
+    var imgs = Array.prototype.slice.call(document.querySelectorAll('img[data-studio]'));
+    if (!imgs.length) return;
+    var frame = document.createElement('iframe');
+    frame.src = '/builder/viewer.html?studio';
+    frame.title = 'Ring photo studio';
+    frame.tabIndex = -1;
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;left:-1100px;top:0;width:960px;height:960px;border:0;opacity:0;pointer-events:none';
+    var seq = 0, waiting = null;
+    function ask() {
+      var img = imgs.shift();
+      if (!img) return;
+      var spec;
+      try { spec = JSON.parse(img.dataset.studio); } catch (e) { return ask(); }
+      waiting = { id: 'p' + (++seq), img: img };
+      frame.contentWindow.postMessage({ type: 'studio:render', id: waiting.id, spec: spec, view: img.dataset.view || 'face', samples: 12 }, location.origin);
+    }
+    window.addEventListener('message', function (e) {
+      var m = e.data;
+      if (e.source !== frame.contentWindow || e.origin !== location.origin || !m || typeof m !== 'object') return;
+      if (m.type === 'studio:ready') ask();
+      else if ((m.type === 'studio:image' || m.type === 'studio:error') && waiting && m.id === waiting.id) {
+        if (m.type === 'studio:image' && /^data:image\/jpeg;base64,/.test(m.url)) waiting.img.src = m.url;
+        waiting = null;
+        ask();
+      }
+    });
+    document.body.append(frame);
   }
 
   // ── The shop builder: its rings come to the bag as signed quotes ──
@@ -98,9 +119,10 @@
     });
     return dl;
   }
-  // Photos only from this site or over https.
+  // Photos only from this site, over https, or drawn by the shop (a JPEG it made).
   function photo(url) {
     if (typeof url !== 'string' || !url) return false;
+    if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url)) return true;
     try { var u = new URL(url, location.href); return u.protocol === 'https:' || u.origin === location.origin; } catch (e) { return false; }
   }
   function lineEl(item, onRemove) {
@@ -190,7 +212,7 @@
     })();
   }
 
-  function start() { header(); renders(); cartPage(); orderPage(); }
+  function start() { header(); photos(); cartPage(); orderPage(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   window.addEventListener('storage', count);
   window.meloreToast = toast;

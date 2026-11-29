@@ -52,6 +52,24 @@ const RENDER_MANIFEST = {
   }],
 };
 
+// The engine's viewer page on the API (Setting.live): a stand-in photo studio that answers every
+// request with a small JPEG and tells the host page what it was asked for.
+const JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD6hooopDP/2Q==';
+const LIVE_DESIGN = { head: 'four-prong', shank: 'classic', shape: 'round', carat: 1 };
+const studioPage = (down) => `<!doctype html><script>
+  if (${down}) parent.postMessage({ type: 'studio:unavailable' }, '*');
+  else {
+    addEventListener('message', (e) => {
+      const m = e.data;
+      if (e.source !== parent || !m || m.type !== 'studio:render') return;
+      parent.postMessage({ type: 'test:asked', spec: m.spec, view: m.view }, '*');
+      setTimeout(() => parent.postMessage({ type: 'studio:image', id: m.id, url: 'data:image/jpeg;base64,${JPEG}' }, '*'), 20);
+    });
+    parent.postMessage({ type: 'studio:ready' }, '*');
+  }
+</script>`;
+const ASKED = 'window.__asked = []; addEventListener("message", (e) => { if (e.data && e.data.type === "test:asked") window.__asked.push(e.data); });';
+
 // ── Host store ──
 const calls = { cartAdd: [], wcAjax: [], paid: 0 };
 const hostPage = (globals) => `<!doctype html><html lang="en"><head><meta charset="windows-1252"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -100,7 +118,7 @@ await new Promise((r) => server.listen(0, r));
 const origin = `http://localhost:${server.address().port}`;
 
 // ── Mock API ──
-const api = { requests: [], platform: 'SHOPIFY', failCartItem: null, soldOut: false, failRenders: false };
+const api = { requests: [], platform: 'SHOPIFY', failCartItem: null, soldOut: false, failRenders: false, live: false, studioDown: false };
 async function mockApi(page) {
   await page.route(/cdn\.ringbuilder\.test/, (route) => {
     const name = new URL(route.request().url()).pathname.slice(1, -4);
@@ -130,9 +148,14 @@ async function mockApi(page) {
     api.requests.push({ method: req.method(), path: url.pathname, q, body, key: req.headers()['x-api-key'] });
     const json = (status, data) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(data) });
 
+    if (url.pathname === '/builder/viewer.html') {
+      if (url.search.startsWith('?studio')) return route.fulfill({ contentType: 'text/html', body: studioPage(api.studioDown) });
+      return route.fulfill({ contentType: 'text/html', body: '<body style="margin:0;display:grid;place-items:center;height:100vh;font:20px sans-serif">Live 3D</body>' });
+    }
     if (url.pathname === '/api/v1/settings') {
       const data = SETTINGS.filter((s) => (!q.style || s.style === q.style) && (!q.metal || s.variants.some((v) => v.metal === q.metal)))
-        .map((s) => (q.metal ? { ...s, variants: s.variants.filter((v) => v.metal === q.metal) } : s));
+        .map((s) => (q.metal ? { ...s, variants: s.variants.filter((v) => v.metal === q.metal) } : s))
+        .map((s) => (api.live && s.id === 'set-1' ? { ...s, live: { viewerUrl: `${API}/builder/viewer.html`, design: LIVE_DESIGN } } : s));
       return json(200, { data, page: 1, limit: 60, total: data.length, hasMore: false });
     }
     if (url.pathname === '/api/v1/diamonds') {
@@ -163,10 +186,11 @@ async function mockApi(page) {
 // ── Helpers ──
 const browser = await chromium.launch();
 let passed = 0;
-async function scenario(name, { globals = '', attrs = DIRECT, viewport = { width: 1200, height: 900 } }, run) {
+async function scenario(name, { globals = '', attrs = DIRECT, viewport = { width: 1200, height: 900 }, live = false, studioDown = false }, run) {
   pageGlobals = globals;
   pageAttrs = attrs;
   api.requests = []; api.platform = 'SHOPIFY'; api.failCartItem = null; api.soldOut = false; api.failRenders = false;
+  api.live = live; api.studioDown = studioDown;
   const context = await browser.newContext({ viewport, deviceScaleFactor: shots ? 2 : 1 });
   const page = await context.newPage();
   const errors = [];
@@ -449,6 +473,64 @@ await scenario('review shows rendered photos from four angles, a 360° video and
   });
   Object.assign(halo, saved);
 }
+
+await scenario('settings drawn live: stone shape on the cards, a setting page with shapes and metals, 360° and 3D, the shape carried to the diamonds and the review', { globals: ASKED, live: true }, async (page) => {
+  const asked = () => page.evaluate(() => window.__asked);
+  // The card is drawn by the engine, face up, in white metal with a round stone.
+  await w(page).locator('.card img.live').waitFor();
+  assert.equal(await w(page).locator('.card img.live').count(), 1);
+  assert.match(await w(page).locator('.card img.live').getAttribute('src'), /^data:image\/jpeg;base64,/);
+  assert.deepEqual((await asked())[0], { type: 'test:asked', spec: { design: LIVE_DESIGN, metal: 'white', shape: 'round', carat: null }, view: 'face' });
+
+  // Choosing a shape shows only the settings that hold it, drawn with it.
+  await w(page).locator('.shape-bar').getByRole('button', { name: 'Oval' }).click();
+  await page.waitForFunction(() => document.querySelector('jewelry-configurator').shadowRoot.querySelectorAll('.card').length === 1);
+  await page.waitForFunction(() => window.__asked.some((a) => a.spec.shape === 'oval'));
+
+  // The setting's page: photos, shapes, metals in their usual order, price.
+  await w(page).getByRole('button', { name: /Classic Solitaire/ }).click();
+  await w(page).getByRole('heading', { name: 'Classic Solitaire' }).waitFor();
+  assert.equal(await w(page).locator('.pick-label').first().textContent(), 'Shape: Oval');
+  assert.deepEqual((await w(page).locator('.metal-opt').allTextContents()).map((t) => t.trim()), ['14KW', 'PLT']);
+  await w(page).locator('.hero img.live').waitFor();
+  await shot(page, '7-setting-page-desktop');
+  await w(page).getByRole('button', { name: /^Platinum 950/ }).click();
+  await w(page).getByText('$2,000', { exact: true }).waitFor();
+  await page.waitForFunction(() => ['face', 'threequarter', 'front', 'side'].every((v) => window.__asked.some((a) => a.view === v && a.spec.metal === 'platinum' && a.spec.shape === 'oval')));
+  await w(page).getByRole('button', { name: 'Side view' }).click();
+  await w(page).locator('.hero img.live[alt$="side view"]').waitFor();
+  await w(page).getByRole('button', { name: '360° view' }).click();
+  const spin = new URL(await w(page).locator('.hero iframe.spin').getAttribute('src'));
+  assert.equal(`${spin.origin}${spin.pathname}`, `${API}/builder/viewer.html`);
+  assert.deepEqual(
+    { pose: spin.searchParams.get('pose'), shape: spin.searchParams.get('shape'), metal: spin.searchParams.get('metal'), design: JSON.parse(spin.searchParams.get('design')) },
+    { pose: 'flat', shape: 'oval', metal: 'platinum', design: LIVE_DESIGN },
+  );
+  await w(page).getByRole('button', { name: 'Live 3D' }).click();
+  assert.equal(new URL(await w(page).locator('.hero iframe').getAttribute('src')).searchParams.get('pose'), null);
+
+  // The diamond search starts with ovals; the review is drawn with the chosen stone.
+  await w(page).getByRole('button', { name: 'Choose an oval diamond' }).click();
+  await w(page).locator('.stone').first().waitFor();
+  assert.equal(lastDiamondQuery().shape, 'OVAL');
+  await w(page).getByRole('button', { name: /^Select 0\.85 ct Oval/ }).click();
+  await w(page).getByRole('button', { name: 'Review ring', exact: true }).click();
+  await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
+  await w(page).getByText('Drawn with your 0.85 ct oval diamond. Your ring is made to order.').waitFor();
+  await page.waitForFunction(() => window.__asked.some((a) => a.spec.carat === 0.85 && a.spec.shape === 'oval' && a.spec.metal === 'platinum' && a.view === 'face'));
+  await w(page).locator('.hero img.live').waitFor();
+  await shot(page, '8-review-live-desktop');
+});
+
+await scenario('settings drawn live fall back to their photos when the browser cannot draw 3D', { live: true, studioDown: true }, async (page) => {
+  await w(page).getByRole('button', { name: /Classic Solitaire/ }).waitFor();
+  await page.waitForFunction(() => document.querySelector('jewelry-configurator').shadowRoot.querySelector('.card img[src="https://cdn.ringbuilder.test/v-wg.svg"]'));
+  assert.equal(await w(page).locator('img.live').count(), 0);
+  await w(page).getByRole('button', { name: /Classic Solitaire/ }).click();
+  await w(page).getByRole('heading', { name: 'Classic Solitaire' }).waitFor();
+  assert.equal(await w(page).locator('.render-thumbs').count(), 0);
+  await w(page).locator('.hero img[src="https://cdn.ringbuilder.test/v-wg.svg"]').waitFor();
+});
 
 await scenario('phone-width layout has no horizontal overflow', { viewport: { width: 390, height: 844 } }, async (page) => {
   const overflow = () => page.evaluate(() => {

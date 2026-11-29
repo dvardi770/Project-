@@ -32,6 +32,7 @@ import { ApiError, ConfiguratorApi, type Diamond, type Money, type Setting, type
 import { addToShopifyCart, addToWooCommerceCart, detectPlatform, type StorefrontPlatform } from './cart';
 import { illustrationDefs, ringIllustration, stoneIcon } from './illustrations';
 import { loadRenderManifest, photoGallery, pickRendered, type RenderedRing } from './renders';
+import { LIVE_SHAPES, liveMetal, liveShape, liveViewerUrl, studioFor, thumbnail, type Studio, type StudioShot, type StudioSpec } from './studio';
 import type { RenderManifest } from '@jewelry/shared/storefront';
 import { styles } from './styles';
 
@@ -108,6 +109,27 @@ const isVideoFile = (url: string) => /\.(mp4|webm|mov)(\?|#|$)/i.test(url);
 /** The cut to draw in a setting's illustration before a diamond is chosen. */
 const previewShape = (s: Setting) => (s.compatibleShapes.includes('ROUND') ? 'ROUND' : (s.compatibleShapes[0] ?? 'ROUND'));
 
+/** The photo angles the engine draws, in gallery order. */
+const LIVE_VIEWS = [
+  ['face', 'Face up'],
+  ['threequarter', 'Angled'],
+  ['front', 'Front'],
+  ['side', 'Side'],
+] as const;
+
+/** Metal tiles in a fixed order: 14K white, yellow, rose, then 18K, then platinum and others. */
+const metalRank = (metal: string) => {
+  const i = (METALS as readonly string[]).indexOf(metal);
+  return i < 0 ? METALS.length : i;
+};
+
+/** A short code for a metal tile: WHITE_GOLD_14K → 14KW, PLATINUM_950 → PLT. */
+const metalCode = (metal: string) => {
+  const karat = metal.match(/^([A-Z]+)_GOLD_(\d+K)$/);
+  if (karat) return `${karat[2]}${karat[1]!.charAt(0)}`;
+  return metal.startsWith('PLATINUM') ? 'PLT' : metal.startsWith('PALLADIUM') ? 'PD' : metal.startsWith('STERLING') ? 'AG' : metal.slice(0, 3);
+};
+
 type Step = 1 | 2 | 3;
 type CartState =
   | { phase: 'idle' }
@@ -136,6 +158,11 @@ export class JewelryConfigurator extends LitElement {
   @state() private styleFilter = '';
   @state() private setting: Setting | null = null;
   @state() private variant: SettingVariant | null = null;
+  /** The centre stone shape the settings are shown with ('' until one is chosen), as DiamondShape. */
+  @state() private previewShape = '';
+  /** The setting whose page is open (photos, shapes, metals, price), or null for the list. */
+  @state() private detail: Setting | null = null;
+  @state() private detailView = 'face';
 
   // Step 2
   @state() private diamonds: Diamond[] = [];
@@ -160,12 +187,17 @@ export class JewelryConfigurator extends LitElement {
   @state() private show360 = false;
   /** Rendered photos for the chosen setting, and which view of them is showing. */
   @state() private renderManifest: RenderManifest | null = null;
-  @state() private renderView = 'threequarter';
+  @state() private renderView = 'face';
   @state() private cart: CartState = { phase: 'idle' };
   /** The chosen diamond sold while the shopper was deciding. */
   @state() private diamondGone = false;
 
   private api: ConfiguratorApi | null = null;
+  /** Draws the photos of settings that have a live design (Setting.live). */
+  private studio: Studio | null = null;
+  /** The live photos this render shows, most important first; the studio draws them in order. */
+  private wanted: StudioShot[] = [];
+  private readonly onStudioImage = () => this.requestUpdate();
   private settingsAbort: AbortController | null = null;
   private diamondsAbort: AbortController | null = null;
   private diamondsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -199,8 +231,14 @@ export class JewelryConfigurator extends LitElement {
     this.filtersOpen = this.getBoundingClientRect().width > 760;
   }
 
+  protected updated(): void {
+    this.studio?.want(this.wanted);
+  }
+
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.studio?.removeEventListener('image', this.onStudioImage);
+    this.studio?.removeEventListener('ready', this.onStudioImage);
     this.settingsAbort?.abort();
     this.diamondsAbort?.abort();
     clearTimeout(this.diamondsTimer);
@@ -217,6 +255,7 @@ export class JewelryConfigurator extends LitElement {
     try {
       const page = await this.api.settings({ metal: this.metalFilter, style: this.styleFilter, limit: 60 }, abort.signal);
       this.settings = page.data;
+      this.connectStudio(page.data);
       // Keep the current choice only if it survived the new filter.
       const kept = this.setting && page.data.find((s) => s.id === this.setting!.id);
       if (kept) this.pickSetting(kept, this.variant?.metal);
@@ -230,6 +269,45 @@ export class JewelryConfigurator extends LitElement {
     } finally {
       if (this.settingsAbort === abort) this.settingsLoading = false;
     }
+  }
+
+  /** Starts the photo studio when a setting can be drawn live (its viewer is on the API). */
+  private connectStudio(settings: Setting[]): void {
+    if (this.studio) return;
+    const viewerUrl = settings.map((s) => s.live && safeUrl(s.live.viewerUrl)).find(Boolean);
+    if (!viewerUrl) return;
+    this.studio = studioFor(viewerUrl);
+    this.studio.addEventListener('image', this.onStudioImage);
+    this.studio.addEventListener('ready', this.onStudioImage);
+  }
+
+  /** Whether the setting's photos, 360° and 3D are drawn live. */
+  private isLive(s: Setting): boolean {
+    return !!(s.live && this.studio && this.studio.state !== 'failed' && safeUrl(s.live.viewerUrl) === s.live.viewerUrl);
+  }
+
+  /** What the engine draws for a setting: in a metal, with a centre stone shape (and size). */
+  private liveSpec(s: Setting, metal: string, shape: string | null, carat?: number): StudioSpec {
+    return { design: s.live!.design, metal: liveMetal(metal), shape: liveShape(shape), carat: carat ?? null };
+  }
+
+  /** A live photo if it is drawn (null while it is not); asks the studio for it. */
+  private livePhoto(spec: StudioSpec, view: string, samples = 10): string | null {
+    const shot = { spec, view, samples };
+    this.wanted.push(shot);
+    return this.studio?.get(shot) ?? null;
+  }
+
+  /** Opens a setting's page: its photos, shapes, metals and price. */
+  private openDetail(s: Setting): void {
+    // In the metal its card showed.
+    this.pickSetting(s, this.shownVariant(s)?.metal);
+    this.detail = s;
+    this.detailView = 'face';
+    void this.updateComplete.then(() => {
+      if (this.getBoundingClientRect().top < 0) this.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      this.renderRoot.querySelector<HTMLElement>('h2')?.focus();
+    });
   }
 
   private pickSetting(setting: Setting, preferMetal?: string): void {
@@ -252,6 +330,8 @@ export class JewelryConfigurator extends LitElement {
   private pickDiamond(d: Diamond): void {
     this.diamond = d;
     this.diamondGone = false;
+    // The setting is shown with this stone from now on.
+    if (liveShape(d.shape)) this.previewShape = d.shape;
   }
 
   /** Debounced: sliders fire continuously while dragged. */
@@ -318,10 +398,16 @@ export class JewelryConfigurator extends LitElement {
 
   private go(step: Step): void {
     if (!this.canEnter(step)) return;
+    // The shape chosen with the setting is where the diamond search starts.
+    const shape = this.previewShape;
+    if (step === 2 && this.step === 1 && shape && this.setting?.compatibleShapes.includes(shape) && this.shapes.join() !== shape) {
+      this.shapes = [shape];
+      this.diamonds = [];
+    }
     this.step = step;
     this.cart = { phase: 'idle' };
     this.show360 = false;
-    this.renderView = 'threequarter';
+    this.renderView = 'face';
     const renders = this.setting?.renders;
     if (step === 3 && renders && safeUrl(renders.baseUrl)) {
       void loadRenderManifest(renders).then((m) => {
@@ -362,12 +448,15 @@ export class JewelryConfigurator extends LitElement {
 
       if (this.platform === 'site') {
         // The page's own bag: it keeps the signed quote; the site's checkout prices it again.
+        const spec = this.setting && this.isLive(this.setting) ? this.reviewSpec() : null;
+        const photo = spec ? this.studio?.get({ spec, view: 'face', samples: 10 }) : null;
         const detail = {
           token: bundle.token,
           bundleId: bundle.bundleId,
           title: bundle.lineItem.title,
           price: bundle.lineItem.price,
-          imageUrl: bundle.lineItem.imageUrl,
+          // A small copy of the live photo: the bag keeps it in the browser.
+          imageUrl: (photo ? await thumbnail(photo) : null) ?? bundle.lineItem.imageUrl,
           properties: bundle.lineItem.properties,
         };
         this.dispatchEvent(new CustomEvent('jc-site-cart', { detail, bubbles: true, composed: true }));
@@ -427,6 +516,12 @@ export class JewelryConfigurator extends LitElement {
     }
   }
 
+  /** The ring under review as the engine draws it: the chosen metal, with the chosen diamond. */
+  private reviewSpec(): StudioSpec | null {
+    if (!this.setting?.live || !this.variant || !this.diamond) return null;
+    return this.liveSpec(this.setting, this.variant.metal, this.diamond.shape, this.diamond.carat);
+  }
+
   private replaceDiamond(): void {
     this.diamond = null;
     this.diamondGone = false;
@@ -435,6 +530,7 @@ export class JewelryConfigurator extends LitElement {
 
   private startOver(): void {
     this.diamond = null;
+    this.detail = null;
     this.engraving = '';
     this.cart = { phase: 'idle' };
     this.diamonds = [];
@@ -472,6 +568,7 @@ export class JewelryConfigurator extends LitElement {
   // ─── Render ────────────────────────────────────────────────────────────────
 
   protected render(): TemplateResult {
+    this.wanted = [];
     if (!this.configured) {
       return html`<div class="root notice error" role="alert">
         The ring builder is not configured: set <code>api-base</code>, and <code>api-key</code> unless the API is reached through
@@ -522,11 +619,17 @@ export class JewelryConfigurator extends LitElement {
   // ── Step 1 ──
 
   private renderSettings(): TemplateResult {
+    if (this.detail) return this.renderSettingPage(this.detail);
+    // With a shape chosen, only the settings that hold it.
+    const shown = this.previewShape ? this.settings.filter((s) => s.compatibleShapes.includes(this.previewShape)) : this.settings;
+    const offered = [...new Set(this.settings.flatMap((s) => s.compatibleShapes))].sort(
+      (a, b) => (LIVE_SHAPES.indexOf(a) + 1 || 99) - (LIVE_SHAPES.indexOf(b) + 1 || 99),
+    );
     return html`
       <header class="step-head">
         <span class="eyebrow">Step 1 of 3</span>
         <h2 tabindex="-1">Choose your setting</h2>
-        <p class="lede">Every setting is made to order in the metal you choose.</p>
+        <p class="lede">Every setting is made to order in the metal you choose. Pick a stone shape to see each ring with it.</p>
       </header>
       <div class="filters-row">
         <label class="field">
@@ -559,6 +662,25 @@ export class JewelryConfigurator extends LitElement {
           )}
         </div>
       </div>
+      ${offered.length > 1
+        ? html`<div class="shape-bar" role="group" aria-label="Centre stone shape">
+            <span class="pick-label">Centre stone</span>
+            <div class="chips">
+              ${offered.map(
+                (shape) => html`
+                  <button
+                    type="button"
+                    class="chip shape"
+                    aria-pressed=${this.previewShape === shape}
+                    @click=${() => (this.previewShape = this.previewShape === shape ? '' : shape)}
+                  >
+                    ${stoneIcon(shape)}<span>${titleCase(shape)}</span>
+                  </button>
+                `,
+              )}
+            </div>
+          </div>`
+        : nothing}
 
       ${this.settingsError
         ? html`<div class="notice error" role="alert">
@@ -569,59 +691,196 @@ export class JewelryConfigurator extends LitElement {
       <div class="grid" aria-busy=${this.settingsLoading}>
         ${this.settingsLoading && this.settings.length === 0
           ? Array.from({ length: 6 }, () => html`<div class="card skeleton" aria-hidden="true"></div>`)
-          : this.settings.map((s) => this.renderSettingCard(s))}
+          : shown.map((s) => this.renderSettingCard(s))}
       </div>
-      ${!this.settingsLoading && !this.settingsError && this.settings.length === 0
+      ${!this.settingsLoading && !this.settingsError && shown.length === 0
         ? html`<p class="empty">No settings match these filters.</p>`
         : nothing}
     `;
   }
 
+  /** The metal a setting is shown in: the chosen one, the one being browsed, else white. */
+  private shownVariant(s: Setting): SettingVariant | undefined {
+    if (this.setting?.id === s.id && this.variant) return this.variant;
+    return s.variants.find((v) => v.metal === this.metalFilter) ?? s.variants.find((v) => v.metal.startsWith('WHITE')) ?? s.variants[0];
+  }
+
+  /** The shape a setting is shown with: the chosen shape when it holds it, else its own. */
+  private shownShape(s: Setting): string {
+    return this.previewShape && s.compatibleShapes.includes(this.previewShape) ? this.previewShape : previewShape(s);
+  }
+
   private renderSettingCard(s: Setting): TemplateResult {
     const selected = this.setting?.id === s.id;
-    // Draw unselected cards in the metal being browsed, so the grid reads as one collection.
-    const shown =
-      selected && this.variant ? this.variant : (s.variants.find((v) => v.metal === this.metalFilter) ?? s.variants.find((v) => v.metal.startsWith('WHITE')) ?? s.variants[0]);
-    const image = safeUrl(shown?.imageUrls[0]) ?? safeUrl(s.thumbnailUrl);
+    const shown = this.shownVariant(s);
+    const shape = this.shownShape(s);
+    const metal = shown?.metal ?? 'WHITE_GOLD_14K';
+    const live = this.isLive(s) ? this.livePhoto(this.liveSpec(s, metal, shape), 'face', 8) : null;
+    const image = this.isLive(s) ? live : (safeUrl(shown?.imageUrls[0]) ?? safeUrl(s.thumbnailUrl));
     return html`
       <article class="card ${selected ? 'selected' : ''}">
-        <button type="button" class="card-main" aria-pressed=${selected} @click=${() => this.pickSetting(s, this.variant?.metal)}>
+        <button type="button" class="card-main" aria-label="${s.name}, ${titleCase(s.style)}, from ${this.money(s.priceFrom)}" @click=${() => this.openDetail(s)}>
           <span class="thumb">
             ${image
-              ? html`<img src=${image} alt="" loading="lazy" />`
-              : ringIllustration({
-                  style: s.style,
-                  metal: shown?.metal ?? 'WHITE_GOLD_14K',
-                  shape: selected && this.diamond ? this.diamond.shape : previewShape(s),
-                  carat: selected && this.diamond ? this.diamond.carat : 1,
-                })}
+              ? html`<img class=${live ? 'live' : ''} src=${image} alt="" loading="lazy" />`
+              : ringIllustration({ style: s.style, metal, shape, carat: 1 })}
           </span>
           <span class="card-name">${s.name}</span>
           <span class="card-meta">${titleCase(s.style)}</span>
           <span class="card-price">${selected && this.variant ? this.money(this.variant.price) : html`From ${this.money(s.priceFrom)}`}</span>
         </button>
-        ${selected
-          ? html`
-              <div class="swatches" role="group" aria-label="Metal for ${s.name}">
-                ${s.variants.map(
-                  (v) => html`
-                    <button
-                      type="button"
-                      class="swatch"
-                      title=${metalLabel(v.metal)}
-                      aria-label="${metalLabel(v.metal)}, ${this.money(v.price)}"
-                      aria-pressed=${this.variant?.id === v.id}
-                      @click=${() => (this.variant = v)}
-                    >
-                      <i style="background:${swatch(v.metal)}"></i>
-                    </button>
-                  `,
-                )}
-                <span class="swatch-label">${this.variant ? metalLabel(this.variant.metal) : ''}</span>
-              </div>
-            `
-          : nothing}
       </article>
+    `;
+  }
+
+  /** A setting's own page: photos from every angle, 360° and 3D; its shapes and metals; its price. */
+  private renderSettingPage(s: Setting): TemplateResult {
+    const v = this.setting?.id === s.id && this.variant ? this.variant : (s.variants[0] ?? null);
+    const shape = this.shownShape(s);
+    const shapes = this.isLive(s) ? s.compatibleShapes.filter((x) => liveShape(x)) : s.compatibleShapes;
+    const metal = v?.metal ?? 'WHITE_GOLD_14K';
+    const describe = `${s.name} in ${metalLabel(metal)} with a ${titleCase(shape).toLowerCase()} centre stone`;
+    const ill = ringIllustration({ style: s.style, metal, shape, carat: 1, label: `Illustration of the ${describe}` });
+    const sizes = s.ringSize.min !== null && s.ringSize.max !== null ? `${s.ringSize.min}–${s.ringSize.max}` : null;
+    const gallery = this.isLive(s)
+      ? this.renderLiveGallery({
+          live: s.live!,
+          spec: this.liveSpec(s, metal, shape),
+          name: s.name,
+          describe,
+          view: this.detailView,
+          setView: (view) => (this.detailView = view),
+          caption: `Shown with a 1 ct ${titleCase(shape).toLowerCase()} diamond. Your ring is made to order.`,
+          illustration: ill,
+        })
+      : html`<div class="gallery">
+          <div class="hero">${safeUrl(v?.imageUrls[0]) ? html`<img src=${safeUrl(v!.imageUrls[0])!} alt=${describe} />` : ill}</div>
+        </div>`;
+
+    return html`
+      <button type="button" class="link back" @click=${() => (this.detail = null)}>← All settings</button>
+      <div class="product">
+        ${gallery}
+        <div class="product-info">
+          <header>
+            <span class="eyebrow">${titleCase(s.style)} setting</span>
+            <h2 tabindex="-1">${s.name}</h2>
+            <p class="product-sub">${metalLabel(metal)}</p>
+            ${s.description ? html`<p class="lede">${s.description}</p>` : nothing}
+          </header>
+
+          ${shapes.length
+            ? html`<div class="pick">
+                <span class="pick-label">Shape: <b>${titleCase(shape)}</b></span>
+                <div class="shape-grid" role="group" aria-label="Centre stone shape">
+                  ${shapes.map(
+                    (x) => html`
+                      <button type="button" class="shape-opt" aria-pressed=${x === shape} @click=${() => (this.previewShape = x)}>
+                        <span class="ico">${stoneIcon(x)}</span><span>${titleCase(x)}</span>
+                      </button>
+                    `,
+                  )}
+                </div>
+              </div>`
+            : nothing}
+
+          <div class="pick">
+            <span class="pick-label">Metal: <b>${metalLabel(metal)}</b></span>
+            <div class="metal-grid" role="group" aria-label="Metal">
+              ${[...s.variants].sort((a, b) => metalRank(a.metal) - metalRank(b.metal)).map(
+                (x) => html`
+                  <button
+                    type="button"
+                    class="metal-opt"
+                    style="background:${swatch(x.metal)}"
+                    title=${metalLabel(x.metal)}
+                    aria-label="${metalLabel(x.metal)}, ${this.money(x.price)}"
+                    aria-pressed=${x.id === v?.id}
+                    @click=${() => this.pickSetting(s, x.metal)}
+                  >
+                    ${metalCode(x.metal)}
+                  </button>
+                `,
+              )}
+            </div>
+          </div>
+
+          <div class="product-price">
+            <span class="pick-label">Setting price</span>
+            <b>${v ? this.money(v.price) : '—'}</b>
+            <small class="muted">The centre diamond is chosen next.</small>
+          </div>
+          <button type="button" class="btn primary wide" ?disabled=${!v} @click=${() => this.go(2)}>
+            Choose ${/^[aeiou]/i.test(shape) ? 'an' : 'a'} ${titleCase(shape).toLowerCase()} diamond
+          </button>
+
+          <dl class="specs">
+            <div><dt>Centre stone</dt><dd>${s.centerCarat.min.toFixed(2)}–${s.centerCarat.max.toFixed(2)} ct</dd></div>
+            ${s.sideStones.length
+              ? html`<div>
+                  <dt>Side diamonds</dt>
+                  <dd>${s.sideStones.reduce((n, x) => n + x.quantity, 0)}, ${s.sideStones.reduce((n, x) => n + x.totalCarat, 0).toFixed(2)} ct total</dd>
+                </div>`
+              : nothing}
+            ${s.bandWidthMm ? html`<div><dt>Band width</dt><dd>${s.bandWidthMm.toFixed(1)} mm</dd></div>` : nothing}
+            ${sizes ? html`<div><dt>Ring sizes</dt><dd>${sizes}</dd></div>` : nothing}
+            <div><dt>Engraving</dt><dd>Up to 40 characters</dd></div>
+            ${s.leadTimeDays ? html`<div><dt>Made to order</dt><dd>About ${s.leadTimeDays} days</dd></div>` : nothing}
+          </dl>
+        </div>
+      </div>
+    `;
+  }
+
+  /**
+   * Photos from every angle, the 360° and live 3D, all drawn by the engine for these choices. The
+   * shown photo is drawn first, then the others; the illustration stands in until each is ready.
+   */
+  private renderLiveGallery(o: {
+    live: NonNullable<Setting['live']>;
+    spec: StudioSpec;
+    name: string;
+    describe: string;
+    view: string;
+    setView: (view: string) => void;
+    caption: string;
+    illustration: TemplateResult;
+    extras?: TemplateResult | typeof nothing;
+  }): TemplateResult {
+    const viewerUrl = o.live.viewerUrl;
+    const view = o.view === '360' || o.view === '3d' || LIVE_VIEWS.some(([id]) => id === o.view) ? o.view : 'face';
+    // The photo on show first, then the face-up one (also the 360°'s thumbnail), then the rest.
+    const order = [view, ...LIVE_VIEWS.map(([id]) => id)].filter((x, i, a) => LIVE_VIEWS.some(([id]) => id === x) && a.indexOf(x) === i);
+    const photos = new Map(order.map((id) => [id, this.livePhoto(o.spec, id)]));
+    const pending = (label: string) => html`<span class="drawing" role="img" aria-label="Drawing the ${label.toLowerCase()} view">${o.illustration}<i class="spinner" aria-hidden="true"></i></span>`;
+    let hero: TemplateResult;
+    if (view === '3d') {
+      hero = html`<iframe src=${liveViewerUrl(viewerUrl, o.spec, '3d')} title="Live 3D view of the ${o.describe}" allow="fullscreen" referrerpolicy="no-referrer"></iframe>`;
+    } else if (view === '360') {
+      hero = html`<iframe class="spin" src=${liveViewerUrl(viewerUrl, o.spec, '360')} title="360° view of the ${o.describe}" tabindex="-1" referrerpolicy="no-referrer"></iframe>`;
+    } else {
+      const label = LIVE_VIEWS.find(([id]) => id === view)![1];
+      const url = photos.get(view);
+      hero = url ? html`<img class="live" src=${url} alt="${o.describe}, ${label.toLowerCase()} view" decoding="async" />` : pending(label);
+    }
+    const thumb = (id: string, label: string, content: TemplateResult) => html`
+      <button type="button" class="render-thumb" aria-pressed=${view === id} aria-label=${label} @click=${() => o.setView(id)}>${content}</button>
+    `;
+    const angled = photos.get('face');
+    return html`
+      <div class="gallery">
+        <div class="hero rendered">${hero}</div>
+        <div class="render-thumbs" role="group" aria-label="Views">
+          ${LIVE_VIEWS.map(([id, label]) => {
+            const url = photos.get(id);
+            return thumb(id, `${label} view`, url ? html`<img src=${url} alt="" decoding="async" />` : html`<i class="spinner" aria-hidden="true"></i>`);
+          })}
+          ${thumb('360', '360° view', html`${angled ? html`<img src=${angled} alt="" decoding="async" />` : nothing}<span class="tag">360°</span>`)}
+          ${thumb('3d', 'Live 3D', html`<span class="big">3D</span>`)}
+        </div>
+        <p class="caption">${o.caption}</p>
+        ${o.extras ?? nothing}
+      </div>
     `;
   }
 
@@ -898,9 +1157,12 @@ export class JewelryConfigurator extends LitElement {
     const spin = safeUrl(v.video360Url ?? s.video360Url);
     const images = v.imageUrls.map((u) => safeUrl(u)).filter((u): u is string => !!u);
     const renders = s.renders && safeUrl(s.renders.baseUrl) ? s.renders : null;
-    const rendered =
-      (renders && this.renderManifest ? pickRendered(this.renderManifest, renders, v.metal, d.shape, d.color) : null) ??
-      photoGallery(images, spin, renders, renders ? safeUrl(renders.viewerUrl) : null, v.metal);
+    const live = this.isLive(s) ? this.reviewSpec() : null;
+    const rendered = live
+      ? null
+      : ((renders && this.renderManifest ? pickRendered(this.renderManifest, renders, v.metal, d.shape, d.color) : null) ??
+        photoGallery(images, spin, renders, renders ? safeUrl(renders.viewerUrl) : null, v.metal));
+    const liveAngled = live ? this.livePhoto(live, 'face') : null;
     const stoneImage = safeUrl(d.imageUrl);
     const stoneVideo = safeUrl(d.videoUrl);
     const cert = safeUrl(d.certificateUrl);
@@ -919,7 +1181,7 @@ export class JewelryConfigurator extends LitElement {
       return html`
         <div class="added" role="status">
           <span class="added-ill">
-            ${render ? html`<img src=${render} alt="" />` : ringIllustration({ style: s.style, metal: v.metal, shape: d.shape, carat: d.carat })}
+            ${liveAngled ?? render ? html`<img src=${(liveAngled ?? render)!} alt="" />` : ringIllustration({ style: s.style, metal: v.metal, shape: d.shape, carat: d.carat })}
             <span class="tick" aria-hidden="true">✓</span>
           </span>
           <h2 tabindex="-1">Added to your cart</h2>
@@ -938,7 +1200,21 @@ export class JewelryConfigurator extends LitElement {
         <h2 tabindex="-1">Review your ring</h2>
       </header>
       <div class="review">
-        ${rendered ? this.renderRenderedGallery(rendered, s.name, v.metal, d, stoneRow) : html`<div class="gallery">
+        ${live
+          ? this.renderLiveGallery({
+              live: s.live!,
+              spec: live,
+              name: s.name,
+              describe: `${s.name} in ${metalLabel(v.metal)} with a ${this.diamondTitle(d)} diamond`,
+              view: this.renderView,
+              setView: (view) => (this.renderView = view),
+              caption: live.shape
+                ? `Drawn with your ${d.carat.toFixed(2)} ct ${titleCase(d.shape).toLowerCase()} diamond. Your ring is made to order.`
+                : `Shown with a round centre stone; your ${titleCase(d.shape).toLowerCase()} diamond is set in the same design.`,
+              illustration: ringIllustration({ style: s.style, metal: v.metal, shape: d.shape, carat: d.carat }),
+              extras: stoneRow,
+            })
+          : rendered ? this.renderRenderedGallery(rendered, s.name, v.metal, d, stoneRow) : html`<div class="gallery">
           <div class="hero">
             ${this.show360 && spin
               ? isVideoFile(spin)

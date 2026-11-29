@@ -24,22 +24,33 @@ export const PRACTICE_SLUG = 'practice';
 const STOCK_PREFIX = 'practice-';
 
 /** The ring builder's demo designs (apps/ring-lab render collection "catalog"), as stocked settings. */
+// Each design is drawn live by the 3D engine (head and shank of apps/ring-lab/configurator/engine/ring.mjs),
+// so the shop shows its photos, 360° and 3D in every metal and with the customer's own diamond.
 const DESIGNS: {
   id: string; name: string; style: MountingStyle; cost: number; description: string;
+  design: { head: string; shank: string };
   sideStones?: { position: string; quantity: number; totalCarat: string; sizeMm: string }[];
 }[] = [
-  { id: 'classic-solitaire', name: 'Classic Solitaire', style: 'SOLITAIRE', cost: 340, description: 'Four slim prongs on a plain comfort-fit band.' },
-  { id: 'cathedral-solitaire', name: 'Cathedral Solitaire', style: 'CATHEDRAL', cost: 420, description: 'Shoulders that arch up to the basket, open underneath.' },
-  { id: 'modern-bezel', name: 'Modern Bezel', style: 'BEZEL', cost: 380, description: 'A smooth rim of metal round the stone on a petite band.' },
+  { id: 'classic-solitaire', name: 'Classic Solitaire', style: 'SOLITAIRE', cost: 340, description: 'Four slim prongs on a plain comfort-fit band.',
+    design: { head: 'four-prong', shank: 'classic' } },
+  { id: 'cathedral-solitaire', name: 'Cathedral Solitaire', style: 'CATHEDRAL', cost: 420, description: 'Shoulders that arch up to the basket, open underneath.',
+    design: { head: 'four-prong', shank: 'cathedral' } },
+  { id: 'modern-bezel', name: 'Modern Bezel', style: 'BEZEL', cost: 380, description: 'A smooth rim of metal round the stone on a petite band.',
+    design: { head: 'bezel', shank: 'petite' } },
   { id: 'petite-pave', name: 'Petite Pavé', style: 'PAVE', cost: 520, description: 'Six prongs and a row of small diamonds along the band.',
+    design: { head: 'six-prong', shank: 'pave' },
     sideStones: [{ position: 'band', quantity: 22, totalCarat: '0.16', sizeMm: '1.25' }] },
   { id: 'round-halo', name: 'Round Halo', style: 'HALO', cost: 640, description: 'A ring of small diamonds tight round the centre stone.',
+    design: { head: 'halo', shank: 'classic' },
     sideStones: [{ position: 'halo', quantity: 18, totalCarat: '0.14', sizeMm: '1.10' }] },
   { id: 'hidden-halo-pave', name: 'Hidden Halo Pavé', style: 'HIDDEN_HALO', cost: 690, description: 'Small diamonds tucked under the girdle and along the band.',
+    design: { head: 'hidden-halo', shank: 'pave' },
     sideStones: [{ position: 'hidden halo', quantity: 20, totalCarat: '0.12', sizeMm: '0.95' }, { position: 'band', quantity: 22, totalCarat: '0.16', sizeMm: '1.25' }] },
   { id: 'three-stone-trellis', name: 'Three Stone', style: 'THREE_STONE', cost: 760, description: 'A side stone either side of the centre, in one joined setting.',
+    design: { head: 'three-stone', shank: 'classic' },
     sideStones: [{ position: 'sides', quantity: 2, totalCarat: '0.40', sizeMm: '3.70' }] },
   { id: 'vintage-milgrain', name: 'Vintage Milgrain', style: 'VINTAGE', cost: 780, description: 'A halo and a beaded band in an heirloom style.',
+    design: { head: 'halo', shank: 'u-pave' },
     sideStones: [{ position: 'halo', quantity: 18, totalCarat: '0.14', sizeMm: '1.10' }, { position: 'band', quantity: 24, totalCarat: '0.17', sizeMm: '1.20' }] },
 ];
 const METALS: [MetalType, number][] = [['WHITE_GOLD_14K', 1], ['YELLOW_GOLD_14K', 1], ['ROSE_GOLD_14K', 1], ['PLATINUM_950', 1.9]];
@@ -192,14 +203,15 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
     await prisma.markupRule.create({ data: { tenantId, target: 'SETTING', name: 'Ring settings', markupPercent: new Prisma.Decimal(100) } });
   }
 
-  // Ring designs, with the rendered photos, 360° video and 3D of the "catalog" collection.
+  // Ring designs, drawn live (photos, 360° and 3D) from their engine design.
   for (const d of DESIGNS) {
     const sku = `PRACTICE-${d.id.toUpperCase()}`;
     const data = {
       name: d.name, description: d.description, style: d.style, isActive: true,
       compatibleShapes: SHAPES_FOR_SETTINGS, centerCaratMin: '0.50', centerCaratMax: '3.00',
       cadId: `practice/${d.id}`, minRingSize: '3', maxRingSize: '11', leadTimeDays: 21, bandWidthMm: '2.00',
-      renderKey: `catalog/${d.id}`,
+      // Drawn live in the shop; no rendered photos to host.
+      design: { ...d.design, shape: 'round', carat: 1 }, renderKey: null,
     };
     const setting = await prisma.virtualSetting.upsert({
       where: { tenantId_sku: { tenantId, sku } },

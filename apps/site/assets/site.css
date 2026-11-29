@@ -145,6 +145,10 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.05; let
   display: grid; place-items: center; overflow: hidden;
 }
 .hero-art img { width: min(88%, 760px); aspect-ratio: 1; object-fit: contain; mix-blend-mode: multiply; }
+/* Drawn on the visitor's screen: hidden until the photo arrives, then faded in. */
+img[data-studio]:not([src]) { visibility: hidden; }
+img[data-studio][src] { animation: fade-in .6s ease-out; }
+@keyframes fade-in { from { opacity: 0; } }
 .hero-art figcaption {
   position: absolute; left: var(--gutter); bottom: 24px;
   font: 500 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted);

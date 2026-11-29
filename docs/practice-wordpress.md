@@ -15,32 +15,24 @@ diamonds, so you can try it as a customer and as a jeweller before offering it t
 Nothing in practice mode is a real stone. Certificates read `PRACTICE-…`, and the sample
 diamonds never reach a supplier.
 
-You need four things:
+You need three things:
 - your WordPress site, with WooCommerce for "Add to cart";
-- a free Netlify site for the ring photos;
 - a server for the ring builder (the steps below use Render.com);
 - this repository on GitHub.
 
-## 1. Put the ring photos online (Netlify)
+The ring photos, 360° views and 3D are drawn by the 3D engine in each visitor's browser, in
+every metal and with the diamond they choose, so there are no photos to host anywhere.
 
-1. Go to app.netlify.com/drop and drag in `ring-builder-site.zip`.
-2. Netlify gives you an address such as `https://shiny-ring-123.netlify.app`.
-3. Your photos address is that address followed by `/renders`, for example
-   `https://shiny-ring-123.netlify.app/renders`.
-
-The zip carries a `_headers` file that lets your WordPress site read the photo lists.
-
-## 2. Start the server (Render.com)
+## 1. Start the server (Render.com)
 
 1. Sign in at render.com with GitHub, then choose **New → Blueprint** and pick this repository.
    Render reads `render.yaml`. It creates a database, the server (`ring-builder-api`) and the
    dashboard (`ring-builder-dashboard`).
 2. It asks for a few values:
    - **PRACTICE_SITE**: your WordPress address, e.g. `https://my-shop.com`.
-   - **RENDERS_PUBLIC_URL**: the photos address from step 1.
    - **DASHBOARD_URL**: the dashboard's address. Render shows it as
      `https://ring-builder-dashboard.onrender.com` or similar. You can fill it in once that service exists.
-   - **The four WooCommerce values**: leave them empty for now (step 4).
+   - **The four WooCommerce values**: leave them empty for now (step 3).
 3. Wait for the first deploy, then open **ring-builder-api → Logs**. Near the top you'll find:
 
    ```
@@ -59,18 +51,18 @@ The zip carries a `_headers` file that lets your WordPress site read the photo l
 - A free server goes to sleep when nobody uses it. The first visit after a pause can take about a minute.
 - Free databases are temporary. Check Render's current terms. To practise for longer, choose a paid database.
 
-## 3. Show the ring builder on WordPress
+## 2. Show the ring builder on WordPress
 
 1. If WooCommerce isn't installed: **Plugins → Add New → WooCommerce → Install → Activate**.
    For practice, turn on **WooCommerce → Settings → Payments → Cash on delivery**.
 2. **Plugins → Add New → Upload Plugin**, choose `jewelry-builder.zip`, then **Activate**.
 3. **WooCommerce → Jewelry Builder**:
-   - API address: the server address from step 2 (no slash at the end);
+   - API address: the server address from step 1 (no slash at the end);
    - Publishable key: the `pk_live_…` key.
 4. **Pages → Add New**, for example "Design your ring". Add a Shortcode block with
    `[jewelry_builder_widget]` and publish.
 5. Open the page. You should see the eight rings with photos, then the diamonds, then the review
-   with the 3D ring and the price.
+   with photos, 360° and 3D of the ring with the diamond you chose, and the price.
 
 ### The 3D ring builder and wedding band builder
 
@@ -79,12 +71,12 @@ Make two more pages the same way, one with each shortcode:
 - `[jewelry_ring_builder]`: design an engagement ring in 3D (shape, carat, head, side stones, band, metals).
 - `[jewelry_band_builder]`: design wedding bands, one or a pair, with stones and engraving.
 
-They come from your server, so nothing is hosted on Netlify. Their prices come from the builders'
+They come from your server, so nothing is hosted anywhere else. Their prices come from the builders'
 price list (metal per gram, stones per carat, making and setting). Your server works each price out
 again before anything goes into the cart, so a shopper can't change it. Optional: `height="760px"`
 sets the builder's height on the page; the default is most of the screen.
 
-## 4. Turn on "Add to cart" and orders
+## 3. Turn on "Add to cart" and orders
 
 1. **A hidden product for custom rings.** In WordPress go to **Products → Add New**. Name it "Custom Ring",
    give it a regular price (any, e.g. 1), set **Catalog visibility: Hidden** and publish.
@@ -95,7 +87,7 @@ sets the builder's height on the page; the default is most of the screen.
 3. **Webhook.** Go to **WooCommerce → Settings → Advanced → Webhooks → Add webhook** and fill in:
    - Status **Active**;
    - Topic **Order updated**;
-   - Delivery URL: the webhook address from step 2, with your server's address in place of
+   - Delivery URL: the webhook address from step 1, with your server's address in place of
      `<this server>`;
    - Secret: make up a long password and write it down.
 
@@ -108,7 +100,7 @@ sets the builder's height on the page; the default is most of the screen.
 
    Save. The server restarts and the log says "WooCommerce: connected".
 
-## 5. Practise
+## 4. Practise
 
 - **As a customer.** Design a ring on your page, "Add to cart", and check out with Cash on delivery.
   Rings and bands made in the 3D builders go in the cart the same way, one line per ring.
@@ -129,8 +121,7 @@ pnpm install
 DATABASE_URL=postgresql://…/practice pnpm --filter @jewelry/db migrate:deploy
 DATABASE_URL=… pnpm --filter @jewelry/api practice https://my-shop.com      # prints the keys
 pnpm --filter @jewelry/widget build
-DATABASE_URL=… BUNDLE_SIGNING_SECRET=… CREDENTIALS_ENCRYPTION_KEY=… \
-  RENDERS_PUBLIC_URL=https://shiny-ring-123.netlify.app/renders pnpm dev:api
+DATABASE_URL=… BUNDLE_SIGNING_SECRET=… CREDENTIALS_ENCRYPTION_KEY=… pnpm dev:api
 ```
 
 Your WordPress site has to reach the server over https, so a computer at home needs a tunnel

@@ -11,10 +11,11 @@ import type { FastifyInstance } from 'fastify';
 import { DiamondShape, MetalType, MountingStyle, type MarkupRule, type Prisma } from '@jewelry/db';
 import { calculateRetailPrice } from '@jewelry/pricing';
 import { z } from 'zod';
-import type { RenderSet } from '@jewelry/shared/storefront';
+import type { LiveRing, RenderSet } from '@jewelry/shared/storefront';
 import type { AppDeps } from '../common/context';
 import { csvEnum, pagination, type Money } from '../common/query';
 import { findManifest, renderSet, variantMedia } from '../services/renders';
+import { VIEWER_PATH } from './builder';
 import { RENDERS_PATH } from './renders';
 
 /** Catalogues are small; pricing and paging happen in memory over at most this many. */
@@ -69,7 +70,13 @@ export interface SettingDto {
   priceFrom: Money;
   /** Rendered photos, 360° video and live 3D (apps/ring-lab), when the setting has them. */
   renders: RenderSet | null;
+  /** Photos, 360° and 3D drawn live by the engine, when the setting has a design for it. */
+  live: LiveRing | null;
 }
+
+/** The setting's engine design, when it is a plain object (anything else is ignored). */
+const designOf = (v: Prisma.JsonValue | null): Record<string, unknown> | null =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
 const num = (d: Prisma.Decimal | null) => (d === null ? null : d.toNumber());
 
@@ -80,6 +87,8 @@ async function listSettings(
   rules: MarkupRule[],
   /** Public URL of the render collections, or null when renders are not served. */
   rendersBase: string | null,
+  /** The engine's viewer page on this API, for settings drawn live. */
+  viewerUrl: string,
 ): Promise<SettingDto[]> {
   const variantFilter: Prisma.VirtualSettingVariantWhereInput = {
     isActive: true,
@@ -156,6 +165,7 @@ async function listSettings(
       variants,
       priceFrom: variants[0]!.price,
       renders,
+      live: designOf(s.design) ? { viewerUrl, design: designOf(s.design)! } : null,
     });
   }
   return result;
@@ -168,18 +178,19 @@ export async function settingRoutes(app: FastifyInstance, deps: AppDeps): Promis
     const matrix = await deps.markupMatrix(tenantId);
     const { rendersPublicUrl, rendersDir } = deps.config;
     const rendersBase = rendersPublicUrl ?? (rendersDir ? `${request.protocol}://${request.host}${RENDERS_PATH}` : null);
+    const viewerUrl = `${request.protocol}://${request.host}${VIEWER_PATH}`;
 
     // The full filtered list is cached; pages are cut from it.
     const { page, limit, ...filters } = query;
     const digest = createHash('sha1')
-      .update(JSON.stringify({ ...filters, metal: filters.metal?.slice().sort(), shape: filters.shape?.slice().sort(), style: filters.style?.slice().sort(), rendersBase }))
+      .update(JSON.stringify({ ...filters, metal: filters.metal?.slice().sort(), shape: filters.shape?.slice().sort(), style: filters.style?.slice().sort(), rendersBase, viewerUrl }))
       .digest('hex');
-    const cacheKey = `settings:v1:${tenantId}:${matrix.version}:${digest}`;
+    const cacheKey = `settings:v2:${tenantId}:${matrix.version}:${digest}`;
 
     let all = await deps.cache.get<SettingDto[]>(cacheKey);
     reply.header('x-cache', all ? 'HIT' : 'MISS');
     if (!all) {
-      all = await listSettings(deps, tenantId, query, matrix.rules, rendersBase);
+      all = await listSettings(deps, tenantId, query, matrix.rules, rendersBase, viewerUrl);
       await deps.cache.set(cacheKey, all, deps.config.searchCacheTtlSeconds);
     }
 

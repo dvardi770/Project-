@@ -723,6 +723,192 @@ export const styles = css`
     margin-top: 14px;
   }
 
+  /* Step 1: the centre stone shape the settings are shown with */
+  .shape-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin: -6px 0 22px;
+  }
+  .pick-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--_muted);
+  }
+  .pick-label b {
+    color: var(--jc-text, #1c1b1a);
+    font-weight: 600;
+  }
+
+  /* Step 1: a setting's own page */
+  .back {
+    margin: 0 0 18px;
+    font-size: 0.875rem;
+  }
+  .product {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 44px;
+    align-items: start;
+  }
+  .product-info {
+    display: grid;
+    gap: 24px;
+  }
+  .product-info header {
+    display: grid;
+    gap: 6px;
+  }
+  .product-sub {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--_muted);
+  }
+  .product-info .lede {
+    margin-top: 4px;
+  }
+  .pick {
+    display: grid;
+    gap: 10px;
+  }
+  .shape-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: 4px;
+  }
+  .shape-opt {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 8px 2px;
+    background: none;
+    border: 0;
+    border-radius: var(--_radius);
+    font-size: 0.75rem;
+    color: var(--_muted);
+  }
+  .shape-opt .ico {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--_surface);
+    transition: box-shadow 0.15s, background 0.15s;
+  }
+  .shape-opt .ico .ill {
+    width: 28px;
+    height: 28px;
+  }
+  .shape-opt:hover .ico {
+    box-shadow: 0 0 0 1px var(--_border);
+  }
+  .shape-opt[aria-pressed='true'] {
+    color: inherit;
+    font-weight: 600;
+  }
+  .shape-opt[aria-pressed='true'] .ico {
+    background: var(--_bg);
+    box-shadow: 0 0 0 1.5px var(--_accent);
+  }
+  .metal-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .metal-opt {
+    min-width: 66px;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid rgb(0 0 0 / 0.12);
+    border-radius: var(--_radius);
+    color: rgb(0 0 0 / 0.62);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    box-shadow: inset 0 1px 2px rgb(255 255 255 / 0.6);
+    transition: box-shadow 0.15s;
+  }
+  .metal-opt[aria-pressed='true'] {
+    color: #000;
+    box-shadow: 0 0 0 2px var(--_bg), 0 0 0 3.5px var(--_accent);
+  }
+  .product-price {
+    display: grid;
+    gap: 4px;
+  }
+  .product-price b {
+    font-family: var(--_display);
+    font-size: 2.1rem;
+    font-weight: 600;
+    line-height: 1.1;
+    font-variant-numeric: var(--_figures);
+  }
+  .btn.wide {
+    width: 100%;
+  }
+  .specs {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding-top: 18px;
+    border-top: 1px solid var(--_border);
+    font-size: 0.875rem;
+  }
+  .specs > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .specs dt {
+    color: var(--_muted);
+  }
+  .specs dd {
+    margin: 0;
+    text-align: right;
+  }
+
+  /* Live photos: the illustration stands in while each is drawn, then the photo fades in. */
+  .drawing {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    background: var(--_ill-bg);
+  }
+  .drawing > .ill {
+    padding: 8%;
+    opacity: 0.55;
+  }
+  .drawing > .spinner,
+  .render-thumb > .spinner {
+    color: var(--_muted);
+  }
+  .drawing > .spinner {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+  }
+  img.live {
+    animation: fade-in 0.35s ease-out;
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  /* The 360° turns by itself; the page scrolls over it. */
+  .hero iframe.spin {
+    pointer-events: none;
+  }
+
   /* Step 3 */
   .review {
     display: grid;
@@ -1002,8 +1188,12 @@ export const styles = css`
   /* The widget's own width, not the viewport's, decides the layout. */
   @container (max-width: 780px) {
     .split,
-    .review {
+    .review,
+    .product {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .product {
+      gap: 28px;
     }
     .filters {
       padding: 0;

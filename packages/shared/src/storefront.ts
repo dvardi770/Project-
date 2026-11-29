@@ -29,6 +29,7 @@ export interface Setting {
   compatibleShapes: string[];
   centerCarat: { min: number; max: number };
   ringSize: { min: number | null; max: number | null };
+  bandWidthMm: number | null;
   leadTimeDays: number | null;
   video360Url: string | null;
   thumbnailUrl: string | null;
@@ -37,6 +38,24 @@ export interface Setting {
   priceFrom: Money;
   /** Rendered photos, 360° video and live 3D, when the setting has been rendered. */
   renders: RenderSet | null;
+  /** Photos, 360° and 3D drawn live by the 3D engine, when the setting has a design for it. */
+  live: LiveRing | null;
+}
+
+/**
+ * A setting the 3D engine draws in the shopper's browser (apps/ring-lab/configurator/viewer.html):
+ * photos from any angle, the 360° and live 3D, in any metal, with the chosen diamond's shape and
+ * size. Nothing is rendered ahead or hosted elsewhere.
+ */
+export interface LiveRing {
+  /**
+   * The engine's page on the API. `?studio` makes it a photo studio answering postMessage requests
+   * ({ type: 'studio:render', id, spec, view, samples } → { type: 'studio:image', id, url });
+   * `?embed&design=…&metal=…&shape=…&carat=…` shows the ring in 3D (`&pose=flat&rotate=1&still`: the 360°).
+   */
+  viewerUrl: string;
+  /** The design as the engine takes it (head, shank, shape, carat, …). */
+  design: Record<string, unknown>;
 }
 
 /** Where a setting's rendered media lives (made by apps/ring-lab). */

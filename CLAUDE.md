@@ -36,6 +36,10 @@ for the layout, purchase flow and store setup.
 - Renders reach the ring builder through `VirtualSetting.renderKey` ("<collection>/<combo>"), the API's
   `RENDERS_DIR` / `RENDERS_PUBLIC_URL` and `/renders/*`, and `Setting.renders` / `RenderManifest` in
   `packages/shared/src/storefront.ts`. The widget's live 3D frames the collection's `viewer.html`.
+- Settings with `VirtualSetting.design` (an engine design) need no renders: the API returns `Setting.live`
+  and the widget draws photos, 360° and 3D in the browser through `/builder/viewer.html` (`?studio` answers
+  postMessage photo requests; see `apps/widget/src/studio.ts`). The practice store works this way, with no
+  media hosted anywhere.
 - `apps/dashboard` — Next.js (App Router) merchant admin: markup matrix, order fulfilment, billing
   (Shopify Billing API for Shopify stores, Stripe Subscriptions otherwise). Server code reads the
   database directly through `@jewelry/db`; client components must import `lib/markup-shared.ts`, never

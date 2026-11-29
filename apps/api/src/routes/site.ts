@@ -85,7 +85,6 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
     assertSubscribed(tenant);
     return tenant;
   }
-  const rendersUrl = config.rendersPublicUrl ?? (config.rendersDir ? '/renders' : null);
   const origin = (request: FastifyRequest) => `${request.protocol}://${request.host}`;
 
   // ── Pages ──
@@ -105,7 +104,6 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
     const settings = {
       brand: site!.brand,
       merchantUrl: site!.merchantUrl,
-      renders: rendersUrl,
       // How the bag is paid: Stripe, or (a practice store without Stripe) a practice order.
       payments: site!.stripe ? 'stripe' : tenant?.slug === 'practice' ? 'practice' : 'none',
       currency: tenant?.defaultCurrency ?? 'USD',

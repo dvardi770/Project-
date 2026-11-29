@@ -371,7 +371,10 @@ that off), so a single Render service runs both.
 - **metal-prices** saves the day's gold, platinum, palladium and silver prices (USD per troy ounce) from
   `METAL_PRICE_PROVIDER`: `metalpriceapi` or `goldapi` (with `METAL_PRICE_API_KEY`; both written from the
   services' published descriptions, not tried with a real account), or `manual`
-  (`METAL_PRICES_USD_PER_OUNCE`). A price outside a plausible range is refused. Daily by default.
+  (`METAL_PRICES_USD_PER_OUNCE`). A price outside a plausible range is refused. Daily by default, and a
+  price service is asked at most every 20 hours however often the worker starts (a server that sleeps
+  when idle starts it many times a day), so a free plan's monthly requests last: `metalpriceapi` takes
+  one request a day, `goldapi` four (one per metal).
 - **platform-charges** bills fees on sales and made-to-order work (see Billing setup).
 - **cad-shop** (every minute) prepares the 3D of rings added to the shop from the design library and
   keeps their prices on the metal price (see From the library to the shop).

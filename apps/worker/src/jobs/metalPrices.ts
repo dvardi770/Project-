@@ -20,7 +20,15 @@ export interface MetalPriceDeps {
   source: MetalPriceSource | null;
   log: Pick<Console, 'info' | 'warn' | 'error'>;
   fetch?: typeof fetch;
+  now?: () => number;
 }
+
+/**
+ * A price service is asked at most this often. The worker runs this job when it starts, and a
+ * server that sleeps when idle (Render's free plan) starts many times a day: without this, each
+ * start would use up one of the plan's monthly requests.
+ */
+export const MIN_ASK_INTERVAL_MS = 20 * 3_600_000;
 
 const SYMBOL: Record<SpotMetal, string> = { GOLD: 'XAU', PLATINUM: 'XPT', PALLADIUM: 'XPD', SILVER: 'XAG' };
 /** USD per troy ounce that a real price falls well within. */
@@ -64,6 +72,14 @@ export async function runMetalPrices(deps: MetalPriceDeps): Promise<{ saved: Spo
   if (!source) {
     log.info('[metal-prices] no METAL_PRICE_PROVIDER: skipped (made-to-order quotes need prices)');
     return { saved: [] };
+  }
+  if (source.provider !== 'manual') {
+    const last = await db.metalPrice.findFirst({ where: { source: source.provider }, orderBy: { fetchedAt: 'desc' } });
+    const age = (deps.now ?? Date.now)() - (last?.fetchedAt.getTime() ?? 0);
+    if (last && age < MIN_ASK_INTERVAL_MS) {
+      log.info(`[metal-prices] asked ${source.provider} ${Math.round(age / 3_600_000)} h ago: skipped`);
+      return { saved: [] };
+    }
   }
   const prices = await fetchPrices(source, deps.fetch ?? fetch);
   const saved: SpotMetal[] = [];

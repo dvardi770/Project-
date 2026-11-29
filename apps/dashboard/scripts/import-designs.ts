@@ -6,7 +6,8 @@
  *   pnpm --filter @jewelry/dashboard designs:import --store <slug> <folder>
  *   pnpm --filter @jewelry/dashboard designs:import --store <slug> --kind RING <folder>
  *
- * Every .3dm file under <folder> is added; its sub-folder is kept as the design's folder. Without
+ * Every .3dm and STL file under <folder> is added, and every .zip is unpacked and its design files
+ * added; the sub-folder is kept as the design's folder. Without
  * --kind, files under a top folder named "Rings" are taken as rings and under "Bands" as bands, and
  * anything else is left to the reader. Needs DATABASE_URL and the same CAD_STORAGE settings as the
  * dashboard. Running it again is safe: files already in the library are recognised and skipped.
@@ -15,7 +16,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { prisma, type CadKind } from '@jewelry/db';
 import { cadStorage } from '../src/lib/cad-storage';
-import { addDesign, type UploadOutcome } from '../src/lib/designs';
+import { addFiles, ARCHIVE_FILE, DESIGN_FILE, type UploadOutcome } from '../src/lib/designs';
 
 function option(name: string): string | undefined {
   const at = process.argv.indexOf(`--${name}`);
@@ -36,7 +37,7 @@ async function* files(dir: string): AsyncGenerator<string> {
     // Synced folders often hold links: follow them.
     const isDir = entry.isDirectory() || (entry.isSymbolicLink() && (await stat(path)).isDirectory());
     if (isDir) yield* files(path);
-    else if (/\.3dm$/i.test(entry.name)) yield path;
+    else if (DESIGN_FILE.test(entry.name) || ARCHIVE_FILE.test(entry.name)) yield path;
   }
 }
 
@@ -61,25 +62,41 @@ for await (const path of files(root)) {
   n++;
   const folder = relative(root, path).split(sep).slice(0, -1).join('/');
   const fileName = path.split(sep).pop()!;
-  let result: UploadOutcome;
+  let added: Awaited<ReturnType<typeof addFiles>>;
   try {
-    result = await addDesign(deps, tenant.id, { bytes: new Uint8Array(await readFile(path)), fileName, folder, chosenKind: kindFor(folder) });
+    added = await addFiles(deps, tenant.id, { bytes: new Uint8Array(await readFile(path)), fileName, folder, chosenKind: kindFor(folder) });
   } catch (err) {
     count('failed');
     console.log(`✗ ${folder}/${fileName}: ${err instanceof Error ? err.message : err}`);
     continue;
   }
-  const what = result.alreadyHad
-    ? 'already in the library'
-    : result.status === 'READY'
-      ? `added as a ${result.kind.toLowerCase()} (${result.reason})`
-      : result.status === 'CHECK_KIND'
-        ? `added, but reads as a ${result.kind.toLowerCase()}: needs a look`
-        : result.status === 'DUPLICATE'
-          ? `skipped: the same design as "${result.duplicateOf}"`
-          : `skipped: ${result.reason}`;
-  count(result.alreadyHad ? 'already there' : result.status);
-  console.log(`${n}. ${folder ? `${folder}/` : ''}${fileName}: ${what}`);
+  if (added.error) {
+    count('failed');
+    console.log(`✗ ${folder}/${fileName}: ${added.error}`);
+    continue;
+  }
+  if (ARCHIVE_FILE.test(fileName)) console.log(`${n}. ${folder ? `${folder}/` : ''}${fileName}: ${added.results.length} design files inside`);
+  for (const result of added.results) {
+    const label = `${result.format === 'STL' ? `${result.name} (STL)` : result.name}`;
+    console.log(`${ARCHIVE_FILE.test(fileName) ? '   ' : `${n}. ${folder ? `${folder}/` : ''}`}${ARCHIVE_FILE.test(fileName) ? label : fileName}: ${describe(result)}`);
+    count(result.alreadyHad ? 'already there' : result.status);
+  }
+}
+
+function describe(result: UploadOutcome): string {
+  if (result.alreadyHad) return 'already in the library';
+  switch (result.status) {
+    case 'READY':
+      return `added as a ${result.kind.toLowerCase()} (${result.reason})${result.joined ? `, with its STL "${result.joined}"` : ''}`;
+    case 'CHECK_KIND':
+      return `added, but reads as a ${result.kind.toLowerCase()}: needs a look`;
+    case 'OTHER_FORMAT':
+      return `kept with "${result.duplicateOf}" as its ${result.format === 'STL' ? 'STL' : '.3dm'}`;
+    case 'DUPLICATE':
+      return `skipped: the same design as "${result.duplicateOf}"`;
+    default:
+      return `skipped: ${result.reason}`;
+  }
 }
 
 console.log(`\n${n} files in ${((Date.now() - started) / 1000).toFixed(0)} s:`, tally);

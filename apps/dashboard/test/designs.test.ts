@@ -8,10 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PrismaClient, type Tenant } from '@jewelry/db';
-import { classify, readCad, sameDesign, type CadFacts } from '../src/lib/cad';
+import { classify, readCad, readStl, sameDesign, type CadFacts } from '../src/lib/cad';
+import { unzip, ZipError } from '../src/lib/zip';
 import { diskStorage, s3Storage, signS3, storageKey, type CadStorage } from '../src/lib/cad-storage';
-import { band, disc, eternity, file3dm, loadRhino, ring, stone, torus } from './cad-fixtures';
-import { addDesign, cleanFolder, designName, knownFiles, librarySummary, listDesigns, removeDesign, settleKind } from '../src/lib/designs';
+import { band, box, disc, eternity, file3dm, loadRhino, ring, stl, stlText, stone, tilted, torus, zipOf } from './cad-fixtures';
+import { addDesign, addFiles, cleanFolder, designName, knownFiles, librarySummary, listDesigns, removeDesign, settleKind } from '../src/lib/designs';
 
 beforeAll(loadRhino);
 
@@ -72,6 +73,85 @@ describe('reading CAD files', () => {
     expect(sameDesign(first.facts, resaved.facts)).toBe(true);
     expect(sameDesign(first.facts, (await readCad(ring(7.5))).facts)).toBe(false);
     expect(sameDesign(first.facts, (await readCad(file3dm([torus(10, 1), torus(2.2, 0.5)], [stone(6.5, 0, 0, 13)]))).facts)).toBe(false);
+  });
+});
+
+describe('reading STL files', () => {
+  const plain = [torus(9.5, 1)];
+  const setting = [torus(9.5, 1), stone(5, 0, 0, 12)];
+
+  it('tells a ring from a band by its head, since STL has no stones', () => {
+    const b = readStl(stl(plain));
+    expect(b).toMatchObject({ kind: 'BAND', reason: 'no head above the band (an STL file has no stones to go by)' });
+    expect(b.facts).toMatchObject({ format: 'stl', sizeMm: [2, 21, 21], stones: 0, open: true, units: 'Millimeters' });
+    expect(readStl(stl(setting))).toMatchObject({ kind: 'RING', reason: 'a head 3.5 mm above the band' });
+    expect(readStl(stl([disc(10, 2)]))).toMatchObject({ kind: 'OTHER', reason: 'there is no finger hole in the middle' });
+  });
+
+  it('reads text STL, and STL saved in inches', () => {
+    expect(readStl(stlText(plain)).facts.sizeMm).toEqual([2, 21, 21]);
+    const inches = readStl(stl(plain, 1 / 25.4));
+    expect(inches.kind).toBe('BAND');
+    expect(inches.facts.units).toBe('Inches');
+    expect(inches.facts.sizeMm).toEqual([2, 21, 21]);
+    expect(() => readStl(new TextEncoder().encode('hello'))).toThrow('not an STL file');
+  });
+
+  it('matches an STL to the .3dm it was exported from, by size and metal', async () => {
+    const rhino = await readCad(file3dm(plain));
+    expect(sameDesign(rhino.facts, readStl(stl(plain)).facts)).toBe(true);
+    expect(sameDesign(readStl(stl(plain)).facts, readStl(stl(plain)).facts)).toBe(true);
+    expect(sameDesign(rhino.facts, readStl(stl([torus(9.5, 1.2)])).facts)).toBe(false);
+  });
+});
+
+describe('files saved turned, and signets', () => {
+  const setting = [torus(9.5, 1), stone(5, 0, 0, 12)];
+
+  it('reads a tilted STL as it reads the upright .3dm, and matches the two', async () => {
+    const upright = await readCad(file3dm(setting));
+    const turned = readStl(stl(tilted(setting, 0.6)));
+    expect(turned.kind).toBe('RING');
+    expect(turned.facts.sizeMm.map((v) => Math.round(v))).toEqual(upright.facts.sizeMm.map((v) => Math.round(v)));
+    expect(turned.facts.open).toBe(true);
+    expect(sameDesign(upright.facts, turned.facts)).toBe(true);
+    // The same ring a size larger is another design.
+    expect(sameDesign(upright.facts, readStl(stl(tilted([torus(9.9, 1), stone(5, 0, 0, 12.4)], 0.6))).facts)).toBe(false);
+  });
+
+  it('takes a ring whose top is much wider than its back for a signet', async () => {
+    // A plain band with a flat face on top, 10 mm along the finger: no stone, no tall head.
+    const signet = await readCad(file3dm([torus(9.5, 1), box(0, 0, 10.4, 8, 10, 1.2)]));
+    expect(signet.kind).toBe('RING');
+    expect(signet.reason).toMatch(/^its top is \d+\.\d× wider than its back/);
+    expect((await readCad(file3dm([torus(9.5, 1)]))).facts.widthRatio).toBeLessThan(1.3);
+  });
+});
+
+describe('.zip archives', () => {
+  const a = new TextEncoder().encode('first file');
+  const b = new Uint8Array(5000).fill(7);
+
+  it('unpacks stored and deflated files, leaving out folders, macOS extras and other files', () => {
+    for (const deflate of [false, true]) {
+      const zip = zipOf([
+        { path: 'Rings/a.3dm', bytes: a },
+        { path: 'Rings/b.STL', bytes: b },
+        { path: '__MACOSX/Rings/._a.3dm', bytes: a },
+        { path: 'notes.txt', bytes: a },
+      ], deflate);
+      const { entries, skipped } = unzip(zip, (p) => /\.(3dm|stl)$/i.test(p));
+      expect(entries.map((e) => e.path)).toEqual(['Rings/a.3dm', 'Rings/b.STL']);
+      expect([...entries[1]!.bytes]).toEqual([...b]);
+      expect(skipped).toBe(2);
+    }
+  });
+
+  it('refuses damaged archives', () => {
+    const zip = zipOf([{ path: 'a.3dm', bytes: a }], false);
+    zip[30 + 5] = zip[30 + 5]! ^ 0xff; // flip a byte of the file (after the 30-byte header and the name a.3dm)
+    expect(() => unzip(zip, () => true)).toThrow(ZipError);
+    expect(() => unzip(new Uint8Array(100), () => true)).toThrow('damaged or incomplete');
   });
 });
 
@@ -154,6 +234,61 @@ describe.skipIf(!url)('design library', () => {
   });
 
   const stored = async () => (await readdir(join(dir, 'cad', tenant.id)).catch(() => [])).length;
+
+  it('keeps a design’s STL with its .3dm, whichever comes first, and unpacks .zip archives', async () => {
+    const deps = { db, storage };
+    const plain = [torus(9.5, 1)];
+    // An archive with a band's .3dm, its STL, and a note.
+    const zip = zipOf([
+      { path: 'Wedding/Plain band.3dm', bytes: file3dm(plain) },
+      { path: 'Wedding/Plain band.stl', bytes: stl(plain) },
+      { path: 'Wedding/readme.txt', bytes: new TextEncoder().encode('hello') },
+    ]);
+    const added = await addFiles(deps, tenant.id, { bytes: zip, fileName: 'Bands 2024.zip', folder: 'Bands', chosenKind: 'BAND' });
+    expect(added.ignored).toBe(1);
+    expect(added.results.map((r) => [r.name, r.format, r.status])).toEqual([
+      ['Plain band', 'RHINO', 'READY'],
+      ['Plain band', 'STL', 'OTHER_FORMAT'],
+    ]);
+    expect(added.results[1]!.duplicateOf).toBe('Plain band');
+    const kept = await db.cadFile.findFirstOrThrow({ where: { id: added.results[1]!.id } });
+    expect(kept).toMatchObject({ folder: 'Bands/Bands 2024/Wedding', storageKey: storageKey(tenant.id, kept.sha256, 'STL') });
+    // The same STL saved again (other bytes, same shape) is a duplicate of the kept STL.
+    const again = await addDesign(deps, tenant.id, { bytes: stl(plain, 1.0000001), fileName: 'Plain band v2.stl', chosenKind: 'BAND' });
+    expect(again).toMatchObject({ status: 'DUPLICATE', duplicateOf: 'Plain band' });
+
+    // An STL first, then its .3dm: the .3dm becomes the main file and the STL moves under it.
+    const settingShapes = [torus(9.5, 1), stone(5, 0, 0, 12)];
+    const firstStl = await addDesign(deps, tenant.id, { bytes: stl(settingShapes), fileName: 'Bezel.stl', chosenKind: 'RING' });
+    expect(firstStl).toMatchObject({ status: 'READY', kind: 'RING', format: 'STL' });
+    const rhino = await addDesign(deps, tenant.id, { bytes: file3dm(settingShapes), fileName: 'Bezel.3dm', chosenKind: 'RING' });
+    expect(rhino).toMatchObject({ status: 'READY', format: 'RHINO', joined: 'Bezel' });
+    expect(await db.cadFile.findUniqueOrThrow({ where: { id: firstStl.id } })).toMatchObject({ status: 'OTHER_FORMAT', duplicateOfId: rhino.id });
+
+    const rings = await listDesigns(db, tenant.id, 'rings');
+    expect(rings.map((r) => [r.name, r.format, r.duplicates.map((d) => d.format)])).toEqual([['Bezel', 'RHINO', ['STL']]]);
+    expect(await librarySummary(db, tenant.id)).toMatchObject({ rings: 1, bands: 1, otherFormats: 2, skipped: 1 });
+
+    // Removing a design removes its other formats too.
+    expect(await removeDesign(deps, tenant.id, rhino.id)).toBe(true);
+    expect(await db.cadFile.count({ where: { id: { in: [rhino.id, firstStl.id] } } })).toBe(0);
+
+    // A damaged archive adds nothing and says why.
+    expect(await addFiles(deps, tenant.id, { bytes: new Uint8Array(64), fileName: 'broken.zip' })).toMatchObject({ results: [], error: expect.stringMatching(/damaged/) });
+  });
+
+  it('keeps one of two copies of a design uploaded at the same moment', async () => {
+    const deps = { db, storage };
+    const results = await Promise.all(
+      ['A', 'B', 'C', 'D'].map((n) => addDesign(deps, tenant.id, { bytes: ring(7, `copy ${n}`), fileName: `Copy ${n}.3dm`, chosenKind: 'RING' })),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual(['DUPLICATE', 'DUPLICATE', 'DUPLICATE', 'READY']);
+    // The same bytes at the same moment: one row.
+    const same = ring(7.5);
+    const twice = await Promise.all([1, 2].map(() => addDesign(deps, tenant.id, { bytes: same, fileName: 'Twice.3dm' })));
+    expect(twice.filter((r) => r.alreadyHad)).toHaveLength(1);
+    expect(twice[0]!.id).toBe(twice[1]!.id);
+  });
 
   it('keeps new rings and bands, skips the same file, copies of a design, and what is not a ring', async () => {
     const deps = { db, storage };

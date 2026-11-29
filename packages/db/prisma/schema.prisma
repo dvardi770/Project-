@@ -834,9 +834,17 @@ enum CadFileStatus {
   NOT_A_RING
   /// Not a Rhino file that could be read; not stored.
   UNREADABLE
+  /// The same design as a kept file, in another format (its STL, or its .3dm): kept with that file.
+  OTHER_FORMAT
 }
 
-/// A ring or band CAD file (Rhino / MatrixGold .3dm) in a store's design library. The file itself is
+/// A design file's format: Rhino (.3dm, with layers and stones) or STL (a mesh of the metal).
+enum CadFormat {
+  RHINO
+  STL
+}
+
+/// A ring or band CAD file (Rhino / MatrixGold .3dm, or STL) in a store's design library. The file itself is
 /// in CAD storage (CAD_STORAGE: a disk folder or an S3-compatible bucket), never in the database,
 /// and never in an API response.
 model CadFile {
@@ -850,15 +858,19 @@ model CadFile {
   kind          CadKind
   kindReason    String
   status        CadFileStatus
+  format        CadFormat     @default(RHINO)
   sha256        String        @db.Char(64)
   sizeBytes     Int
   /// Where the file is kept in CAD storage; null for files that were not kept.
   storageKey    String?
   /// What the reader found (apps/dashboard/src/lib/cad.ts: sizes, metal, stones).
   facts         Json?
-  /// For finding the same design quickly: number of stones and the largest size.
+  /// For finding the same design quickly: number of stones, the largest size and the metal volume.
   stoneCount    Int?
   sizeMaxMm     Decimal?      @db.Decimal(6, 2)
+  /// Metal volume (mm³): finds the same design in a file saved turned another way.
+  volumeMm3     Decimal?      @db.Decimal(10, 1)
+  /// DUPLICATE: the kept file it copies. OTHER_FORMAT: the design it is another format of.
   duplicateOfId String?       @db.Uuid
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
@@ -869,7 +881,8 @@ model CadFile {
 
   /// The same bytes are one file per store.
   @@unique([tenantId, sha256])
-  @@index([tenantId, stoneCount, sizeMaxMm])
+  @@index([tenantId, sizeMaxMm])
+  @@index([tenantId, volumeMm3])
   @@index([tenantId, status, createdAt(sort: Desc)])
   @@map("cad_files")
 }

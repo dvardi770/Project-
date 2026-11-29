@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { prisma } from '@jewelry/db';
 import { Shell } from '../../components/Shell';
 import type { CadFacts } from '../../lib/cad';
-import { KIND_LABEL, STATUS_LABEL, librarySummary, listDesigns, type LibraryView } from '../../lib/designs';
+import { FORMAT_LABEL, KIND_LABEL, STATUS_LABEL, librarySummary, listDesigns, type LibraryView } from '../../lib/designs';
 import { requireTenant } from '../../lib/session';
 import { removeDesignAction, settleKindAction } from './actions';
 import { Uploader } from './Uploader';
@@ -19,6 +19,8 @@ const VIEWS: { view: LibraryView; label: string }[] = [
 
 const day = (date: Date) => date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 function mb(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
   if (bytes < 1e5) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
@@ -28,6 +30,7 @@ function mb(bytes: number): string {
 function describe(facts: CadFacts | null): string {
   if (!facts) return '';
   const [, mid, big] = facts.sizeMm;
+  if (facts.format === 'stl') return `${big.toFixed(1)} × ${mid.toFixed(1)} mm`;
   const stones = facts.stones === 0 ? 'no stones' : facts.stones === 1 ? '1 stone' : `${facts.stones} stones`;
   const centre = facts.stoneSizesMm[0] ? `, largest ${facts.stoneSizesMm[0].toFixed(1)} mm` : '';
   return `${big.toFixed(1)} × ${mid.toFixed(1)} mm, ${stones}${centre}`;
@@ -44,7 +47,8 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
     <Shell tenant={tenant} current="/designs">
       <h1>Designs</h1>
       <p className="lede">
-        Your ring and band CAD files (Rhino .3dm). {summary.rings} rings and {summary.bands} bands in the library
+        Your ring and band CAD files (Rhino .3dm and STL). {plural(summary.rings, 'ring')} and {plural(summary.bands, 'band')} in the library
+        {summary.otherFormats ? `, ${summary.otherFormats} of them also in a second format` : ''}
         {summary.bytes ? `, ${mb(summary.bytes)}` : ''}.
       </p>
 
@@ -87,8 +91,16 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
                       <strong>{r.name}</strong>
                       {r.folder ? <span className="muted small">{r.folder}</span> : null}
                       <span className="muted small">
-                        Added {day(r.createdAt)} · {mb(r.sizeBytes)}
+                        {FORMAT_LABEL[r.format]} · added {day(r.createdAt)} · {mb(r.sizeBytes)}
                       </span>
+                      {r.duplicates.map((d) => (
+                        <span key={d.id} className="small">
+                          Also as {FORMAT_LABEL[d.format]}:{' '}
+                          <a href={`/api/designs/${d.id}/file`} aria-label={`Download ${r.name} as ${FORMAT_LABEL[d.format]}`}>
+                            download
+                          </a>
+                        </span>
+                      ))}
                     </span>
                   </td>
                   <td>

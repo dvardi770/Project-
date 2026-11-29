@@ -45,10 +45,11 @@ for the layout, purchase flow and store setup.
   (Shopify Billing API for Shopify stores, Stripe Subscriptions otherwise). Server code reads the
   database directly through `@jewelry/db`; client components must import `lib/markup-shared.ts`, never
   `lib/markup.ts`, which pulls in Prisma.
-- The dashboard's Designs page is the store's CAD library (`CadFile`): `.3dm` uploads checked by
-  `lib/designs.ts` (same bytes, same design, ring/band/neither, read by `lib/cad.ts` with rhino3dm) and
-  kept in CAD storage (`lib/cad-storage.ts`: a folder or an S3-compatible bucket). Tests make their own
-  `.3dm` files (`test/cad-fixtures.ts`).
+- The dashboard's Designs page is the store's CAD library (`CadFile`): `.3dm`, STL and `.zip` uploads
+  checked by `lib/designs.ts` (same bytes, same design, the same design in the other format kept as
+  OTHER_FORMAT, ring/band/neither, read by `lib/cad.ts` with rhino3dm or its STL reader; `lib/zip.ts`
+  unpacks archives) and kept in CAD storage (`lib/cad-storage.ts`: a folder or an S3-compatible bucket).
+  `designs:import` does the same for a folder. Tests make their own files (`test/cad-fixtures.ts`).
 
 ## Commands
 

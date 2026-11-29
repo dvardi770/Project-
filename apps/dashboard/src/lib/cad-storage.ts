@@ -22,10 +22,11 @@ export interface CadStorage {
 }
 
 /** The key a store's file is kept under: one per store and content. */
-export const storageKey = (tenantId: string, sha256: string) => `cad/${tenantId}/${sha256}.3dm`;
+export const storageKey = (tenantId: string, sha256: string, format: 'RHINO' | 'STL' = 'RHINO') =>
+  `cad/${tenantId}/${sha256}.${format === 'STL' ? 'stl' : '3dm'}`;
 
 function checkKey(key: string): string {
-  if (!/^cad\/[0-9a-f-]{36}\/[0-9a-f]{64}\.3dm$/.test(key)) throw new Error('Bad storage key');
+  if (!/^cad\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(3dm|stl)$/.test(key)) throw new Error('Bad storage key');
   return key;
 }
 

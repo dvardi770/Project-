@@ -44,7 +44,8 @@ diamond feeds (Nivoda, RapNet) through an embeddable ring builder.
 │   │   │   ├── billing.ts          # Shopify Billing API + Stripe Subscriptions
 │   │   │   ├── markup.ts           # matrix <-> MarkupRule rows
 │   │   │   ├── fulfillment.ts      # order list, release to the foundry
-│   │   │   ├── cad.ts              # reads .3dm files: size, metal, stones; ring, band or neither
+│   │   │   ├── cad.ts              # reads .3dm and STL files: size, metal, stones; ring, band or neither
+│   │   │   ├── zip.ts              # unpacks .zip archives of design files (no dependency)
 │   │   │   ├── cad-storage.ts      # where design files are kept: a folder or an S3-compatible bucket
 │   │   │   ├── designs.ts          # the library: duplicate checks, kinds, listing
 │   │   │   └── session.ts          # signed session cookie
@@ -226,29 +227,37 @@ See `apps/dashboard/.env.example`. A merchant signs in with their account's secr
 
 ### Design library
 
-The Designs page takes many `.3dm` files at once: chosen one by one, a whole folder with its
-sub-folders, or dropped onto the page. The store says whether they are rings, bands or mixed. Each
-file is checked before it is kept (`src/lib/designs.ts`):
+The Designs page takes many design files at once: Rhino / MatrixGold `.3dm`, STL, and `.zip` archives
+of them (unpacked on upload; other files inside, such as photos, are left out). They can be chosen one by
+one, as a whole folder with its sub-folders, or dropped onto the page. The store says whether they are
+rings, bands or mixed. Each file is checked before it is kept (`src/lib/designs.ts`):
 
 | Check | How | What happens |
 | --- | --- | --- |
-| The same file again | SHA-256 of the bytes. The page hashes files in the browser and asks first, so known files are not even sent. | Nothing new is saved ("Already in your library"). |
-| Not a readable Rhino file | rhino3dm cannot open it, or it has no metal | Recorded under Skipped, not kept. |
-| Not a ring or band | The metal must be 13–40 mm across and open in the middle (a finger hole), read from the render meshes saved in the file | Recorded under Skipped, not kept. |
-| The same design re-saved, renamed or copied | Same number of stones, same size to 0.25 mm, same stone sizes to 0.1 mm, same metal volume to 1.5% | Recorded as a duplicate of the kept file, not kept. Another ring size or centre stone is a different design. |
-| Ring or band | A ring has a centre stone (3 mm or more, a quarter larger than the rest, or 5 mm and up among at most five stones); a band has none | Uploaded as one and read as the other: kept under "Need a look", with "It's a ring" / "It's a band" buttons. |
+| The same file again | SHA-256 of the bytes. The page hashes files in the browser and asks first, so known files are not even sent; the same file twice in one upload is sent once. | Nothing new is saved ("Already in your library"). |
+| Not a readable file | rhino3dm or the STL reader cannot open it, or it has no metal | Recorded under Skipped, not kept. |
+| Not a ring or band | The metal must be 14.5–40 mm across and open in the middle (a finger hole) | Recorded under Skipped, not kept. |
+| The same design re-saved, renamed or copied (same format) | `.3dm`: same stones, same size to 0.25 mm, same stone sizes to 0.1 mm, same metal volume to 1.5%. STL: as below. | Recorded as a duplicate of the kept file, not kept. Another ring size or centre stone is a different design. |
+| The same design in the other format | Metal volume to 1%, surface to 3%, and spread across the ring (radius of gyration) to 1.5%: all the same however the file is turned | Kept with the design ("Also as STL"); a `.3dm` becomes the design's main file, since it knows the stones. |
+| Ring or band | A ring has a centre stone (3 mm or more, a quarter larger than the rest, or 5 mm and up among at most five stones), a head rising 3 mm or more above the band, or a top at least 2.2 times wider than its back (a signet's face); a band has none | Uploaded as one and read as the other: kept under "Need a look", with "It's a ring" / "It's a band" buttons. |
 
-MatrixGold's layer names are used when present (metal on "Metal…", stones on "Gem…"; hidden layers are
-skipped). Only solids count as metal (no dimensions, curves or flat helper surfaces); when the Metal layers
-do not make a ring, every solid outside the Gem layers is tried, since some designers leave the ring on
-"Default". A ring saved without its centre stone is still a ring when its head rises 3 mm or more above
-the band. Files saved without render meshes still get sizes and stones, but no finger-hole check and
-no metal volume (duplicates are then matched on the number of metal pieces instead).
+Shapes are measured in the piece's own principal axes, so an STL saved tilted for 3D printing reads the
+same as the upright `.3dm`. MatrixGold's layer names are used when present (metal on "Metal…", stones on
+"Gem…"; hidden layers are skipped). Only solids count as metal (no dimensions, curves or flat helper
+surfaces); when the Metal layers do not make a ring, every solid outside the Gem layers is tried, since
+some designers leave the ring on "Default". An STL has no layers, units or stones: it is taken to be in
+millimetres (inches or centimetres when that would make a ring of it), and only its shape tells a ring
+from a band. Files saved without render meshes still get sizes and stones, but no finger-hole check and
+no metal volume. Deciding what a file is next to the library and saving it run one at a time per store
+(a Postgres advisory lock), so two copies uploaded at the same moment cannot both be kept. A name's
+trailing format word ("Oval Ring 3DM", "Oval Ring STL") is dropped, and an archive's own top folder is
+not repeated in the design's folder.
 
 For big collections (a Google Drive folder synced by Drive for desktop, say), the same checks run from
 the command line: `pnpm --filter @jewelry/dashboard designs:import --store <slug> [--kind RING|BAND|AUTO]
-<folder>`, with the dashboard's `DATABASE_URL` and CAD storage settings. Without `--kind`, files under a
-top folder named "Rings" are uploaded as rings and under "Bands" as bands; sub-folders are kept.
+<folder>`, with the dashboard's `DATABASE_URL` and CAD storage settings. It takes `.3dm`, STL and `.zip`
+files. Without `--kind`, files under a top folder named "Rings" are uploaded as rings and under "Bands" as
+bands; sub-folders are kept. `.rar` archives are not read: unpack them first.
 
 Files are kept in CAD storage, never in the database or in API responses: `CAD_STORAGE=disk` (a folder,
 `CAD_LIBRARY_DIR`, which needs a disk that survives restarts) or `CAD_STORAGE=s3` with any
@@ -304,7 +313,7 @@ month's charges and their status. Checked against Stripe's and Shopify's publish
 stand-ins, not with real accounts.
 
 Tests: `TEST_DATABASE_URL=... pnpm test` covers billing, fees, markup, fulfilment and the design library
-(with small `.3dm` files made by `test/cad-fixtures.ts`);
+(with small `.3dm`, STL and `.zip` files made by `test/cad-fixtures.ts`);
 `TEST_DATABASE_URL=... pnpm --filter @jewelry/dashboard test:e2e` drives the built app in a browser.
 
 ## Background worker

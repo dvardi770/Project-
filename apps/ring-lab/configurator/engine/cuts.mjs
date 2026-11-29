@@ -85,6 +85,35 @@ export function meshOfSolid({ corners, facets }) {
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), planes: new Float32Array(planes), volume };
 }
 
+/**
+ * A stone made of a half and its mirror image across x = 0 (a heart): the triangles of both
+ * halves without the facet on the mirror, the half's planes with the mirror first (the shader
+ * finds it there), and the whole stone's volume.
+ */
+export function mirroredMesh({ corners, facets }) {
+  const mirror = facets.find((f) => f.plane.tag === 'mirror');
+  if (!mirror) throw new Error('a mirrored cut needs a mirror plane');
+  const positions = [], normals = [], planes = [...mirror.plane.n, mirror.plane.d];
+  const flip = (p) => [-p[0], p[1], p[2]];
+  let volume = 0;
+  for (const { plane, corners: ring } of facets) {
+    if (plane === mirror.plane) continue;
+    planes.push(...plane.n, plane.d);
+    const fn = flip(plane.n);
+    for (let i = 1; i + 1 < ring.length; i++) {
+      const a = corners[ring[0]], b = corners[ring[i]], c = corners[ring[i + 1]];
+      positions.push(...a, ...b, ...c);
+      normals.push(...plane.n, ...plane.n, ...plane.n);
+      // The mirror image turns the other way round, so its corners go in the other order.
+      positions.push(...flip(a), ...flip(c), ...flip(b));
+      normals.push(...fn, ...fn, ...fn);
+      // Tetrahedra from the origin, which lies on the mirror: the mirror facet adds nothing.
+      volume += (2 * dot(a, cross(b, c))) / 6;
+    }
+  }
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), planes: new Float32Array(planes), volume };
+}
+
 // ─── Outlines (the stone seen from above), width 1 ──────────────────────────
 // Each is a closed curve p(t), t in [0, 2π). Facets are placed at values of t, so the curve's
 // own parameter spreads them sensibly round long and pointed shapes.
@@ -291,6 +320,90 @@ function octagonAt(edges, t) {
   return { p: [dir[0] * best, dir[1] * best], n: bestN };
 }
 
+// ─── Heart ───────────────────────────────────────────────────────────────────
+// A heart is not convex: there is a cleft between its lobes. Each half is, though, so a heart is
+// cut as its right half against a mirror at x = 0, and the stone is that half and its mirror
+// image (mirroredMesh). The stone shader follows light across the mirror into the other half.
+
+/**
+ * The right half of a heart (x >= 0) at width 1 and length `ratio`: the lobe at −z, a circle
+ * meeting the axis at `cleft` degrees (the cleft's half-angle), and a straight side from the
+ * lobe to the point at +z. at(u) runs along it from the cleft (u = 0) to the point (u = 1).
+ */
+function heartHalf(ratio = 1, cleft = 44) {
+  const th = cleft * DEG;
+  const R = 0.5 / (1 + Math.cos(th)), cx = R * Math.cos(th), cz = -ratio / 2 + R;
+  const P = [0, ratio / 2];
+  const phiC = Math.atan2(-R * Math.sin(th), -cx);
+  // The side touches the lobe on its outer side.
+  const d = [P[0] - cx, P[1] - cz], D = Math.hypot(d[0], d[1]);
+  const phiT = Math.atan2(d[1], d[0]) - Math.acos(R / D);
+  const T = [cx + R * Math.cos(phiT), cz + R * Math.sin(phiT)];
+  const arc = R * (phiT - phiC), side = Math.hypot(P[0] - T[0], P[1] - T[1]);
+  const sideN = [(P[1] - T[1]) / side, -(P[0] - T[0]) / side];
+  const at = (u) => {
+    if (u >= 1) return { p: P, n: [0, 1] };
+    const s = Math.max(0, u) * (arc + side);
+    if (s <= arc) { const f = phiC + s / R; return { p: [cx + R * Math.cos(f), cz + R * Math.sin(f)], n: [Math.cos(f), Math.sin(f)] }; }
+    const k = (s - arc) / side;
+    return { p: [T[0] + (P[0] - T[0]) * k, T[1] + (P[1] - T[1]) * k], n: sideN };
+  };
+  // The whole outline (for settings and icons): t from 0 to π runs down the right half from the
+  // cleft to the point, and on round the left.
+  const whole = outline((t) => {
+    const tt = ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const right = tt <= Math.PI;
+    const { p } = at(right ? tt / Math.PI : (2 * Math.PI - tt) / Math.PI);
+    return [right ? p[0] : -p[0], p[1]];
+  }, ratio);
+  return { at, outline: whole };
+}
+
+/** A heart brilliant: the right half's facets (as brilliant() places them), against the mirror. */
+function heartCut(o = {}) {
+  const { ratio = 1, table = 0.56, crown = 34.5, pavilion = 40.75, girdle = 0.03, star = 0.5, lowerHalf = 0.77, girdleFacets = 16 } = o;
+  const half = heartHalf(ratio);
+  const c = half.outline.centre;
+  const yG = girdle / 2;
+  const yT = yG + 0.5 * (1 - table) * Math.tan(crown * DEG);
+  const planes = [{ n: [-1, 0, 0], d: 0, tag: 'mirror' }, { n: [0, 1, 0], d: yT, tag: 'table' }];
+  // Mains at the cleft, round the lobe, on the side and at the point. As a cutter does for fancy
+  // shapes, each pavilion main gets the angle that brings it to one culet under the stone's middle,
+  // as deep as a round's: near the cleft the outline is closer to the middle, so steeper there.
+  const mains = [0, 0.24, 0.48, 0.73, 1];
+  const depth = 0.5 * Math.tan(pavilion * DEG);
+  const angleAt = (u) => {
+    const { p, n } = half.at(u);
+    const reach = n[0] * p[0] + n[1] * (p[1] - c[1]);
+    return Math.min(56, Math.max(pavilion - 2, Math.atan(depth / reach) / DEG));
+  };
+  const angles = mains.map(angleAt);
+  mains.forEach((u, k) => {
+    const { p, n } = half.at(u);
+    planes.push({ ...sloped([p[0], yG, p[1]], n, crown, true), tag: 'bezel' });
+    planes.push({ ...sloped([p[0], -yG, p[1]], n, angles[k], false), tag: 'main' });
+  });
+  const starSlope = Math.atan(Math.tan(crown * DEG) * (1 - star) * 0.62) / DEG;
+  for (let k = 0; k + 1 < mains.length; k++) {
+    const u0 = mains[k], u1 = mains[k + 1];
+    const m = half.at((u0 + u1) / 2);
+    const q = [c[0] + (m.p[0] - c[0]) * table, yT, c[1] + (m.p[1] - c[1]) * table];
+    planes.push({ ...sloped(q, m.n, starSlope, true), tag: 'star' });
+    for (const f of [0.25, 0.75]) {
+      const { p, n } = half.at(u0 + (u1 - u0) * f);
+      const main = angles[k] + (angles[k + 1] - angles[k]) * f;
+      const lower = Math.atan(Math.tan(main * DEG) / (1 - (1 - lowerHalf) * 0.55)) / DEG;
+      planes.push({ ...sloped([p[0], yG, p[1]], n, crown + 7.5, true), tag: 'upper' });
+      planes.push({ ...sloped([p[0], -yG, p[1]], n, Math.max(lower, main + 1.2), false), tag: 'lower' });
+    }
+  }
+  for (let j = 0; j < girdleFacets; j++) {
+    const { p, n } = half.at((j + 0.5) / girdleFacets);
+    planes.push({ n: [n[0], 0, n[1]], d: n[0] * p[0] + n[1] * p[1], tag: 'girdle' });
+  }
+  return { planes, ratio, outline: half.outline, mirror: true };
+}
+
 /** The shapes offered for centre stones, with their usual length-to-width ratio. */
 export const SHAPES = {
   round: { label: 'Round', make: () => brilliant('round') },
@@ -304,6 +417,8 @@ export const SHAPES = {
   radiant: { label: 'Radiant', make: () => brilliant('radiant', { ratio: 1.2, table: 0.56, crown: 35, pavilion: 40.5, girdleFacets: 32 }) },
   // A square step cut with deep corners and a small table, its steps seen as concentric squares.
   asscher: { label: 'Asscher', make: () => stepCut({ ratio: 1, corner: 0.24, table: 0.54 }) },
+  // Two lobes and a cleft at −z, the point at +z (as a pear's point).
+  heart: { label: 'Heart', make: () => heartCut({ ratio: 1, table: 0.56 }) },
 };
 
 /** The trapezoid of a tapered baguette: wide end (width 1) at +z, narrow end (width k) at −z. */
@@ -349,13 +464,15 @@ export function cut(key) {
   const spec = SHAPES[key]?.make() ?? ACCENTS[key]?.() ?? SIDE_SHAPES[key]?.make?.();
   if (!spec) throw new Error(`unknown cut ${key}`);
   const solid = solidFromPlanes(spec.planes);
-  const mesh = meshOfSolid(solid);
+  const mesh = spec.mirror ? mirroredMesh(solid) : meshOfSolid(solid);
   let minY = Infinity, maxY = -Infinity;
   for (const c of solid.corners) { minY = Math.min(minY, c[1]); maxY = Math.max(maxY, c[1]); }
   const result = {
     key,
     ...mesh,
     planeCount: mesh.planes.length / 4,
+    // A half and its mirror image (a heart): planes[0] is the mirror between them.
+    mirror: !!spec.mirror,
     ratio: spec.ratio,
     outline: spec.outline,
     // Heights at width 1: the table's top and the culet's bottom, from the girdle's middle.

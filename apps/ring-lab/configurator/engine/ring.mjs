@@ -88,6 +88,8 @@ const PRONGS = {
   marquise: { 4: [0, 180, 90, 270], 6: [0, 180, 62, 118, 242, 298] },
   radiant: { 4: [50, 130, 230, 310], 6: [50, 130, 230, 310, 0, 180] },
   asscher: { 4: [45, 135, 225, 315], 6: [45, 135, 225, 315, 0, 180] },
+  // The point (180), the cleft (0) and the lobes.
+  heart: { 4: [180, 0, 62, 298], 6: [180, 0, 40, 320, 112, 248] },
 };
 
 /** Builds a ring: metal meshes for the head and shank, stone placements, specs. */

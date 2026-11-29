@@ -7,8 +7,8 @@ import { findManifest, loadRemoteManifest } from '../src/services/renders';
 describe('practice store', () => {
   it('has a spread of sample diamonds priced like wholesale', () => {
     const stones = practiceDiamonds();
-    expect(stones).toHaveLength(48);
-    expect(new Set(stones.map((s) => s.sourceStockId)).size).toBe(48);
+    expect(stones).toHaveLength(51);
+    expect(new Set(stones.map((s) => s.sourceStockId)).size).toBe(51);
     expect(stones.every((s) => String(s.sourceStockId).startsWith('practice-') && String(s.certificateNumber).startsWith('PRACTICE-'))).toBe(true);
     expect(new Set(stones.map((s) => s.shape)).size).toBeGreaterThanOrEqual(8);
     expect(stones.some((s) => s.origin === 'LAB_GROWN') && stones.some((s) => s.origin === 'NATURAL')).toBe(true);

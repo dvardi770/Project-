@@ -54,7 +54,7 @@ const DESIGNS: {
     sideStones: [{ position: 'halo', quantity: 18, totalCarat: '0.14', sizeMm: '1.10' }, { position: 'band', quantity: 24, totalCarat: '0.17', sizeMm: '1.20' }] },
 ];
 const METALS: [MetalType, number][] = [['WHITE_GOLD_14K', 1], ['YELLOW_GOLD_14K', 1], ['ROSE_GOLD_14K', 1], ['PLATINUM_950', 1.9]];
-const SHAPES_FOR_SETTINGS: DiamondShape[] = ['ROUND', 'OVAL', 'CUSHION', 'PRINCESS', 'EMERALD', 'PEAR', 'RADIANT', 'ASSCHER', 'MARQUISE'];
+const SHAPES_FOR_SETTINGS: DiamondShape[] = ['ROUND', 'OVAL', 'CUSHION', 'PRINCESS', 'EMERALD', 'PEAR', 'RADIANT', 'ASSCHER', 'MARQUISE', 'HEART'];
 
 // Markup to start from: the dashboard's default table, so it shows there and can be changed.
 const MARKUP = [
@@ -69,7 +69,7 @@ const tierName = (min: number | null, max: number | null) =>
 const SHAPE_MIX: [DiamondShape, number, number][] = [
   // shape, how many, length ÷ width
   ['ROUND', 14, 1], ['OVAL', 8, 1.38], ['CUSHION', 5, 1.05], ['PRINCESS', 4, 1], ['EMERALD', 5, 1.42],
-  ['PEAR', 4, 1.55], ['RADIANT', 3, 1.25], ['MARQUISE', 2, 2], ['ASSCHER', 3, 1],
+  ['PEAR', 4, 1.55], ['RADIANT', 3, 1.25], ['MARQUISE', 2, 2], ['ASSCHER', 3, 1], ['HEART', 3, 1],
 ];
 const CARATS = [0.5, 0.7, 0.9, 1.0, 1.01, 1.2, 1.5, 1.7, 2.0, 2.5, 3.0];
 const COLORS: DiamondColor[] = ['D', 'E', 'F', 'G', 'H', 'I', 'J'];

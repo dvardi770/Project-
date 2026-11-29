@@ -71,6 +71,7 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
   const { db, config } = deps;
   const site = config.site;
   if (!site) return;
+  const intakeOptions = { feePercent: config.transactionFeePercent, manufacturingMarkupPercent: config.manufacturingMarkupPercent, builderDir: config.builderDir };
 
   const findStoreBySlug = ttlMemo(30_000, (slug: string) =>
     db.tenant.findFirst({
@@ -242,7 +243,7 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
         return { mode: 'stripe', ref, checkoutUrl: checkout.url, total: total.toFixed(2), currency };
       }
       // A practice store without Stripe: the order is placed at once, as if paid. No money moves.
-      await ingestPaidOrder(db, tenant.id, siteOrder(ref, currency, priced.map((p) => ({ bundleId: p.data.id!, unitPrice: new Prisma.Decimal(p.data.total as Prisma.Decimal.Value).toFixed(2), lineId: p.data.externalCheckoutId! }))));
+      await ingestPaidOrder(db, tenant.id, siteOrder(ref, currency, priced.map((p) => ({ bundleId: p.data.id!, unitPrice: new Prisma.Decimal(p.data.total as Prisma.Decimal.Value).toFixed(2), lineId: p.data.externalCheckoutId! }))), intakeOptions);
       return { mode: 'practice', ref, orderUrl: `/order/${ref}`, total: total.toFixed(2), currency };
     });
 
@@ -341,6 +342,7 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
         db,
         tenant.id,
         siteOrder(ref, currency, sessions.map((x) => ({ bundleId: x.id, unitPrice: paidInFull ? x.total.toFixed(2) : '0', lineId: x.externalCheckoutId ?? x.id }))),
+        intakeOptions,
       );
       return { received: true, handled: true, castingOrders: result.created.map((c) => c.jobBagNumber), duplicates: result.duplicates };
     });

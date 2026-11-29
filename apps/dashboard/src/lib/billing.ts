@@ -3,8 +3,16 @@
  *
  *   Shopify stores    → Shopify Billing API. Shopify requires apps to bill
  *                       through it; the charge appears on the merchant's
- *                       Shopify invoice.
- *   Everyone else     → Stripe Subscriptions (WooCommerce, Wix, custom sites).
+ *                       Shopify invoice. The subscription has two lines: the
+ *                       monthly price, and a usage line (with a monthly cap)
+ *                       that the platform's fee on each sale and made-to-order
+ *                       work are charged to.
+ *   Everyone else     → Stripe Subscriptions (WooCommerce, Wix, custom sites);
+ *                       fees and made-to-order work are added to the next
+ *                       invoice as invoice items.
+ *
+ * The fees themselves are recorded when an order arrives (apps/api, order
+ * intake) and billed by the worker's platform-charges job.
  *
  * Both providers run the monthly cycle themselves. This module starts a
  * subscription, and keeps Tenant.subscriptionStatus in step with the provider
@@ -37,6 +45,10 @@ export interface BillingConfig {
   shopifyAppSecret?: string;
   /** Create Shopify test charges (never billed). Required on development stores. */
   shopifyTestCharges: boolean;
+  /** The platform's fee on each ring-builder sale, in percent (shown to merchants; charged by the API). */
+  feePercent: number;
+  /** Shopify: the most the usage line may charge in 30 days, in USD. */
+  usageCapUsd: string;
   credentialsKey: Buffer | null;
 }
 
@@ -280,8 +292,17 @@ const APP_SUBSCRIPTION_CREATE = `
   }`;
 
 const ACTIVE_SUBSCRIPTIONS = `{
-  currentAppInstallation { activeSubscriptions { id name status currentPeriodEnd test } }
+  currentAppInstallation {
+    activeSubscriptions {
+      id name status currentPeriodEnd test
+      lineItems { id plan { pricingDetails { __typename } } }
+    }
+  }
 }`;
+
+/** What a store agrees to be charged on the usage line (shown on Shopify's approval page). */
+export const usageTerms = (config: Pick<BillingConfig, 'feePercent'>) =>
+  `${config.feePercent}% of each sale made through the ring builder, and rings you choose to have made by us (metal at the day's price plus our making charge).`;
 
 function shopifyAdmin(deps: BillingDeps, tenant: Tenant): ShopifyConnector {
   if (!deps.config.credentialsKey || !tenant.platformCredentialsEnc) {
@@ -317,6 +338,14 @@ async function startShopifySubscription(deps: BillingDeps, tenant: Tenant): Prom
             },
           },
         },
+        {
+          plan: {
+            appUsagePricingDetails: {
+              terms: usageTerms(config),
+              cappedAmount: { amount: config.usageCapUsd, currencyCode: 'USD' },
+            },
+          },
+        },
       ],
     });
   } catch (err) {
@@ -349,18 +378,26 @@ export function mapShopifyStatus(status: string): SubscriptionStatus | null {
 export async function syncShopifySubscription(deps: BillingDeps, tenant: Tenant): Promise<SubscriptionStatus> {
   const data = await shopifyAdmin(deps, tenant).graphql<{
     currentAppInstallation: {
-      activeSubscriptions: { id: string; status: string; currentPeriodEnd: string | null }[];
+      activeSubscriptions: {
+        id: string;
+        status: string;
+        currentPeriodEnd: string | null;
+        lineItems?: { id: string; plan: { pricingDetails: { __typename: string } } }[];
+      }[];
     };
   }>(ACTIVE_SUBSCRIPTIONS);
   const active = data.currentAppInstallation.activeSubscriptions.find((s) => s.status === 'ACTIVE');
 
   if (active) {
+    // The usage line fees are charged to (absent on subscriptions made before it existed).
+    const usage = active.lineItems?.find((l) => l.plan.pricingDetails.__typename === 'AppUsagePricing');
     await deps.db.tenant.update({
       where: { id: tenant.id },
       data: {
         subscriptionStatus: 'ACTIVE',
         billingSubscriptionId: active.id,
         currentPeriodEndsAt: active.currentPeriodEnd ? new Date(active.currentPeriodEnd) : null,
+        shopifyUsageLineItemId: usage?.id ?? null,
       },
     });
     return 'ACTIVE';

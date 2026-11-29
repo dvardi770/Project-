@@ -18,7 +18,8 @@ for the layout, purchase flow and store setup.
 - `apps/site` — the store's own website (Meloré: home, shop, both 3D builders, bag, order page), plain HTML,
   CSS and JS served by `apps/api/src/routes/site.ts`; checkout re-prices everything, pays with Stripe Checkout,
   or places practice orders for the practice store.
-- `apps/worker` — background jobs: Nivoda feed sync, supplier holds, checkout-session / cart-product cleanup.
+- `apps/worker` — background jobs: Nivoda feed sync, supplier holds, checkout-session / cart-product cleanup,
+  daily metal prices, billing platform charges. In the Docker image it starts beside the API.
 - `packages/shared` — `storefront.ts` is the API response contract used by the widget; the API proves
   its DTOs match it in `apps/api/src/contract.ts`. `cache.ts` is the cache shared by API and worker.
 - `integrations/wordpress/jewelry-builder` — the WooCommerce plugin (PHP, WordPress coding style, tabs).
@@ -78,6 +79,10 @@ generate SQL with `prisma migrate diff --from-url "$DATABASE_URL" --to-schema-da
 - The WordPress plugin was exercised on a real WordPress 6.4 site, but without WooCommerce installed.
 - A stone on a live casting order stays `ON_HOLD` locally. The worker can also place a Nivoda hold
   (`NIVODA_AUTO_HOLD=true`, off by default). Nothing ever buys a stone automatically.
+- Beyond the monthly plan the platform charges a fee on each ring-builder sale (`TRANSACTION_FEE_PERCENT`,
+  recorded at order intake) and, only when a jeweller sends an order to the platform's foundry, a making
+  price locked at order time (metal at the day's price + `MANUFACTURING_MARKUP_PERCENT`). Both are
+  `PlatformCharge` rows, billed once by the worker (Shopify usage charges or Stripe invoice items).
 - Test files that use the database run one at a time (`fileParallelism: false`) and truncate it first.
 
 ## Working agreements

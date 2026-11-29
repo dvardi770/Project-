@@ -279,6 +279,22 @@ console.log('band builder on a phone');
   await p.close();
 }
 
+console.log('band builder on a phone, framed in a store page');
+{
+  const { p, errors } = await open('band-builder.html?embed', { width: 375, height: 667, touch: true });
+  await test("the Women's / Men's bar sits right under the 3D, at the top of the menu", async () => {
+    const at = await p.evaluate(() => ({
+      stage: document.querySelector('.stage-wrap').getBoundingClientRect().bottom,
+      tabs: document.querySelector('.tabs').getBoundingClientRect(),
+      menu: document.querySelector('.scroller').getBoundingClientRect().top,
+    }));
+    assert.ok(Math.abs(at.tabs.top - at.stage) <= 1, `bar at ${at.tabs.top}, 3D ends at ${at.stage}`);
+    assert.ok(Math.abs(at.tabs.bottom - at.menu) <= 1, `bar ends at ${at.tabs.bottom}, menu starts at ${at.menu}`);
+  });
+  await test('no errors on the page', async () => assert.deepEqual(errors, []));
+  await p.close();
+}
+
 console.log('viewer: photo studio and live 3D from a design');
 {
   const p = await browser.newPage({ viewport: { width: 480, height: 480 } });

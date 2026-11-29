@@ -8,12 +8,16 @@
  *   pnpm --filter @jewelry/worker job feed-sync
  *   pnpm --filter @jewelry/worker job supplier-holds
  *   pnpm --filter @jewelry/worker job cart-cleanup
+ *   pnpm --filter @jewelry/worker job metal-prices
+ *   pnpm --filter @jewelry/worker job platform-charges
  */
 import { prisma } from '@jewelry/db';
 import { MemoryCache, RedisCache } from '@jewelry/shared/cache';
 import { loadConfig } from './config';
 import { runCartCleanup } from './jobs/cartCleanup';
 import { runFeedSync } from './jobs/feedSync';
+import { runMetalPrices } from './jobs/metalPrices';
+import { runPlatformCharges } from './jobs/platformCharges';
 import { runSupplierHolds } from './jobs/supplierHolds';
 
 const config = loadConfig();
@@ -35,6 +39,14 @@ const jobs = {
   'cart-cleanup': {
     everyMs: config.cleanupIntervalMs,
     run: () => runCartCleanup({ db: prisma, credentialsKey: config.credentialsKey, log }),
+  },
+  'metal-prices': {
+    everyMs: config.metalPriceIntervalMs,
+    run: () => runMetalPrices({ db: prisma, source: config.metalPrices, log }),
+  },
+  'platform-charges': {
+    everyMs: config.chargesIntervalMs,
+    run: () => runPlatformCharges({ db: prisma, credentialsKey: config.credentialsKey, stripe: config.stripe, log }),
   },
 } as const;
 type JobName = keyof typeof jobs;

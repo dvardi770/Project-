@@ -174,11 +174,13 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
   let tenant = await prisma.tenant.findUnique({ where: { slug: PRACTICE_SLUG } });
   if (!tenant) {
     tenant = await prisma.tenant.create({
-      data: { name: 'Practice Store', slug: PRACTICE_SLUG, platformType: 'WOOCOMMERCE', platformStoreId: url, subscriptionStatus: 'ACTIVE' },
+      // Practice orders carry no platform fee.
+      data: { name: 'Practice Store', slug: PRACTICE_SLUG, platformType: 'WOOCOMMERCE', platformStoreId: url, subscriptionStatus: 'ACTIVE', transactionFeePercent: 0 },
     });
   } else if (tenant.platformStoreId !== url) {
     tenant = await prisma.tenant.update({ where: { id: tenant.id }, data: { platformStoreId: url } });
   }
+  if (tenant.transactionFeePercent === null) tenant = await prisma.tenant.update({ where: { id: tenant.id }, data: { transactionFeePercent: 0 } });
   const tenantId = tenant.id;
 
   // The website it may be used from.

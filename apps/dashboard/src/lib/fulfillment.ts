@@ -19,6 +19,8 @@ export interface OrderRow {
   currency: string;
   notes: string | null;
   vendorName: string | null;
+  /** What the platform charges to make it (metal at the day's price + markup), when quoted. */
+  making: { price: string; detail: string } | null;
   /** Finished steps out of all steps on the job bag's route. */
   progress: { done: number; total: number };
 }
@@ -75,6 +77,27 @@ function customStones(d: unknown): string {
   return s.stones?.count ? `${s.stones.count} diamonds, ${Number(s.stones.carats).toFixed(2)} ct` : 'No stones';
 }
 
+/** The made-to-order quote kept on an order (apps/api/src/services/manufacturing.ts). */
+interface MakingQuote {
+  price: string;
+  metalValue?: string;
+  markupPercent: number;
+  parts: { metal: string; grams: number; purity: number; usdPerOunce: number }[];
+}
+const asQuote = (q: unknown): MakingQuote | null =>
+  q && typeof q === 'object' && typeof (q as MakingQuote).price === 'string' && Array.isArray((q as MakingQuote).parts) ? (q as MakingQuote) : null;
+
+const KARATS: Record<number, string> = { 0.375: '9K ', 0.417: '10K ', 0.585: '14K ', 0.75: '18K ', 0.916: '22K ' };
+
+/** "4.20 g of 14K gold at $2,431/oz, + 30%". */
+function makingDetail(q: MakingQuote): string {
+  const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const metals = q.parts
+    .map((p) => `${p.grams.toFixed(2)} g of ${p.metal === 'GOLD' ? `${KARATS[p.purity] ?? ''}gold` : p.metal.toLowerCase()} at ${usd(p.usdPerOunce)}/oz`)
+    .join(' and ');
+  return `${metals}, + ${q.markupPercent}%`;
+}
+
 export async function listOrders(db: PrismaClient, tenantId: string, limit = 100): Promise<OrderRow[]> {
   const orders = await db.castingOrder.findMany({
     where: { tenantId },
@@ -103,6 +126,10 @@ export async function listOrders(db: PrismaClient, tenantId: string, limit = 100
     currency: o.currency,
     notes: o.notes,
     vendorName: o.vendor?.name ?? null,
+    making: (() => {
+      const q = asQuote(o.manufacturingQuote);
+      return q ? { price: q.price, detail: makingDetail(q) } : null;
+    })(),
     progress: {
       done: o.routeSteps.filter((s) => s.status === 'COMPLETED' || s.status === 'SKIPPED').length,
       total: o.routeSteps.length,
@@ -110,7 +137,7 @@ export async function listOrders(db: PrismaClient, tenantId: string, limit = 100
   }));
 }
 
-export type FulfillResult = { ok: true; jobBagNumber: string; vendorName: string } | { ok: false; message: string };
+export type FulfillResult = { ok: true; jobBagNumber: string; vendorName: string; makingCharge: string | null } | { ok: false; message: string };
 
 /**
  * "Fulfill Casting via Platform Foundry": release a confirmed order into
@@ -156,6 +183,25 @@ export async function fulfillViaFoundry(db: PrismaClient, tenantId: string, orde
         data: { status: 'IN_PROGRESS', startedAt: now, vendorId: vendor.id },
       });
     }
-    return { ok: true, jobBagNumber: order.jobBagNumber, vendorName: vendor.name };
+    // Made by the platform: its making charge, at the price quoted when the order arrived. The
+    // worker's platform-charges job bills it with the store's next invoice.
+    const quote = asQuote(order.manufacturingQuote);
+    let makingCharge: string | null = null;
+    if (quote && Number(quote.price) > 0) {
+      await tx.platformCharge.create({
+        data: {
+          tenantId,
+          kind: 'MANUFACTURING',
+          castingOrderId: order.id,
+          description: `Made to order: ${order.jobBagNumber} (${makingDetail(quote)})`,
+          basis: quote.metalValue ?? quote.price,
+          ratePercent: quote.markupPercent,
+          amount: quote.price,
+          currency: 'USD',
+        },
+      });
+      makingCharge = quote.price;
+    }
+    return { ok: true, jobBagNumber: order.jobBagNumber, vendorName: vendor.name, makingCharge };
   });
 }

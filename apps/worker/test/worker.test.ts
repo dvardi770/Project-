@@ -9,6 +9,8 @@ import { encryptJson, parseEncryptionKey } from '@jewelry/platforms';
 import { MemoryCache, inventoryEpoch } from '@jewelry/shared/cache';
 import { runCartCleanup } from '../src/jobs/cartCleanup';
 import { runFeedSync } from '../src/jobs/feedSync';
+import { runMetalPrices } from '../src/jobs/metalPrices';
+import { MAX_ATTEMPTS, runPlatformCharges } from '../src/jobs/platformCharges';
 import { runSupplierHolds } from '../src/jobs/supplierHolds';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -245,6 +247,122 @@ describe.skipIf(!url)('worker jobs', () => {
 
     it('does nothing without Nivoda credentials', async () => {
       expect(await runFeedSync({ db, cache: new MemoryCache(), log: quiet, nivoda: null })).toBeNull();
+    });
+  });
+
+  describe('metal prices', () => {
+    const latest = async (metal: 'GOLD' | 'PLATINUM' | 'PALLADIUM' | 'SILVER') =>
+      (await db.metalPrice.findFirst({ where: { metal }, orderBy: { fetchedAt: 'desc' } }))?.usdPerOunce.toNumber();
+
+    it('saves the day\'s prices from metalpriceapi, per ounce', async () => {
+      await db.metalPrice.deleteMany();
+      const fetchMock = vi.fn(async (url: string) => {
+        expect(url).toMatch(/^https:\/\/api\.metalpriceapi\.com\/v1\/latest\?api_key=key-1&base=USD&currencies=XAU%2CXPT%2CXPD%2CXAG$/);
+        // USDXAU: dollars per ounce; XAG alone: ounces per dollar.
+        return json({ success: true, base: 'USD', rates: { USDXAU: 2431.5, USDXPT: 980.25, USDXPD: 1012, XAG: 1 / 30.5 } });
+      });
+      const r = await runMetalPrices({ db, log: quiet, source: { provider: 'metalpriceapi', apiKey: 'key-1' }, fetch: fetchMock as unknown as typeof fetch });
+      expect(r.saved).toEqual(['GOLD', 'PLATINUM', 'PALLADIUM', 'SILVER']);
+      expect(await latest('GOLD')).toBe(2431.5);
+      expect(await latest('SILVER')).toBeCloseTo(30.5, 3);
+    });
+
+    it('asks goldapi for each metal with the key in its header', async () => {
+      const asked: string[] = [];
+      const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+        asked.push(url);
+        expect((init.headers as Record<string, string>)['x-access-token']).toBe('goldapi-key');
+        return json({ price: url.includes('XAU') ? 2500 : url.includes('XAG') ? 31 : 1000 });
+      });
+      const r = await runMetalPrices({ db, log: quiet, source: { provider: 'goldapi', apiKey: 'goldapi-key' }, fetch: fetchMock as unknown as typeof fetch });
+      expect(asked).toEqual(['XAU', 'XPT', 'XPD', 'XAG'].map((m) => `https://www.goldapi.io/api/${m}/USD`));
+      expect(r.saved).toHaveLength(4);
+      expect(await latest('GOLD')).toBe(2500);
+    });
+
+    it('refuses a price no metal has, so a unit mix-up never prices a ring', async () => {
+      const warn = vi.fn();
+      const r = await runMetalPrices({ db, log: { ...quiet, warn }, source: { provider: 'manual', prices: { GOLD: 78.1, PLATINUM: 990 } } });
+      expect(r.saved).toEqual(['PLATINUM']);
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/GOLD at 78.1/));
+      expect(await latest('GOLD')).toBe(2500);
+    });
+
+    it('does nothing without a source', async () => {
+      expect(await runMetalPrices({ db, log: quiet, source: null })).toEqual({ saved: [] });
+    });
+  });
+
+  describe('platform charges', () => {
+    const charge = (tenant: string, amount: string, kind: 'TRANSACTION_FEE' | 'MANUFACTURING' = 'TRANSACTION_FEE', currency = 'USD') =>
+      db.platformCharge.create({ data: { tenantId: tenant, kind, description: `${kind} ${amount}`, basis: amount, ratePercent: 3, amount, currency } });
+
+    it('adds each charge to the store\'s next Stripe invoice, once, and waits for stores without a subscription', async () => {
+      await db.platformCharge.deleteMany();
+      await db.tenant.update({ where: { id: tenantId }, data: { billingCustomerId: 'cus_123' } });
+      const waitingStore = await db.tenant.create({ data: { name: 'Not Subscribed', slug: 'not-subscribed', platformType: 'WIX' } });
+      const fee = await charge(tenantId, '37.50');
+      const making = await charge(tenantId, '412.33', 'MANUFACTURING');
+      const waiting = await charge(waitingStore.id, '9.00');
+      const calls: { url: string; headers: Record<string, string>; form: URLSearchParams }[] = [];
+      const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url, headers: init.headers as Record<string, string>, form: new URLSearchParams(String(init.body)) });
+        return json({ id: `ii_${calls.length}` });
+      });
+      const deps = { db, log: quiet, credentialsKey: KEY, stripe: { secretKey: 'sk_test', apiBase: 'https://api.stripe.test' }, http: { fetch: fetchMock as unknown as typeof fetch } };
+      expect(await runPlatformCharges(deps)).toEqual({ billed: 2, waiting: 1, failed: 0 });
+
+      expect(calls.map((c) => c.url)).toEqual(['https://api.stripe.test/v1/invoiceitems', 'https://api.stripe.test/v1/invoiceitems']);
+      expect(calls[0]!.headers.authorization).toBe('Bearer sk_test');
+      expect(calls[0]!.headers['idempotency-key']).toBe(`platform-charge-${fee.id}`);
+      expect(Object.fromEntries(calls[0]!.form)).toMatchObject({ customer: 'cus_123', amount: '3750', currency: 'usd', 'metadata[platform_charge_id]': fee.id });
+      expect(calls[1]!.form.get('amount')).toBe('41233');
+      expect(await db.platformCharge.findUniqueOrThrow({ where: { id: making.id } })).toMatchObject({ status: 'BILLED', provider: 'STRIPE', externalId: 'ii_2' });
+      const w = await db.platformCharge.findUniqueOrThrow({ where: { id: waiting.id } });
+      expect(w).toMatchObject({ status: 'PENDING', attempts: 0 });
+      expect(w.lastError).toMatch(/not subscribed yet/);
+
+      // Billed charges are never sent again.
+      calls.length = 0;
+      expect(await runPlatformCharges(deps)).toEqual({ billed: 0, waiting: 1, failed: 0 });
+      expect(calls).toHaveLength(0);
+    });
+
+    it('charges Shopify stores through their subscription\'s usage line', async () => {
+      await db.platformCharge.deleteMany();
+      const shop = await db.tenant.create({
+        data: {
+          name: 'Shopify Store', slug: 'shopify-store', platformType: 'SHOPIFY', platformStoreId: 'ring-shop.myshopify.com', subscriptionStatus: 'ACTIVE',
+          shopifyUsageLineItemId: 'gid://shopify/AppSubscriptionLineItem/77',
+          platformCredentialsEnc: encryptJson({ shopDomain: 'ring-shop.myshopify.com', accessToken: 'shpat_x' }, KEY),
+        },
+      });
+      const fee = await charge(shop.id, '12.30');
+      const euros = await charge(shop.id, '5.00', 'TRANSACTION_FEE', 'EUR');
+      let variables: Record<string, unknown> = {};
+      const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+        expect(url).toMatch(/^https:\/\/ring-shop\.myshopify\.com\/admin\/api\/[^/]+\/graphql\.json$/);
+        const body = JSON.parse(String(init.body));
+        expect(body.query).toMatch(/appUsageRecordCreate/);
+        variables = body.variables;
+        return json({ data: { appUsageRecordCreate: { appUsageRecord: { id: 'gid://shopify/AppUsageRecord/5' }, userErrors: [] } } });
+      });
+      const r = await runPlatformCharges({ db, log: quiet, credentialsKey: KEY, stripe: null, http: { fetch: fetchMock as unknown as typeof fetch } });
+      expect(r.billed).toBe(1);
+      expect(variables).toMatchObject({ id: 'gid://shopify/AppSubscriptionLineItem/77', price: { amount: '12.30', currencyCode: 'USD' }, key: fee.id });
+      expect(await db.platformCharge.findUniqueOrThrow({ where: { id: fee.id } })).toMatchObject({ status: 'BILLED', provider: 'SHOPIFY', externalId: 'gid://shopify/AppUsageRecord/5' });
+      // Shopify bills usage in the subscription's currency (USD).
+      expect((await db.platformCharge.findUniqueOrThrow({ where: { id: euros.id } })).lastError).toMatch(/in USD/);
+    });
+
+    it('gives up on a charge after repeated errors, saying why', async () => {
+      await db.platformCharge.deleteMany();
+      const bad = await charge(tenantId, '3.00');
+      const fetchMock = vi.fn(async () => json({ error: { message: 'No such customer' } }, 400));
+      const deps = { db, log: quiet, credentialsKey: KEY, stripe: { secretKey: 'sk_test' }, http: { fetch: fetchMock as unknown as typeof fetch } };
+      for (let i = 1; i < MAX_ATTEMPTS; i++) expect((await runPlatformCharges(deps)).failed).toBe(0);
+      expect((await runPlatformCharges(deps)).failed).toBe(1);
+      expect(await db.platformCharge.findUniqueOrThrow({ where: { id: bad.id } })).toMatchObject({ status: 'FAILED', attempts: MAX_ATTEMPTS, lastError: 'Stripe: No such customer' });
     });
   });
 });

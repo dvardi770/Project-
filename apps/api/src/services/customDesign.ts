@@ -33,6 +33,12 @@ function loadEngine(dir: string): Promise<Engine> {
   return e;
 }
 
+/** A ring built by the engine: its specs (grams of metal per part, stones, carats). */
+export async function buildRingSpecs(builderDir: string, input: Record<string, unknown>): Promise<any> {
+  const e = await loadEngine(builderDir);
+  return e.ring.buildRing({ ...e.ring.DEFAULT_RING, ...input }).specs;
+}
+
 export type DesignKind = 'ring' | 'band';
 
 export interface PricedDesign {

@@ -26,9 +26,6 @@ services:
       # Your website's address, e.g. https://my-shop.com (turns practice mode on).
       - key: PRACTICE_SITE
         sync: false
-      # Where the ring photos are: your Netlify site + /renders, e.g. https://my-rings.netlify.app/renders
-      - key: RENDERS_PUBLIC_URL
-        sync: false
       # The Meloré website at this server's address: its Merchant link opens the dashboard.
       - key: MERCHANT_URL
         fromService:

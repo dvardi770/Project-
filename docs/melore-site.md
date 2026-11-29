@@ -2,7 +2,9 @@
 
 The server now has its own website, so you don't need WordPress. It has four parts:
 
-- **Shop**: choose a ring setting and a certified diamond, with photos, 360° video and live 3D.
+- **Shop**: choose a ring setting and a certified diamond. Each setting has its own page with photos
+  from four angles, a 360° view and live 3D, which change as you pick the stone shape and metal. The
+  review shows the ring with the diamond you chose, in its shape and size.
 - **Design a ring**: the 3D ring builder, on the whole screen.
 - **Wedding bands**: the 3D band builder, one ring or a matching pair, on the whole screen.
 - **Merchant**: a link to your dashboard, where orders arrive as job bags.
@@ -11,11 +13,12 @@ Customers fill one bag from all three, then check out once. Every price is worke
 server at checkout, so nobody can change a price in their browser.
 
 The website lives in `apps/site`, and the server shows it at its own address
-(`apps/api/src/routes/site.ts`).
+(`apps/api/src/routes/site.ts`). The ring photos, 360° and 3D are drawn by the 3D engine in each
+visitor's browser, so there are no photos to host anywhere.
 
 ## See it
 
-If you set up the practice server with `render.yaml` (docs/practice-wordpress.md, steps 1–2), there
+If you set up the practice server with `render.yaml` (docs/practice-wordpress.md, step 1), there
 is nothing new to set up:
 
 1. Wait for Render to deploy the new version. It does this by itself after a merge.
@@ -73,7 +76,6 @@ Customers then pay on Stripe's page. The order is made when Stripe confirms the 
 | `MERCHANT_URL` | Where the Merchant link goes (the dashboard). |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Card payments. |
 | `SHIP_TO_COUNTRIES` | Countries Stripe asks a shipping address for (default `US`). |
-| `RENDERS_PUBLIC_URL` | Where the ring photos are (as for WordPress). |
 
 Stripe was checked against Stripe's published API and tested with a stand-in for Stripe, not a
 real Stripe account.

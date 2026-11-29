@@ -868,6 +868,8 @@ export class Stage {
       top: { box: headBox, target: head, polar: 12, azimuth: 0, margin: 0.6 },
       // The whole ring from above (a product photo's top view).
       above: { box: whole, target: new THREE.Vector3(head.x, centre.y, head.z), polar: 8, azimuth: 0, margin: 0.9 },
+      // Looking down at the stone's face, the band curving away below it (the shop's main photo).
+      face: { box: whole, target: centre, polar: 30, azimuth: 0, margin: 0.9 },
       side: { box: whole, target: centre, polar: 84, azimuth: 90, margin: 0.86 },
       front: { box: whole, target: centre, polar: 86, azimuth: 0, margin: 0.86 },
       shank: { box: whole, target: centre, polar: 62, azimuth: 52, margin: 0.86 },
@@ -1166,14 +1168,14 @@ export class Stage {
     else if (span < 13 && this.ratio < this.maxRatio && now - this.lastAdapt > 4000) { this.ratio = Math.min(this.maxRatio, this.ratio + 0.25); this.lastAdapt = now; this.resize(); }
   }
 
-  /** A finished still at the given size (CSS pixels × ratio) as a PNG data URL. */
-  async snapshot(samples = 32) {
+  /** A finished still at the given size (CSS pixels × ratio) as a data URL (PNG unless `type` says). */
+  async snapshot(samples = 32, type = 'image/png', quality = undefined) {
     const was = this.controls.autoRotate;
     this.controls.autoRotate = false;
     this.samples = 0;
     this.renderMoving();
     for (let i = 1; i < samples; i++) this.refine();
-    const url = this.renderer.domElement.toDataURL('image/png');
+    const url = this.renderer.domElement.toDataURL(type, quality);
     this.controls.autoRotate = was;
     return url;
   }

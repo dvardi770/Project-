@@ -120,8 +120,8 @@ TEST_DATABASE_URL=postgresql://... TEST_REDIS_URL=redis://... pnpm test
 ## Practice mode
 
 To try everything on your own site before offering it: `pnpm --filter @jewelry/api practice <your site>`
-on a database of its own adds a practice store with the 8 demo ring designs (rendered photos, 360° and
-3D through `RENDERS_PUBLIC_URL`), 48 sample diamonds, a starting markup and keys. The Docker image
+on a database of its own adds a practice store with the 8 demo ring designs (drawn live: photos, 360°
+and 3D in any metal and with the chosen diamond), 48 sample diamonds, a starting markup and keys. The Docker image
 (`infra/docker/Dockerfile`) and `render.yaml` start a practice server with `PRACTICE_SITE` set. Step by
 step for WordPress: [docs/practice-wordpress.md](docs/practice-wordpress.md).
 
@@ -311,6 +311,26 @@ In a store:
 - **When it's paid.** The order webhook turns each design into a casting order. The order has no
   catalogue setting: `customDesign` holds the design, specs and price lines, and the dashboard lists
   the order by its title.
+
+### Photos, 360° and 3D drawn live
+
+A setting with a `design` (the engine's head, shank, shape and carat; `VirtualSetting.design`) needs no
+rendered media. `GET /api/v1/settings` returns `live` (`viewerUrl`, the API's `/builder/viewer.html`, and
+the design), and the widget draws everything in the shopper's browser with the ring builder's engine:
+
+- One hidden frame of `viewer.html?studio` per page answers `studio:render` messages with JPEG photos
+  (`apps/widget/src/studio.ts`). The widget asks for what is on screen, in order, and keeps the photos.
+- **Settings step.** The cards show each setting with the chosen centre stone shape (the "Centre stone"
+  bar). A card opens the setting's page: photos (face up, angled, front, side), the 360° and live 3D,
+  its shapes and metals (each redraws the photos), the setting price and its details. The shape chosen
+  there starts the diamond search.
+- **Review step.** The same gallery with the chosen diamond's shape and carat, in the chosen metal.
+  On the store's own website the bag keeps a small copy of the photo.
+- The 360° and 3D frame `viewer.html?embed&design=…&metal=…&shape=…&carat=…` (`&pose=flat&still` for
+  the 360°). three.js comes from jsDelivr, as for the builders.
+
+The practice store's designs are drawn this way. Shapes the engine does not cut (heart) are shown
+with the design's own stone.
 
 ### Rendered photos, 360° video and 3D
 

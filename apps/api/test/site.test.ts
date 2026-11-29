@@ -126,6 +126,24 @@ describe.skipIf(!url)("the store's own website", () => {
     expect(res.body).not.toMatch(/wholesale|castingCost|cadId|supplier/i);
   });
 
+  it('draws the practice rings live from their designs, with the engine on this server', async () => {
+    const settings = (await api(practiceSite, 'GET', '/settings')).json().data as { name: string; renders: unknown; live: { viewerUrl: string; design: Record<string, unknown> } | null }[];
+    for (const s of settings) {
+      expect(s.renders, s.name).toBeNull();
+      expect(s.live?.viewerUrl, s.name).toMatch(/^http:\/\/[^/]+\/builder\/viewer\.html$/);
+      expect(s.live?.design, s.name).toMatchObject({ head: expect.any(String), shank: expect.any(String), shape: 'round', carat: 1 });
+    }
+    expect(settings.find((s) => s.name === 'Three Stone')?.live?.design).toMatchObject({ head: 'three-stone', shank: 'classic' });
+    const viewer = await practiceSite.inject({ method: 'GET', url: '/builder/viewer.html?studio' });
+    expect(viewer.statusCode).toBe(200);
+    expect(viewer.body).toContain("type: 'studio:render'");
+    expect((await practiceSite.inject({ method: 'GET', url: '/builder/engine/stage.mjs' })).statusCode).toBe(200);
+    // The home page's photos are drawn the same way.
+    const home = (await practiceSite.inject({ method: 'GET', url: '/' })).body;
+    expect(home).toContain('data-studio=');
+    expect(home).not.toMatch(/netlify|data-render/i);
+  });
+
   it('prices a design from the 3D builders without creating anything', async () => {
     const before = await db.checkoutSession.count();
     const ring = await api(practiceSite, 'POST', '/custom/quote', { kind: 'ring', design: { shape: 'oval', carat: 1.5 } });

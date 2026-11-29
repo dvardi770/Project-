@@ -73,12 +73,13 @@ async function swipeUp(p, selector, menu) {
   const box = await p.locator(selector).first().boundingBox();
   const x = box.x + box.width / 2, y0 = box.y + box.height * 0.8, y1 = box.y + box.height * 0.2;
   const where = () => p.evaluate((m) => ({ page: scrollY, menu: document.querySelector(m).scrollTop, stage: document.querySelector('.stage-wrap').getBoundingClientRect().top }), menu);
-  // Let any earlier fling come to rest first, so it is not counted as this swipe's movement.
+  // Let any earlier fling come to rest first, so it is not counted as this swipe's movement: still
+  // for three looks in a row, since a busy machine can pause a fling for a frame or two.
   let before = await where();
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0, still = 0; i < 40 && still < 3; i++) {
     await p.waitForTimeout(150);
     const now = await where();
-    if (JSON.stringify(now) === JSON.stringify(before)) break;
+    still = JSON.stringify(now) === JSON.stringify(before) ? still + 1 : 0;
     before = now;
   }
   const cdp = await p.context().newCDPSession(p);
@@ -274,6 +275,51 @@ console.log('band builder on a phone');
   });
   await phoneScreenTests(p, '.scroller');
   if (shots) await p.screenshot({ path: join(shots, 'band-builder-phone.png') });
+  await test('no errors on the page', async () => assert.deepEqual(errors, []));
+  await p.close();
+}
+
+console.log('viewer: photo studio and live 3D from a design');
+{
+  const p = await browser.newPage({ viewport: { width: 480, height: 480 } });
+  await p.route(/^https:\/\/cdn\.jsdelivr\.net\/npm\/(.+?)@[^/]+\/(.*)$/, (route) => {
+    const [, name, file] = route.request().url().match(/^https:\/\/cdn\.jsdelivr\.net\/npm\/(.+?)@[^/]+\/(.*)$/);
+    try { route.fulfill({ status: 200, contentType: 'text/javascript', body: readFileSync(join(modules, name, file)) }); } catch { route.abort(); }
+  });
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await test('answers photo requests with a JPEG of the design, in any shape', async () => {
+    // Opened on its own, the studio's parent is the page itself.
+    await p.goto(`${base}/viewer.html?studio`);
+    await p.waitForFunction(() => window.studio);
+    const ask = (spec, view) => p.evaluate(({ spec, view }) => new Promise((resolve) => {
+      const id = Math.random().toString(36).slice(2);
+      addEventListener('message', function on(e) {
+        // The request itself comes by too: wait for the answer.
+        if (e.data?.id !== id || e.data.type === 'studio:render') return;
+        removeEventListener('message', on);
+        resolve(e.data);
+      });
+      postMessage({ type: 'studio:render', id, spec, view, samples: 2 }, '*');
+    }), { spec, view });
+    const design = { head: 'four-prong', shank: 'cathedral', shape: 'round', carat: 1 };
+    const round = await ask({ design, metal: 'yellow' }, 'face');
+    assert.equal(round.type, 'studio:image', round.message);
+    assert.match(round.url, /^data:image\/jpeg;base64,/);
+    const pear = await ask({ design, metal: 'yellow', shape: 'pear', carat: 1.5 }, 'face');
+    assert.equal(pear.type, 'studio:image', pear.message);
+    assert.notEqual(pear.url, round.url);
+    const side = await ask({ design, metal: 'yellow', shape: 'pear', carat: 1.5 }, 'side');
+    assert.notEqual(side.url, pear.url);
+    const bad = await ask({ design: { head: 'no-such-head' }, metal: 'white' }, 'face');
+    assert.equal(bad.type, 'studio:error');
+  });
+  await test('shows a design in 3D from its address, lying down for the 360°', async () => {
+    const q = new URLSearchParams({ design: JSON.stringify({ head: 'halo', shank: 'classic', shape: 'round', carat: 1 }), metal: 'rose', shape: 'oval', carat: '1.2', pose: 'flat', rotate: '1', still: '' });
+    await p.goto(`${base}/viewer.html?embed&${q}`);
+    await p.waitForFunction(() => document.getElementById('status').hidden, null, { timeout: 120_000 });
+    assert.equal(await p.evaluate(() => window.studio.stage.controls.enabled), false);
+  });
   await test('no errors on the page', async () => assert.deepEqual(errors, []));
   await p.close();
 }

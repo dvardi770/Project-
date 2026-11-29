@@ -385,6 +385,10 @@ model VirtualSetting {
   // RENDERS_DIR/<collection>/media/<combo>/… Lower-case letters, digits and dashes only
   // (checked in a migration), because it becomes part of a URL.
   renderKey    String?
+  // The setting as the 3D engine draws it (apps/ring-lab/configurator/engine/ring.mjs: head,
+  // shank, shape, carat, …). With it the shop draws the setting's photos, 360° and 3D live, in
+  // any metal and with the customer's own diamond, so nothing needs rendering or hosting.
+  design       Json?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)

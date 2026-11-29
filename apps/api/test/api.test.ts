@@ -151,6 +151,7 @@ describe.skipIf(!url)('storefront API', () => {
         cadId: 'CAD-1',
         minRingSize: '4',
         maxRingSize: '9',
+        design: { head: 'four-prong', shank: 'classic', shape: 'oval', carat: 1 },
         variants: {
           create: [
             { metal: 'WHITE_GOLD_14K', castingCost: '400.00' }, // 1000
@@ -424,6 +425,10 @@ describe.skipIf(!url)('storefront API', () => {
     it('links rendered photos, video and 3D, and fills variants that have no photos of their own', async () => {
       const [solitaire, halo] = (await get('/api/v1/settings')).json().data;
       expect(solitaire.renders).toBeNull();
+      // A setting with an engine design is drawn live, by the viewer on this API.
+      expect(solitaire.live.viewerUrl).toMatch(/^http:\/\/localhost(:\d+)?\/builder\/viewer\.html$/);
+      expect(solitaire.live.design).toEqual({ head: 'four-prong', shank: 'classic', shape: 'oval', carat: 1 });
+      expect(halo.live).toBeNull();
       expect(halo.renders.combo).toBe('round-halo');
       expect(halo.renders.baseUrl).toMatch(/^http:\/\/localhost(:\d+)?\/renders\/sample$/);
       expect(halo.renders.viewerUrl).toBe(`${halo.renders.baseUrl}/viewer.html`);
@@ -731,12 +736,14 @@ describe.skipIf(!url)('storefront API', () => {
       await db.castingOrder.deleteMany({ where: { checkoutSessionId: { in: [item.bundleId, band.bundleId] } } });
     });
 
-    it('serves the 3D builders, and only them', async () => {
+    it('serves the 3D builders and the viewer, and only them', async () => {
       const page = await app.inject({ method: 'GET', url: '/builder/ring-builder.html' });
       expect(page.statusCode).toBe(200);
       expect(page.body).toMatch(/^<!doctype html>/);
       expect((await app.inject({ method: 'GET', url: '/builder/engine/ring.mjs' })).headers['content-type']).toMatch(/javascript/);
-      expect((await app.inject({ method: 'GET', url: '/builder/viewer.html' })).statusCode).toBe(404);
+      // The viewer draws settings with a live design: their photos, 360° and 3D.
+      expect((await app.inject({ method: 'GET', url: '/builder/viewer.html' })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'GET', url: '/builder/README.md' })).statusCode).toBe(404);
       expect((await app.inject({ method: 'GET', url: '/builder/engine/..%2Fring-builder.html' })).statusCode).toBe(404);
     });
 

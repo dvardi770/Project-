@@ -524,3 +524,21 @@ td .row-actions {
   margin-top: 0;
   gap: 8px;
 }
+
+.shop-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.shop-pick input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: none;
+}
+
+.shop-bar .row-actions {
+  margin-top: 4px;
+}

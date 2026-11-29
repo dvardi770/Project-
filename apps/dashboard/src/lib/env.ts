@@ -1,5 +1,6 @@
 import { parseEncryptionKey } from '@jewelry/platforms';
 import type { BillingConfig } from './billing';
+import type { ShopPricing } from './shop';
 
 /** Read at request time, never at build time, so `next build` needs no secrets. */
 function required(name: string): string {
@@ -54,4 +55,18 @@ export function billingConfig(): BillingConfig {
       ? parseEncryptionKey(process.env.CREDENTIALS_ENCRYPTION_KEY)
       : null,
   };
+}
+
+/**
+ * How rings added to the shop from the design library are priced: the metal at the day's price plus
+ * MANUFACTURING_MARKUP_PERCENT (keep it the same as the API's), plus accent diamonds at
+ * ACCENT_DIAMOND_USD_PER_CARAT when set (otherwise they are not in the price).
+ */
+export function shopPricing(): ShopPricing {
+  const accent = process.env.ACCENT_DIAMOND_USD_PER_CARAT;
+  const accentUsdPerCarat = accent ? Number(accent) : null;
+  if (accentUsdPerCarat !== null && !(accentUsdPerCarat >= 0)) throw new Error('ACCENT_DIAMOND_USD_PER_CARAT must be an amount such as 600');
+  const markup = process.env.MANUFACTURING_MARKUP_PERCENT === undefined || process.env.MANUFACTURING_MARKUP_PERCENT === '' ? 30 : Number(process.env.MANUFACTURING_MARKUP_PERCENT);
+  if (!(markup >= 0 && markup <= 1000)) throw new Error('MANUFACTURING_MARKUP_PERCENT must be a percentage such as 30');
+  return { markupPercent: markup, accentUsdPerCarat };
 }

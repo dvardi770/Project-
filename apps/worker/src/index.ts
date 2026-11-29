@@ -10,10 +10,13 @@
  *   pnpm --filter @jewelry/worker job cart-cleanup
  *   pnpm --filter @jewelry/worker job metal-prices
  *   pnpm --filter @jewelry/worker job platform-charges
+ *   pnpm --filter @jewelry/worker job cad-shop
  */
 import { prisma } from '@jewelry/db';
 import { MemoryCache, RedisCache } from '@jewelry/shared/cache';
+import { cadStorage } from '@jewelry/shared/cad-storage';
 import { loadConfig } from './config';
+import { runCadShop } from './jobs/cadShop';
 import { runCartCleanup } from './jobs/cartCleanup';
 import { runFeedSync } from './jobs/feedSync';
 import { runMetalPrices } from './jobs/metalPrices';
@@ -47,6 +50,19 @@ const jobs = {
   'platform-charges': {
     everyMs: config.chargesIntervalMs,
     run: () => runPlatformCharges({ db: prisma, credentialsKey: config.credentialsKey, stripe: config.stripe, log }),
+  },
+  'cad-shop': {
+    everyMs: config.cadShopIntervalMs,
+    run: () =>
+      runCadShop({
+        db: prisma,
+        // The same CAD storage as the dashboard's design library (CAD_STORAGE and its settings).
+        storage: process.env.CAD_STORAGE ? cadStorage() : null,
+        // The converter (three.js, rhino3dm) loads only when a ring is waiting for its 3D.
+        convert: async (entries) => (await import('@jewelry/ring-lab/convert')).convertRings(entries),
+        pricing: config.shopPricing,
+        log,
+      }),
   },
 } as const;
 type JobName = keyof typeof jobs;

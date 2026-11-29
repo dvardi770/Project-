@@ -14,6 +14,7 @@
   "dependencies": {
     "@jewelry/db": "workspace:*",
     "@jewelry/platforms": "workspace:*",
+    "@jewelry/shared": "workspace:*",
     "next": "^16.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

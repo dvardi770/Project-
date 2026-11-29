@@ -8,7 +8,8 @@ RUN corepack enable
 WORKDIR /app
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 NEXT_TELEMETRY_DISABLED=1
 COPY . .
-# Only what the API, the worker, the widget and the dashboard need (the ring lab is not part of the image).
+# Only what the API, the worker, the widget and the dashboard need. The worker brings in the ring lab's
+# converter (rhino3dm, three.js) to prepare the 3D of rings added to the shop from the design library.
 RUN pnpm install --frozen-lockfile --filter "@jewelry/api..." --filter "@jewelry/worker..." --filter "@jewelry/widget..." --filter "@jewelry/dashboard..."
 RUN pnpm --filter @jewelry/widget build && pnpm --filter @jewelry/dashboard build
 

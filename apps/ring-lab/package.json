@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "description": "3D ring lab: a parametric ring and wedding band builder with ray-traced stones, a configurator built from Rhino/MatrixGold files with an automatic fit check, and a render studio.",
+  "exports": {
+    "./convert": {
+      "types": "./src/convertCore.d.mts",
+      "default": "./src/convertCore.mjs"
+    }
+  },
   "scripts": {
     "convert": "node src/convert.mjs",
     "fit-check": "node src/fitCheck.mjs",

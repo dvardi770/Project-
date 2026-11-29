@@ -267,6 +267,34 @@ Render's free plan has no lasting disk, so use a bucket there. Requests are sign
 `cad-storage.ts` (checked against Amazon's published Signature Version 4 example), not tried against a
 real bucket.
 
+### From the library to the shop
+
+The Rings tab of the Designs page puts library rings in the ring builder with one press. Each ring that
+fits gets a suggestion worked out from its file (`src/lib/shop.ts`), and is ticked unless it looks like
+a one-off:
+
+| | From |
+| --- | --- |
+| Name | The file name, tidied ("OVAL HALO RING 3DM FINALIZE" → "Oval Halo Ring") |
+| Style | Its folder (Halo, Solitaire, Three-Stone…), else its name, else its stones |
+| Diamond | The centre stone's cut (the stone's block name, else the file name, else its outline) and a carat range: a weight written in the name ("1.5CT") ±15%, else the seat's size by the usual rule of thumb ±20% |
+| Metals and price | Its metal volume × each alloy's density (14K, 18K white/yellow/rose, platinum), priced as the metal at the day's price + `MANUFACTURING_MARKUP_PERCENT`, plus accent diamonds at `ACCENT_DIAMOND_USD_PER_CARAT` when set. The store's markup rules then make the shop price. |
+| Not ticked | Names with "name", "custom", "championship", "initial"…, and centre stones over 6 ct |
+
+Only rings with a seat for a centre diamond fit: a `.3dm` with its metal on MatrixGold's Metal layers and
+saved render meshes. Bands, signets and STL-only designs stay in the library (the shop has no page for
+ready-made rings yet); "Need a look" files are settled first. A ring added becomes a shop setting
+(`VirtualSetting` with `cadId` = the library file, `design: { cad: { version } }`, see
+`packages/shared/src/libraryDesign.ts`) and waits for its 3D: the worker's cad-shop job converts its
+`.3dm` with the ring lab's converter (`apps/ring-lab/src/convertCore.mjs`) into CAD storage beside the
+file, about 2 seconds a ring, and marks it ready. The API then lists it, with `live.design.cadUrl`
+pointing at `/builder/cad/<setting>/<version>/` (the converted files only; never the CAD file or its
+id), and the viewer draws its photos, 360° and 3D from it, the customer's diamond in the ring's own seat.
+The same job reprices library rings after each metal price update and adds metals whose price arrived
+later. "Take out of the shop" switches a setting off (it is never deleted: orders may point at it).
+
+The API and the worker need the same CAD storage settings as the dashboard (`render.yaml` copies them).
+
 ### Billing setup
 
 One plan, billed monthly. The provider follows the store's platform:
@@ -325,6 +353,7 @@ pnpm --filter @jewelry/worker job supplier-holds
 pnpm --filter @jewelry/worker job cart-cleanup
 pnpm --filter @jewelry/worker job metal-prices
 pnpm --filter @jewelry/worker job platform-charges
+pnpm --filter @jewelry/worker job cad-shop
 ```
 
 See `apps/worker/.env.example`. Give it the same `REDIS_URL` and `CREDENTIALS_ENCRYPTION_KEY` as the API.
@@ -344,6 +373,8 @@ that off), so a single Render service runs both.
   services' published descriptions, not tried with a real account), or `manual`
   (`METAL_PRICES_USD_PER_OUNCE`). A price outside a plausible range is refused. Daily by default.
 - **platform-charges** bills fees on sales and made-to-order work (see Billing setup).
+- **cad-shop** (every minute) prepares the 3D of rings added to the shop from the design library and
+  keeps their prices on the metal price (see From the library to the shop).
 
 ## Embedding the ring builder
 

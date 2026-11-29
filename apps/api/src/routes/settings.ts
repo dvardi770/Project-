@@ -15,7 +15,9 @@ import type { LiveRing, RenderSet } from '@jewelry/shared/storefront';
 import type { AppDeps } from '../common/context';
 import { csvEnum, pagination, type Money } from '../common/query';
 import { findManifest, renderSet, variantMedia } from '../services/renders';
+import { isCadDesign } from '@jewelry/shared/library-design';
 import { VIEWER_PATH } from './builder';
+import { CAD_PATH } from './cad';
 import { RENDERS_PATH } from './renders';
 
 /** Catalogues are small; pricing and paging happen in memory over at most this many. */
@@ -115,7 +117,11 @@ async function listSettings(
   });
 
   const result: SettingDto[] = [];
+  const origin = new URL(viewerUrl).origin;
   for (const s of settings) {
+    // A ring from the design library: shown once its 3D is ready, drawn from its own CAD file.
+    const cad = isCadDesign(s.design) ? s.design.cad : null;
+    if (cad && (!cad.version || cad.error)) continue;
     const renders = s.renderKey && rendersBase ? renderSet(rendersBase, s.renderKey) : null;
     // Variants without photos of their own show the rendered ones.
     const manifest = renders ? await findManifest(deps.config, s.renderKey!.split('/')[0]!) : null;
@@ -165,7 +171,11 @@ async function listSettings(
       variants,
       priceFrom: variants[0]!.price,
       renders,
-      live: designOf(s.design) ? { viewerUrl, design: designOf(s.design)! } : null,
+      live: cad
+        ? { viewerUrl, design: { cadUrl: `${origin}${CAD_PATH}/${s.id}/${cad.version}/` } }
+        : designOf(s.design)
+          ? { viewerUrl, design: designOf(s.design)! }
+          : null,
     });
   }
   return result;

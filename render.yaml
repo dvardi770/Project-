@@ -43,6 +43,21 @@ services:
         value: "3"
       - key: MANUFACTURING_MARKUP_PERCENT
         value: "30"
+      # Rings added to the shop from the dashboard's design library: the worker (beside the API)
+      # prepares their 3D and the API serves it, from the same bucket as the dashboard's library.
+      - key: CAD_STORAGE
+        value: s3
+      - key: CAD_S3_ENDPOINT
+        fromService: { type: web, name: ring-builder-dashboard, envVarKey: CAD_S3_ENDPOINT }
+      - key: CAD_S3_BUCKET
+        fromService: { type: web, name: ring-builder-dashboard, envVarKey: CAD_S3_BUCKET }
+      - key: CAD_S3_ACCESS_KEY_ID
+        fromService: { type: web, name: ring-builder-dashboard, envVarKey: CAD_S3_ACCESS_KEY_ID }
+      - key: CAD_S3_SECRET_ACCESS_KEY
+        fromService: { type: web, name: ring-builder-dashboard, envVarKey: CAD_S3_SECRET_ACCESS_KEY }
+      # What accent diamonds in library rings cost a carat (optional; unset leaves them out of the price).
+      - key: ACCENT_DIAMOND_USD_PER_CARAT
+        sync: false
       # Daily gold, platinum, palladium and silver prices: metalpriceapi, goldapi, or manual
       # (then METAL_PRICES_USD_PER_OUNCE, e.g. GOLD=2400,PLATINUM=950). Optional.
       - key: METAL_PRICE_PROVIDER
@@ -85,6 +100,11 @@ services:
       # Shown on the Billing page; keep it the same as the API's.
       - key: TRANSACTION_FEE_PERCENT
         value: "3"
+      # Prices of rings added to the shop from the design library: keep these the same as the API's.
+      - key: MANUFACTURING_MARKUP_PERCENT
+        value: "30"
+      - key: ACCENT_DIAMOND_USD_PER_CARAT
+        fromService: { type: web, name: ring-builder-api, envVarKey: ACCENT_DIAMOND_USD_PER_CARAT }
       # Design library: the free plan has no lasting disk, so keep .3dm files in a private
       # S3-compatible bucket (e.g. Cloudflare R2). Without these, uploads are lost on restart.
       - key: CAD_STORAGE

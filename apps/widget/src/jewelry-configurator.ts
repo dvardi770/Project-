@@ -36,6 +36,9 @@ import { LIVE_SHAPES, liveMetal, liveShape, liveViewerUrl, studioFor, thumbnail,
 import type { RenderManifest } from '@jewelry/shared/storefront';
 import { styles } from './styles';
 
+/** A ring from the store's design library, drawn from its own CAD file (its stone sits in its own seat). */
+const fromCad = (s: Setting) => typeof s.live?.design?.cadUrl === 'string';
+
 // ─── Vocabulary ──────────────────────────────────────────────────────────────
 
 const METALS = [
@@ -750,7 +753,9 @@ export class JewelryConfigurator extends LitElement {
           describe,
           view: this.detailView,
           setView: (view) => (this.detailView = view),
-          caption: `Shown with a 1 ct ${titleCase(shape).toLowerCase()} diamond. Your ring is made to order.`,
+          caption: fromCad(s)
+            ? `Shown with a ${titleCase(shape).toLowerCase()} diamond in the size the ring was designed for. Your ring is made to order.`
+            : `Shown with a 1 ct ${titleCase(shape).toLowerCase()} diamond. Your ring is made to order.`,
           illustration: ill,
         })
       : html`<div class="gallery">
@@ -1208,7 +1213,9 @@ export class JewelryConfigurator extends LitElement {
               describe: `${s.name} in ${metalLabel(v.metal)} with a ${this.diamondTitle(d)} diamond`,
               view: this.renderView,
               setView: (view) => (this.renderView = view),
-              caption: live.shape
+              caption: live.shape && fromCad(s)
+                ? `Drawn with a ${titleCase(d.shape).toLowerCase()} diamond in the ring's own seat; your ${d.carat.toFixed(2)} ct diamond is set there. Your ring is made to order.`
+                : live.shape
                 ? `Drawn with your ${d.carat.toFixed(2)} ct ${titleCase(d.shape).toLowerCase()} diamond. Your ring is made to order.`
                 : `Shown with a round centre stone; your ${titleCase(d.shape).toLowerCase()} diamond is set in the same design.`,
               illustration: ringIllustration({ style: s.style, metal: v.metal, shape: d.shape, carat: d.carat }),

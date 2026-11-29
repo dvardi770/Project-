@@ -48,8 +48,14 @@ for the layout, purchase flow and store setup.
 - The dashboard's Designs page is the store's CAD library (`CadFile`): `.3dm`, STL and `.zip` uploads
   checked by `lib/designs.ts` (same bytes, same design, the same design in the other format kept as
   OTHER_FORMAT, ring/band/neither, read by `lib/cad.ts` with rhino3dm or its STL reader; `lib/zip.ts`
-  unpacks archives) and kept in CAD storage (`lib/cad-storage.ts`: a folder or an S3-compatible bucket).
+  unpacks archives) and kept in CAD storage (`@jewelry/shared/cad-storage`: a folder or an S3-compatible bucket).
   `designs:import` does the same for a folder. Tests make their own files (`test/cad-fixtures.ts`).
+- Library rings go in the shop from the Designs page (`lib/shop.ts`: suggestions, one press): a
+  `VirtualSetting` with `cadId` and `design: { cad: { version } }` (`packages/shared/src/libraryDesign.ts`).
+  The worker's `cad-shop` job converts the `.3dm` with `apps/ring-lab/src/convertCore.mjs` (also the CLI's
+  core) into CAD storage and reprices from metal prices (`packages/shared/src/metals.ts`); the API serves
+  the converted files at `/builder/cad/…` and returns `live.design.cadUrl`; `viewer.html` draws it.
+  CAD storage (`packages/shared/src/cadStorage.ts`) is shared by dashboard, worker and API.
 
 ## Commands
 

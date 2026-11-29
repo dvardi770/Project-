@@ -13,6 +13,7 @@
     "@jewelry/db": "workspace:*",
     "@jewelry/feeds": "workspace:*",
     "@jewelry/platforms": "workspace:*",
+    "@jewelry/ring-lab": "workspace:*",
     "@jewelry/shared": "workspace:*",
     "tsx": "^4.19.0",
     "zod": "^4.0.0"

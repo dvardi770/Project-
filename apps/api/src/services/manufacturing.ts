@@ -129,8 +129,9 @@ export async function metalParts(
   const stocked = STOCKED[variant.metal];
   if (variant.metalWeightGrams) return [{ metal: stocked.metal, grams: variant.metalWeightGrams.toNumber(), purity: stocked.purity }];
   // A setting drawn from a design: the engine weighs it with the order's stone, metal and size.
+  // (A ring from the design library always has its weight, from its CAD file: handled above.)
   const design = variant.setting.design as Record<string, unknown> | null;
-  if (!design || typeof design !== 'object' || !stocked.engine) return [];
+  if (!design || typeof design !== 'object' || 'cad' in design || !stocked.engine) return [];
   const stone = order.centerStoneSnapshot as { shape?: string; carat?: unknown } | null;
   const shape = typeof stone?.shape === 'string' ? stone.shape.toLowerCase() : undefined;
   const carat = Number(stone?.carat);

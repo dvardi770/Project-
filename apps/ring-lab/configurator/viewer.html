@@ -1,7 +1,7 @@
 <title>Ring Viewer</title>
 <meta name="description" content="A setting in live 3D, in the chosen metal, centre stone shape and colour.">
 <style>
-  :root { --bg: #ffffff; --muted: #77716a; color-scheme: light; }
+  :root { --bg: #ffffff; --muted: #77716a; color-scheme: only light; }
   html, body { margin: 0; height: 100%; background: var(--bg); }
   #stage { position: fixed; inset: 0; }
   .status { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--muted); pointer-events: none; transition: opacity .4s; }
@@ -70,8 +70,12 @@ async function designFor(spec) {
       frame: r.frame, bandTop: r.frame.radius,
     };
   }
-  // Lying down (the 360° video): on its side, resting on band and head.
-  if (spec.pose === 'flat') design = { ...posed(design, restingPose(design, design.bandTop + 0.3)), flat: true };
+  // Lying down (the 360° video): on its side, resting on band and head. A heart lies point down,
+  // as hearts are shown.
+  if (spec.pose === 'flat') {
+    const pointDown = (spec.shape ?? spec.design?.shape ?? spec.designedShape) === 'heart';
+    design = { ...posed(design, restingPose(design, design.bandTop + 0.3, { pointDown })), flat: true, headAlong: pointDown ? 1 : -1 };
+  }
   return design;
 }
 
@@ -98,16 +102,17 @@ try {
 async function show(spec) {
   const design = await designFor(spec);
   stage.setDesign(design);
-  if (design.flat) turntableView(); else stage.focus(spec.view ? VIEWS[spec.view] ?? spec.view : 'overview', { animate: false });
+  if (design.flat) turntableView(design.headAlong); else stage.focus(spec.view ? VIEWS[spec.view] ?? spec.view : 'overview', { animate: false });
   status.hidden = true;
   return design;
 }
 
 /**
  * The 360° camera: a little above the table, fixed, framing the ring at every turn. It starts on
- * the stone's side (lying down, the head points along −z), so the 360° opens on the diamond.
+ * the stone's side (lying down, the head points along −z, or +z for a heart), so the 360° opens
+ * on the diamond.
  */
-function turntableView() {
+function turntableView(headAlong = -1) {
   const box = stage.bounds();
   const c = box.getCenter(box.min.clone());
   let r = 0;
@@ -115,7 +120,7 @@ function turntableView() {
   const turnBox = box.clone();
   turnBox.min.x = c.x - r; turnBox.max.x = c.x + r; turnBox.min.z = c.z - r; turnBox.max.z = c.z + r;
   // The box is round the circle the ring sweeps; its corners may fall outside the frame.
-  stage.look({ target: c, polar: 58, azimuth: 180, box: turnBox, margin: 1.22, animate: false, rotateAfter: false });
+  stage.look({ target: c, polar: 58, azimuth: headAlong > 0 ? 0 : 180, box: turnBox, margin: 1.22, animate: false, rotateAfter: false });
 }
 
 // ── Embedded in the ring builder: one combo from the collection's manifest ──

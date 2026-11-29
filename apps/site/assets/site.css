@@ -12,6 +12,8 @@
   --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --header-h: 68px;
   --gutter: clamp(16px, 4vw, 56px);
+  /* Always light, whatever the device's setting. */
+  color-scheme: only light;
 }
 @media (max-width: 960px) { :root { --header-h: 58px; } }
 

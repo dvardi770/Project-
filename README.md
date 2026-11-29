@@ -233,7 +233,38 @@ keep the two equal. Webhooks keep `Tenant.subscriptionStatus` current, and the s
 only tenants that are active or trialing: a failed payment switches the store's ring builder off, and a
 successful one switches it back on.
 
-Tests: `TEST_DATABASE_URL=... pnpm test` covers billing, markup and fulfilment;
+### Fees on sales and made-to-order work
+
+Beyond the monthly plan, the platform charges each store:
+
+- **A fee on every sale made through the ring builder** (required): `TRANSACTION_FEE_PERCENT` of what the
+  shopper paid, 3 by default (`Tenant.transactionFeePercent` overrides it per store; the practice store's
+  is 0). Order intake (`apps/api/src/services/orderIntake.ts`) records it as a `PlatformCharge` with the
+  job bag, in the same transaction, so a repeated webhook never charges twice. Only sales the API sees
+  are charged: the store's other sales are not.
+- **Made-to-order work** (optional): each order gets a quote when it arrives
+  (`CastingOrder.manufacturingQuote`, `apps/api/src/services/manufacturing.ts`): the pure metal in the
+  piece (the 3D engine's grams for designs and settings drawn from a design, else the variant's
+  `metalWeightGrams`; 14K is 58.5% gold, 18K 75%, platinum 95%) at the day's price, plus
+  `MANUFACTURING_MARKUP_PERCENT` (30 by default), which covers the work. The price is locked when the
+  order arrives. It is charged only when the jeweller sends the order to the platform's foundry
+  ("Fulfill Casting via Platform Foundry"), which shows it first. Stones are not included.
+- **Metal prices** come from the worker's `metal-prices` job, daily (see below). Without a price from the
+  last four days an order gets no quote and the workshop prices it by hand.
+
+The worker's `platform-charges` job bills each charge once (its id is the idempotency key):
+
+| Store | How |
+|---|---|
+| Shopify | A usage charge (`appUsageRecordCreate`) on the usage line of the store's app subscription, which now has two lines: the monthly price and usage up to `SHOPIFY_USAGE_CAP_USD` (2000 by default) in 30 days. Subscriptions approved before this have no usage line: the Billing page asks the merchant to approve again, and charges wait until then. Usage charges are in USD. |
+| WooCommerce, Wix, custom | A Stripe invoice item on the store's customer; Stripe adds pending items to the next subscription invoice. Needs `STRIPE_SECRET_KEY` on the worker. |
+
+A store that cannot be billed yet (not subscribed, usage not approved) is tried again on each run; other
+errors are retried, then the charge is marked `FAILED` with the reason. The Billing page lists this
+month's charges and their status. Checked against Stripe's and Shopify's published APIs and tested with
+stand-ins, not with real accounts.
+
+Tests: `TEST_DATABASE_URL=... pnpm test` covers billing, fees, markup and fulfilment;
 `TEST_DATABASE_URL=... pnpm --filter @jewelry/dashboard test:e2e` drives the built app in a browser.
 
 ## Background worker
@@ -243,9 +274,13 @@ pnpm --filter @jewelry/worker start                 # runs every job on its inte
 pnpm --filter @jewelry/worker job feed-sync         # or run one job once and exit
 pnpm --filter @jewelry/worker job supplier-holds
 pnpm --filter @jewelry/worker job cart-cleanup
+pnpm --filter @jewelry/worker job metal-prices
+pnpm --filter @jewelry/worker job platform-charges
 ```
 
 See `apps/worker/.env.example`. Give it the same `REDIS_URL` and `CREDENTIALS_ENCRYPTION_KEY` as the API.
+In the Docker image the worker starts beside the API (`infra/docker/start.sh`; `RUN_WORKER=false` turns
+that off), so a single Render service runs both.
 
 - **feed-sync** needs `NIVODA_USERNAME` and `NIVODA_PASSWORD` and is skipped without them. It upserts
   the feed, marks stones that left the feed unavailable (only after a complete run), keeps stones that
@@ -255,6 +290,11 @@ See `apps/worker/.env.example`. Give it the same `REDIS_URL` and `CREDENTIALS_EN
   reservation, not a purchase; if Nivoda declines, the order is put on hold for review.
 - **cart-cleanup** marks unpaid checkout sessions past their expiry as expired and removes one-off
   cart products from stores.
+- **metal-prices** saves the day's gold, platinum, palladium and silver prices (USD per troy ounce) from
+  `METAL_PRICE_PROVIDER`: `metalpriceapi` or `goldapi` (with `METAL_PRICE_API_KEY`; both written from the
+  services' published descriptions, not tried with a real account), or `manual`
+  (`METAL_PRICES_USD_PER_OUNCE`). A price outside a plausible range is refused. Daily by default.
+- **platform-charges** bills fees on sales and made-to-order work (see Billing setup).
 
 ## Embedding the ring builder
 

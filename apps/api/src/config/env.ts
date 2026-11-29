@@ -41,6 +41,10 @@ const schema = z.object({
   // Countries rings are shipped to (Stripe asks for the address), e.g. "US,CA,GB".
   SHIP_TO_COUNTRIES: z.string().default('US'),
   PRACTICE_SITE: z.string().optional(),
+  // The platform's fee on each ring-builder sale, in percent (a store may have its own).
+  TRANSACTION_FEE_PERCENT: z.coerce.number().min(0).max(100).default(3),
+  // Made-to-order quotes: the metal's value at the day's price plus this markup, in percent.
+  MANUFACTURING_MARKUP_PERCENT: z.coerce.number().min(0).max(1000).default(30),
 });
 
 export interface AppConfig {
@@ -73,6 +77,10 @@ export interface AppConfig {
   rendersPublicUrl?: string;
   /** The 3D ring and band builders (apps/ring-lab/configurator): served at /builder/, and their engine prices custom designs. */
   builderDir: string;
+  /** The platform's fee on each ring-builder sale, in percent, unless a store has its own. */
+  transactionFeePercent: number;
+  /** Markup on the metal's value in made-to-order quotes, in percent. */
+  manufacturingMarkupPercent: number;
   /** The store's own website, or null when this server shows none. */
   site: {
     store: string;
@@ -123,6 +131,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rendersDir: e.RENDERS_DIR,
     rendersPublicUrl: e.RENDERS_PUBLIC_URL?.replace(/\/+$/, ''),
     builderDir: e.BUILDER_DIR ?? DEFAULT_BUILDER_DIR,
+    transactionFeePercent: e.TRANSACTION_FEE_PERCENT,
+    manufacturingMarkupPercent: e.MANUFACTURING_MARKUP_PERCENT,
     site: (() => {
       // A practice server sells for its practice store unless told otherwise.
       const store = e.SITE_STORE ?? (e.PRACTICE_SITE ? 'practice' : undefined);

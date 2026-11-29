@@ -33,9 +33,21 @@ services:
           name: ring-builder-dashboard
           property: host
       # Card payments on the website with Stripe (optional; leave empty to keep practice orders).
+      # The worker (started beside the API) also bills fees and made-to-order work with this key.
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      # The platform's fee on each ring-builder sale, and the markup on metal for made-to-order work.
+      - key: TRANSACTION_FEE_PERCENT
+        value: "3"
+      - key: MANUFACTURING_MARKUP_PERCENT
+        value: "30"
+      # Daily gold, platinum, palladium and silver prices: metalpriceapi, goldapi, or manual
+      # (then METAL_PRICES_USD_PER_OUNCE, e.g. GOLD=2400,PLATINUM=950). Optional.
+      - key: METAL_PRICE_PROVIDER
+        sync: false
+      - key: METAL_PRICE_API_KEY
         sync: false
       # WooCommerce connection (only for the WordPress plugin).
       - key: PRACTICE_WOO_KEY
@@ -70,3 +82,6 @@ services:
       # This dashboard's own address, e.g. https://ring-builder-dashboard.onrender.com
       - key: DASHBOARD_URL
         sync: false
+      # Shown on the Billing page; keep it the same as the API's.
+      - key: TRANSACTION_FEE_PERCENT
+        value: "3"

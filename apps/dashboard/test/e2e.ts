@@ -81,7 +81,18 @@ const order = (n: number, status: 'CONFIRMED' | 'ON_HOLD', total: string, stone:
       ...extra,
     },
   });
-await order(1, 'CONFIRMED', '2600.99', { carat: '1.5', shape: 'OVAL', origin: 'LAB_GROWN', color: 'G', clarity: 'VS1' }, { engraving: 'Forever' });
+const first = await order(1, 'CONFIRMED', '2600.99', { carat: '1.5', shape: 'OVAL', origin: 'LAB_GROWN', color: 'G', clarity: 'VS1' }, {
+  engraving: 'Forever',
+  // What we would charge to make it: its gold at the day's price + 30%.
+  manufacturingQuote: {
+    price: '330.38', currency: 'USD', metalValue: '254.14', markupPercent: 30, quotedAt: '2026-11-13T00:00:00.000Z',
+    parts: [{ metal: 'GOLD', grams: 5.63, purity: 0.585, usdPerOunce: 2400, pricedAt: '2026-11-13T00:00:00.000Z' }],
+  },
+});
+// The platform's 3% on that sale, this month.
+await db.platformCharge.create({
+  data: { tenantId: tenant.id, kind: 'TRANSACTION_FEE', castingOrderId: first.id, description: '3% of ring builder sale JB-261113-000001 (order 501)', basis: '2600.99', ratePercent: 3, amount: '78.03', currency: 'USD' },
+});
 await order(2, 'ON_HOLD', '4000.00', { carat: '1.2', shape: 'ROUND', origin: 'NATURAL', color: 'F', clarity: 'VS2' }, {
   notes: 'Paid 10.00 but the bundle was quoted at 4000.00.',
 });
@@ -182,6 +193,7 @@ try {
   const held = rows.nth(0);
   const ready = rows.nth(1);
   assert.match(await ready.innerText(), /JB-261113-000001[\s\S]*Classic Solitaire[\s\S]*14K White Gold, size 6\.5[\s\S]*1\.50 ct Oval, Lab-Grown, G VS1[\s\S]*Forever[\s\S]*\$2,600\.99[\s\S]*Ready to send/);
+  assert.match(await ready.innerText(), /We make it for \$330\.38[\s\S]*5\.63 g of 14K gold at \$2,400\/oz, \+ 30%/);
   assert.match(await held.innerText(), /On hold[\s\S]*Paid 10\.00 but the bundle was quoted at 4000\.00[\s\S]*Resolve the hold first/);
   assert.equal(await held.getByRole('button').count(), 0, 'no fulfil button on a held order');
   assert.doesNotMatch(await page.locator('body').innerText(), /800\.00|\$400/, 'no cost data on the page');
@@ -234,7 +246,9 @@ try {
   // ── Billing ──
   await page.getByRole('link', { name: 'Billing' }).click();
   await page.getByText('Trial', { exact: true }).waitFor();
-  assert.match(await page.locator('main').innerText(), /\$99\.00 per month[\s\S]*Trial ends[\s\S]*December 1, 2026[\s\S]*Stripe/);
+  assert.match(await page.locator('main').innerText(), /\$99\.00 per month, plus 3% of each sale made through the ring builder[\s\S]*Trial ends[\s\S]*December 1, 2026[\s\S]*Stripe/);
+  // The 3% on the sale, and the making charge added when the order was sent to the foundry above.
+  assert.match(await page.locator('main').innerText(), /Made to order[\s\S]*5\.63 g of 14K gold[\s\S]*\$330\.38[\s\S]*To be billed[\s\S]*3% of a sale[\s\S]*JB-261113-000001[\s\S]*\$78\.03[\s\S]*To be billed[\s\S]*Total this month: \$408\.41/);
   await shot('billing');
   await page.getByRole('button', { name: 'Subscribe for $99.00 a month' }).click();
   await page.locator('#stripe-checkout').waitFor();

@@ -55,6 +55,8 @@ describe.skipIf(!url)('dashboard', () => {
     stripeApiBase: 'https://api.stripe.test',
     shopifyAppSecret: APP_SECRET,
     shopifyTestCharges: true,
+    feePercent: 3,
+    usageCapUsd: '2000.00',
     credentialsKey: KEY,
   };
   const deps = (): BillingDeps => ({ db, config, fetch: fakeFetch });
@@ -255,7 +257,11 @@ describe.skipIf(!url)('dashboard', () => {
         name: 'Jewelry Builder',
         returnUrl: 'https://dash.example.com/api/billing/shopify/return',
         test: true,
-        lineItems: [{ plan: { appRecurringPricingDetails: { price: { amount: '99.00', currencyCode: 'USD' }, interval: 'EVERY_30_DAYS' } } }],
+        lineItems: [
+          { plan: { appRecurringPricingDetails: { price: { amount: '99.00', currencyCode: 'USD' }, interval: 'EVERY_30_DAYS' } } },
+          // The fee on each sale and made-to-order work go on a usage line, capped each month.
+          { plan: { appUsagePricingDetails: { terms: expect.stringMatching(/^3% of each sale made through the ring builder/), cappedAmount: { amount: '2000.00', currencyCode: 'USD' } } } },
+        ],
       });
     });
 
@@ -269,10 +275,17 @@ describe.skipIf(!url)('dashboard', () => {
       reply = () => active([]);
       expect(await syncShopifySubscription(deps(), shopifyTenant)).toBe('TRIALING'); // not approved: trial untouched
 
-      reply = () => active([{ id: 'gid://shopify/AppSubscription/1', status: 'ACTIVE', currentPeriodEnd: '2026-12-13T00:00:00Z' }]);
+      reply = () => active([{
+        id: 'gid://shopify/AppSubscription/1', status: 'ACTIVE', currentPeriodEnd: '2026-12-13T00:00:00Z',
+        lineItems: [
+          { id: 'gid://shopify/AppSubscriptionLineItem/1', plan: { pricingDetails: { __typename: 'AppRecurringPricing' } } },
+          { id: 'gid://shopify/AppSubscriptionLineItem/2', plan: { pricingDetails: { __typename: 'AppUsagePricing' } } },
+        ],
+      }]);
       expect(await syncShopifySubscription(deps(), shopifyTenant)).toBe('ACTIVE');
       const t = await fresh(shopifyTenant);
-      expect(t).toMatchObject({ subscriptionStatus: 'ACTIVE', billingSubscriptionId: 'gid://shopify/AppSubscription/1' });
+      // The usage line is where the worker charges fees and made-to-order work.
+      expect(t).toMatchObject({ subscriptionStatus: 'ACTIVE', billingSubscriptionId: 'gid://shopify/AppSubscription/1', shopifyUsageLineItemId: 'gid://shopify/AppSubscriptionLineItem/2' });
       expect(t.currentPeriodEndsAt).toEqual(new Date('2026-12-13T00:00:00Z'));
     });
 
@@ -437,7 +450,9 @@ describe.skipIf(!url)('dashboard', () => {
         fulfillViaFoundry(db, stripeTenant.id, target!.id, 'Platform Foundry'),
       ].map((p) => p.catch((e: Error) => ({ ok: false as const, message: e.message }))));
       expect(results.filter((r) => r.ok)).toHaveLength(1);
-      expect(results.find((r) => r.ok)).toEqual({ ok: true, jobBagNumber: 'JB-DASH-1', vendorName: 'Platform Foundry' });
+      // No made-to-order quote on this order: nothing to charge for making it.
+      expect(results.find((r) => r.ok)).toEqual({ ok: true, jobBagNumber: 'JB-DASH-1', vendorName: 'Platform Foundry', makingCharge: null });
+      expect(await db.platformCharge.count({ where: { castingOrderId: target!.id } })).toBe(0);
 
       const after = await db.castingOrder.findUniqueOrThrow({
         where: { id: target!.id },
@@ -451,6 +466,25 @@ describe.skipIf(!url)('dashboard', () => {
 
       const again = await fulfillViaFoundry(db, stripeTenant.id, target!.id, 'Platform Foundry');
       expect(again).toEqual({ ok: false, message: 'JB-DASH-1 has already been sent to production.' });
+    });
+
+    it('shows what it costs to have us make an order, and charges it when the order is sent to us', async () => {
+      const made = await order(7, stripeTenant.id);
+      const quote = {
+        price: '330.38', currency: 'USD', metalValue: '254.14', markupPercent: 30, quotedAt: '2026-11-29T00:00:00.000Z',
+        parts: [{ metal: 'GOLD', grams: 5.63, purity: 0.585, usdPerOunce: 2400, pricedAt: '2026-11-29T00:00:00.000Z' }],
+      };
+      await db.castingOrder.update({ where: { id: made.id }, data: { manufacturingQuote: quote } });
+      const row = (await listOrders(db, stripeTenant.id)).find((r) => r.id === made.id)!;
+      expect(row.making).toEqual({ price: '330.38', detail: '5.63 g of 14K gold at $2,400/oz, + 30%' });
+
+      const result = await fulfillViaFoundry(db, stripeTenant.id, made.id, 'Platform Foundry');
+      expect(result).toEqual({ ok: true, jobBagNumber: 'JB-DASH-7', vendorName: 'Platform Foundry', makingCharge: '330.38' });
+      const charges = await db.platformCharge.findMany({ where: { castingOrderId: made.id } });
+      expect(charges).toHaveLength(1);
+      expect(charges[0]).toMatchObject({ kind: 'MANUFACTURING', status: 'PENDING', currency: 'USD', tenantId: stripeTenant.id });
+      expect(charges[0]!.amount.toFixed(2)).toBe('330.38');
+      expect(charges[0]!.basis.toFixed(2)).toBe('254.14');
     });
 
     it('refuses held orders and other tenants’ orders', async () => {

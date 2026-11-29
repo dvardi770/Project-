@@ -9,8 +9,22 @@
 import { randomBytes } from 'node:crypto';
 import { Prisma, type CastingStage, type CheckoutSession, type MetalType, type PrismaClient } from '@jewelry/db';
 import type { NormalizedOrder, NormalizedOrderLine } from '@jewelry/platforms';
+import { DEFAULT_BUILDER_DIR } from './customDesign';
+import { latestMetalPrices, metalParts, quote, type MetalPrices } from './manufacturing';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The platform's charges on each order (config: TRANSACTION_FEE_PERCENT, MANUFACTURING_MARKUP_PERCENT). */
+export interface IntakeOptions {
+  /** Share of each sale charged as the platform's fee, in percent, unless the store has its own. */
+  feePercent?: number;
+  /** Markup on the metal's value for the made-to-order quote, in percent. */
+  manufacturingMarkupPercent?: number;
+  /** The 3D engine, which weighs settings drawn from a design. */
+  builderDir?: string;
+}
+export const DEFAULT_FEE_PERCENT = 3;
+export const DEFAULT_MANUFACTURING_MARKUP_PERCENT = 30;
 
 export interface IntakeResult {
   created: { castingOrderId: string; jobBagNumber: string; status: string }[];
@@ -108,14 +122,41 @@ export async function ingestPaidOrder(
   db: PrismaClient,
   tenantId: string,
   order: NormalizedOrder,
+  opts: IntakeOptions = {},
 ): Promise<IntakeResult> {
   const result: IntakeResult = { created: [], duplicates: 0, ignored: 0 };
   const matches = await matchLines(db, tenantId, order);
   result.ignored = order.lines.length - matches.length;
+  if (matches.length === 0) return result;
+
+  const store = await db.tenant.findUnique({ where: { id: tenantId }, select: { transactionFeePercent: true } });
+  const feePercent = store?.transactionFeePercent?.toNumber() ?? opts.feePercent ?? DEFAULT_FEE_PERCENT;
+  const markupPercent = opts.manufacturingMarkupPercent ?? DEFAULT_MANUFACTURING_MARKUP_PERCENT;
+  let prices: MetalPrices | null = null;
 
   for (const { line, session } of matches) {
     try {
       const created = await db.$transaction(async (tx) => {
+        // The platform's fee on this sale, recorded with the job bag (so exactly once); the
+        // worker's platform-charges job bills it to the store.
+        const withFee = async <T extends { id: string; jobBagNumber: string; retailTotal: Prisma.Decimal; currency: string }>(o: T): Promise<T> => {
+          const amount = o.retailTotal.mul(feePercent).div(100).toDecimalPlaces(2);
+          if (amount.gt(0)) {
+            await tx.platformCharge.create({
+              data: {
+                tenantId,
+                kind: 'TRANSACTION_FEE',
+                castingOrderId: o.id,
+                description: `${feePercent}% of ring builder sale ${o.jobBagNumber} (order ${order.orderNumber ?? order.externalOrderId})`,
+                basis: o.retailTotal,
+                ratePercent: feePercent,
+                amount,
+                currency: o.currency,
+              },
+            });
+          }
+          return o;
+        };
         const already = await tx.castingOrder.findUnique({ where: { checkoutSessionId: session.id } });
         if (already) return null;
 
@@ -163,7 +204,7 @@ export async function ingestPaidOrder(
             },
           });
           await tx.checkoutSession.update({ where: { id: session.id }, data: { status: 'ORDERED' } });
-          return castingOrder;
+          return withFee(castingOrder);
         }
 
         if (!session.settingVariantId || !session.stoneId || !session.stoneSource) throw new Error(`checkout session ${session.id} has no setting or stone`);
@@ -221,10 +262,21 @@ export async function ingestPaidOrder(
           },
         });
         await tx.checkoutSession.update({ where: { id: session.id }, data: { status: 'ORDERED' } });
-        return castingOrder;
+        return withFee(castingOrder);
       });
 
       if (created) {
+        // What the platform would charge to make it, at today's metal prices (kept with the order).
+        try {
+          const parts = await metalParts(db, created, opts.builderDir ?? DEFAULT_BUILDER_DIR);
+          if (parts.length) {
+            prices ??= await latestMetalPrices(db);
+            const q = quote(parts, prices, markupPercent);
+            if (q) await db.castingOrder.update({ where: { id: created.id }, data: { manufacturingQuote: q as unknown as Prisma.InputJsonValue } });
+          }
+        } catch {
+          // No quote: the workshop prices it by hand.
+        }
         result.created.push({
           castingOrderId: created.id,
           jobBagNumber: created.jobBagNumber,

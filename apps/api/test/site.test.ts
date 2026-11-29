@@ -256,6 +256,82 @@ describe.skipIf(!url)("the store's own website", () => {
     expect(await db.castingOrder.count({ where: { externalOrderId: ref } })).toBe(2);
   });
 
+  it("records the platform's fee and the making price on each order, once", async () => {
+    // The practice store pays no fee; a store with 3% does.
+    await db.tenant.update({ where: { id: tenantId }, data: { transactionFeePercent: 3 } });
+    await db.metalPrice.deleteMany();
+    await db.metalPrice.create({ data: { metal: 'GOLD', usdPerOunce: '2400', source: 'manual' } });
+    try {
+      const shop = await shopRing();
+      const res = await api(practiceSite, 'POST', '/bag/checkout', {
+        items: [
+          { type: 'bundle', token: shop.token },
+          { type: 'custom', kind: 'ring', design: { shape: 'oval', carat: 1, headMetal: 'yellow', shankMetal: 'yellow', karat: '18k' } },
+          { type: 'custom', kind: 'band', design: { width: 4, size: 56 } },
+        ],
+      });
+      expect(res.statusCode).toBe(200);
+      const orders = await db.castingOrder.findMany({ where: { externalOrderId: res.json().ref }, include: { platformCharges: true }, orderBy: { createdAt: 'asc' } });
+      expect(orders).toHaveLength(3);
+      for (const o of orders) {
+        // 3% of what the shopper paid, recorded with the job bag.
+        expect(o.platformCharges).toHaveLength(1);
+        const fee = o.platformCharges[0]!;
+        expect(fee).toMatchObject({ kind: 'TRANSACTION_FEE', status: 'PENDING', currency: 'USD' });
+        expect(fee.amount.toFixed(2)).toBe(o.retailTotal.mul(0.03).toDecimalPlaces(2).toFixed(2));
+        expect(fee.basis.toFixed(2)).toBe(o.retailTotal.toFixed(2));
+        // What we would charge to make it: its gold at $2,400/oz, plus 30%.
+        const q = o.manufacturingQuote as { price: string; metalValue: string; markupPercent: number; parts: { metal: string; grams: number; purity: number; usdPerOunce: number }[] };
+        expect(q.markupPercent).toBe(30);
+        expect(q.parts.length).toBeGreaterThan(0);
+        expect(q.parts.every((p) => p.metal === 'GOLD' && p.usdPerOunce === 2400 && p.grams > 1 && p.grams < 15)).toBe(true);
+        const value = q.parts.reduce((s, p) => s + p.grams * p.purity * (2400 / 31.1034768), 0);
+        expect(Number(q.metalValue)).toBeCloseTo(value, 1);
+        expect(Number(q.price)).toBeCloseTo(value * 1.3, 1);
+      }
+      // The 18k custom ring is priced at 75% gold; the 14k band at 58.5%.
+      const purities = orders.map((o) => (o.manufacturingQuote as { parts: { purity: number }[] }).parts[0]!.purity);
+      expect(purities).toContain(0.75);
+      expect(purities).toContain(0.585);
+
+      // A store's own rate wins over the platform's.
+      await db.tenant.update({ where: { id: tenantId }, data: { transactionFeePercent: 5 } });
+      const custom = await api(practiceSite, 'POST', '/bag/checkout', { items: [{ type: 'custom', kind: 'ring', design: {} }] });
+      const order = await db.castingOrder.findFirstOrThrow({ where: { externalOrderId: custom.json().ref }, include: { platformCharges: true } });
+      expect(order.platformCharges[0]!.ratePercent.toNumber()).toBe(5);
+      expect(order.platformCharges[0]!.amount.toFixed(2)).toBe(order.retailTotal.mul(0.05).toDecimalPlaces(2).toFixed(2));
+
+      // Without a recent metal price there is no quote, and the order still goes through.
+      await db.metalPrice.deleteMany();
+      const noPrice = await api(practiceSite, 'POST', '/bag/checkout', { items: [{ type: 'custom', kind: 'band', design: {} }] });
+      const unpriced = await db.castingOrder.findFirstOrThrow({ where: { externalOrderId: noPrice.json().ref } });
+      expect(unpriced.manufacturingQuote).toBeNull();
+    } finally {
+      await db.tenant.update({ where: { id: tenantId }, data: { transactionFeePercent: 0 } });
+      await db.metalPrice.deleteMany();
+    }
+  });
+
+  it('charges no fee twice when Stripe sends the same payment again', async () => {
+    await db.tenant.update({ where: { id: tenantId }, data: { transactionFeePercent: 3 } });
+    try {
+      const res = await stripeSite.inject({ method: 'POST', url: '/site/api/v1/bag/checkout', payload: { items: [{ type: 'custom', kind: 'band', design: {} }] } });
+      const { ref, total } = res.json();
+      const f = stripeCalls.at(-1)!.form;
+      const body = JSON.stringify({
+        type: 'checkout.session.completed',
+        data: { object: { payment_status: 'paid', amount_total: Math.round(Number(total) * 100), currency: 'usd', client_reference_id: ref, metadata: { store: tenantId, bundles: f.get('metadata[bundles]') } } },
+      });
+      for (let i = 0; i < 2; i++) {
+        await stripeSite.inject({ method: 'POST', url: '/webhooks/stripe/site', headers: { 'content-type': 'application/json', 'stripe-signature': stripeHeader(body) }, payload: body });
+      }
+      const fees = await db.platformCharge.findMany({ where: { castingOrder: { externalOrderId: ref } } });
+      expect(fees).toHaveLength(1);
+    } finally {
+      await db.tenant.update({ where: { id: tenantId }, data: { transactionFeePercent: 0 } });
+    }
+  });
+
   it('takes no orders on a real store without Stripe', async () => {
     await db.tenant.create({ data: { name: 'Atelier', slug: 'atelier', platformType: 'WOOCOMMERCE', platformStoreId: 'https://atelier.example.com', subscriptionStatus: 'ACTIVE' } });
     const app = await buildServer({ db, cache: new MemoryCache(), logger: false, config: loadConfig({ ...base, SITE_STORE: 'atelier' }) });

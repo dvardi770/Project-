@@ -23,5 +23,7 @@ export async function fulfillAction(_previous: FulfillState, formData: FormData)
   // The tenant id comes from the session, never from the form.
   const result = await fulfillViaFoundry(prisma, tenant.id, orderId.data, foundryName());
   revalidatePath('/fulfillment');
-  return result.ok ? { ok: `${result.jobBagNumber} was sent to ${result.vendorName}.` } : { error: result.message };
+  if (!result.ok) return { error: result.message };
+  const charge = result.makingCharge ? ` Making it costs $${result.makingCharge}, added to your next bill.` : '';
+  return { ok: `${result.jobBagNumber} was sent to ${result.vendorName}.${charge}` };
 }

@@ -1,5 +1,7 @@
+import type { SpotMetal } from '@jewelry/db';
 import { parseEncryptionKey } from '@jewelry/platforms';
 import { z } from 'zod';
+import type { MetalPriceSource } from './jobs/metalPrices';
 
 const schema = z.object({
   REDIS_URL: z.string().url().optional(),
@@ -12,6 +14,16 @@ const schema = z.object({
   SUPPLIER_HOLD_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(5),
   FEED_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(360),
   CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(60),
+  // Platform charges (fees on sales, made-to-order work): billed through Shopify or Stripe.
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_API_BASE: z.string().url().default('https://api.stripe.com'),
+  CHARGES_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(60),
+  // Daily metal prices for made-to-order quotes: metalpriceapi | goldapi | manual.
+  METAL_PRICE_PROVIDER: z.enum(['metalpriceapi', 'goldapi', 'manual']).optional(),
+  METAL_PRICE_API_KEY: z.string().optional(),
+  // For "manual": "GOLD=2400,PLATINUM=950,PALLADIUM=1000,SILVER=30" (USD per troy ounce).
+  METAL_PRICES_USD_PER_OUNCE: z.string().optional(),
+  METAL_PRICE_INTERVAL_MINUTES: z.coerce.number().int().min(60).default(1440),
 });
 
 export interface WorkerConfig {
@@ -24,6 +36,22 @@ export interface WorkerConfig {
   supplierHoldIntervalMs: number;
   feedSyncIntervalMs: number;
   cleanupIntervalMs: number;
+  stripe: { secretKey: string; apiBase: string } | null;
+  chargesIntervalMs: number;
+  /** Null when no source is configured; made-to-order quotes then wait for prices. */
+  metalPrices: MetalPriceSource | null;
+  metalPriceIntervalMs: number;
+}
+
+/** "GOLD=2400,PLATINUM=950" → { GOLD: 2400, PLATINUM: 950 }. */
+function manualPrices(text: string): Partial<Record<SpotMetal, number>> {
+  const out: Partial<Record<SpotMetal, number>> = {};
+  for (const part of text.split(',')) {
+    const [k, v] = part.split('=').map((x) => x.trim());
+    const metal = k?.toUpperCase();
+    if (metal && ['GOLD', 'PLATINUM', 'PALLADIUM', 'SILVER'].includes(metal) && Number(v) > 0) out[metal as SpotMetal] = Number(v);
+  }
+  return out;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
@@ -43,5 +71,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     supplierHoldIntervalMs: e.SUPPLIER_HOLD_INTERVAL_MINUTES * 60_000,
     feedSyncIntervalMs: e.FEED_SYNC_INTERVAL_MINUTES * 60_000,
     cleanupIntervalMs: e.CLEANUP_INTERVAL_MINUTES * 60_000,
+    stripe: e.STRIPE_SECRET_KEY ? { secretKey: e.STRIPE_SECRET_KEY, apiBase: e.STRIPE_API_BASE.replace(/\/+$/, '') } : null,
+    chargesIntervalMs: e.CHARGES_INTERVAL_MINUTES * 60_000,
+    metalPrices: (() => {
+      if (!e.METAL_PRICE_PROVIDER) return null;
+      if (e.METAL_PRICE_PROVIDER === 'manual') return { provider: 'manual' as const, prices: manualPrices(e.METAL_PRICES_USD_PER_OUNCE ?? '') };
+      if (!e.METAL_PRICE_API_KEY) throw new Error(`Invalid environment: METAL_PRICE_API_KEY is needed for ${e.METAL_PRICE_PROVIDER}`);
+      return { provider: e.METAL_PRICE_PROVIDER, apiKey: e.METAL_PRICE_API_KEY };
+    })(),
+    metalPriceIntervalMs: e.METAL_PRICE_INTERVAL_MINUTES * 60_000,
   };
 }

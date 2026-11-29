@@ -64,7 +64,11 @@ export async function webhookRoutes(app: FastifyInstance, deps: AppDeps): Promis
     const { order } = received;
     if (!order || !order.paid) return { received: true, handled: false };
 
-    const result = await ingestPaidOrder(db, tenantId, order);
+    const result = await ingestPaidOrder(db, tenantId, order, {
+      feePercent: deps.config.transactionFeePercent,
+      manufacturingMarkupPercent: deps.config.manufacturingMarkupPercent,
+      builderDir: deps.config.builderDir,
+    });
     // Stones were taken out of stock: drop cached search results.
     if (result.created.length > 0) await bumpInventoryEpoch(deps.cache);
     request.log.info({ tenantId, order: order.externalOrderId, ...result }, 'order webhook handled');

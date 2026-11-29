@@ -237,12 +237,18 @@ model Tenant {
   defaultCurrency          String       @default("USD") @db.Char(3)
 
   // Billing
-  subscriptionStatus    SubscriptionStatus @default(TRIALING)
-  planCode              String             @default("starter")
-  billingCustomerId     String?            @unique
-  billingSubscriptionId String?            @unique
-  trialEndsAt           DateTime?          @db.Timestamptz(3)
-  currentPeriodEndsAt   DateTime?          @db.Timestamptz(3)
+  subscriptionStatus     SubscriptionStatus @default(TRIALING)
+  planCode               String             @default("starter")
+  billingCustomerId      String?            @unique
+  billingSubscriptionId  String?            @unique
+  trialEndsAt            DateTime?          @db.Timestamptz(3)
+  currentPeriodEndsAt    DateTime?          @db.Timestamptz(3)
+  // Share of each ring-builder sale charged as the platform's fee, in percent. Null: the
+  // platform's default (TRANSACTION_FEE_PERCENT, 3). The practice store's is 0.
+  transactionFeePercent  Decimal?           @db.Decimal(5, 2)
+  // Shopify stores: the usage line of their app subscription, which fees and made-to-order work
+  // are charged to (appUsageRecordCreate).
+  shopifyUsageLineItemId String?
 
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @db.Timestamptz(3)
@@ -256,6 +262,7 @@ model Tenant {
   merchantStock    CustomMerchantStock[]
   castingOrders    CastingOrder[]
   checkoutSessions CheckoutSession[]
+  platformCharges  PlatformCharge[]
 
   @@unique([platformType, platformStoreId])
   @@index([subscriptionStatus])
@@ -649,6 +656,11 @@ model CastingOrder {
   status       CastingOrderStatus @default(PENDING)
   currentStage CastingStage?
 
+  // What the platform charges to make this ring (metal at the day's price + its markup), worked
+  // out when the order arrived and kept, so later price moves do not change it. Charged only if
+  // the jeweller sends the order to the platform's foundry. Null when no metal price was known.
+  manufacturingQuote Json?
+
   // Storefront order reference
   externalOrderId    String
   externalLineItemId String?
@@ -704,6 +716,7 @@ model CastingOrder {
   vendor              CastingVendor?         @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   checkoutSession     CheckoutSession?       @relation(fields: [checkoutSessionId], references: [id], onDelete: SetNull)
   routeSteps          CastingRouteStep[]
+  platformCharges     PlatformCharge[]
 
   // Idempotency for storefront order webhooks
   @@unique([tenantId, externalOrderId, externalLineItemId])
@@ -737,4 +750,67 @@ model CastingRouteStep {
   @@unique([orderId, sequence])
   @@index([vendorId, status, stage])
   @@map("casting_route_steps")
+}
+
+// ─── Platform charges and metal prices ──────────────────────────────────────
+
+enum ChargeKind {
+  TRANSACTION_FEE // a share of a ring-builder sale (TRANSACTION_FEE_PERCENT)
+  MANUFACTURING // the platform made the ring: metal at the day's price + its markup
+}
+
+enum ChargeStatus {
+  PENDING // recorded; the worker has not billed it yet (or will try again)
+  BILLED // on the store's Shopify bill (usage charge) or next Stripe invoice (invoice item)
+  FAILED // given up after repeated errors; lastError says why
+}
+
+/// What the platform charges a store beyond its monthly subscription. The worker's
+/// platform-charges job bills each one once (idempotency keys on the charge id).
+model PlatformCharge {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String       @db.Uuid
+  kind           ChargeKind
+  castingOrderId String?      @db.Uuid
+  description    String
+  // What the charge is worked out from (the sale's total; the metal's value) and the rate on it.
+  basis          Decimal      @db.Decimal(12, 2)
+  ratePercent    Decimal      @db.Decimal(6, 3)
+  amount         Decimal      @db.Decimal(12, 2)
+  currency       String       @db.Char(3)
+  status         ChargeStatus @default(PENDING)
+  provider       String? // SHOPIFY or STRIPE, once billed
+  externalId     String? // the usage record or invoice item
+  attempts       Int          @default(0)
+  lastError      String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  billedAt       DateTime?    @db.Timestamptz(3)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  castingOrder CastingOrder? @relation(fields: [castingOrderId], references: [id], onDelete: SetNull)
+
+  // One fee and at most one making charge per order, however often a webhook repeats.
+  @@unique([castingOrderId, kind])
+  @@index([status, createdAt])
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("platform_charges")
+}
+
+enum SpotMetal {
+  GOLD
+  PLATINUM
+  PALLADIUM
+  SILVER
+}
+
+/// Daily spot prices (the worker's metal-prices job), per troy ounce of the pure metal, in USD.
+model MetalPrice {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  metal       SpotMetal
+  usdPerOunce Decimal   @db.Decimal(12, 4)
+  source      String
+  fetchedAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([metal, fetchedAt(sort: Desc)])
+  @@map("metal_prices")
 }

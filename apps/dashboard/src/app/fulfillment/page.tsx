@@ -102,6 +102,12 @@ export default async function FulfillmentPage() {
                     {o.status === 'ON_HOLD' && o.notes ? <div className="hold-note">{o.notes}</div> : null}
                   </td>
                   <td>
+                    {o.status === 'CONFIRMED' && o.making ? (
+                      <p className="small" style={{ margin: '0 0 8px' }}>
+                        We make it for <strong>{money(o.making.price, 'USD')}</strong>
+                        <span className="muted"> ({o.making.detail})</span>
+                      </p>
+                    ) : null}
                     {o.status === 'CONFIRMED' ? (
                       <FulfillButton orderId={o.id} jobBagNumber={o.jobBagNumber} />
                     ) : o.status === 'ON_HOLD' ? (

@@ -130,7 +130,8 @@
     .zoom { height: 76px; }
     .settings { top: 12px; }
     .embed .tools { top: 12px; }
-    .tabs { grid-row: 2; position: relative; top: auto; }
+    /* Right under the 3D, framed in a store's page too (where .embed .tabs would push it down). */
+    .tabs, .embed .tabs { grid-row: 2; position: relative; top: auto; }
     .scroller { display: block; grid-row: 3; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
     .buy { position: relative; bottom: auto; border-top: 0; padding-bottom: 16px; }
     .steps { grid-row: 4; position: relative; }

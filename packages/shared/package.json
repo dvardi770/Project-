@@ -5,8 +5,15 @@
   "type": "module",
   "exports": {
     "./storefront": "./src/storefront.ts",
-    "./cache": "./src/cache.ts"
+    "./cache": "./src/cache.ts",
+    "./cad-storage": "./src/cadStorage.ts",
+    "./metals": "./src/metals.ts",
+    "./library-design": "./src/libraryDesign.ts"
   },
-  "scripts": { "typecheck": "tsc -p tsconfig.json" },
-  "dependencies": { "ioredis": "^5.4.0" }
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "ioredis": "^5.4.0"
+  }
 }

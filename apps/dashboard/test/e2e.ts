@@ -372,6 +372,30 @@ try {
   await shot('designs-bands');
   step('a .zip is unpacked; a band’s STL is kept with its .3dm and downloads as .stl');
 
+  // ── To the shop ──
+  await db.metalPrice.createMany({ data: [{ metal: 'GOLD', usdPerOunce: 2400, source: 'e2e' }, { metal: 'PLATINUM', usdPerOunce: 950, source: 'e2e' }] });
+  await page.goto(`${APP}/designs?view=rings`);
+  await page.getByRole('heading', { name: 'To the shop' }).waitFor();
+  // Both rings have a centre stone: suggested and ticked, with what they would go in as.
+  const keptRow = page.getByRole('row', { name: new RegExp(`^${kept}\\b`) });
+  assert.equal(await keptRow.getByRole('checkbox').isChecked(), true);
+  assert.match(await keptRow.innerText(), /Solitaire · Round 0\.80–1\.20 ct[\s\S]*g in 14K, \$\d[\d,]* to make/);
+  assert.match(await page.getByRole('row', { name: /^Two carat\b/ }).innerText(), /Round 1\.\d\d–2\.\d\d ct/);
+  await shot('designs-shop');
+  await page.getByRole('button', { name: /^Add the ticked rings to the shop \(2 on this page\)$/ }).click();
+  await waitForText(page.locator('.shop-bar [role=status]'), /2 rings added to the shop\. Each appears there once its 3D is ready/);
+  await waitForText(keptRow, /Preparing its 3D…[\s\S]*Take out of the shop/);
+  const listed = await db.virtualSetting.findMany({ where: { tenantId: tenant.id, cadId: { not: '' } }, include: { variants: true } });
+  const fromLibrary = listed.filter((v) => (v.design as { cad?: unknown } | null)?.cad);
+  assert.equal(fromLibrary.length, 2);
+  assert.ok(fromLibrary.every((v) => v.variants.length === 7 && v.isActive));
+  step('rings with a centre stone are suggested and ticked; one press adds them to the shop, waiting for their 3D');
+
+  await keptRow.getByRole('button', { name: `Take ${kept} out of the shop` }).click();
+  await waitForText(keptRow, /taken out of the shop/);
+  assert.equal(await keptRow.getByRole('checkbox').isChecked(), false);
+  step('a ring taken out of the shop can be ticked to go back');
+
   await page.goto(`${APP}/fulfillment`);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL(`${APP}/login`);

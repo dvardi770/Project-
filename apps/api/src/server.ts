@@ -1,3 +1,4 @@
+import { cadStorage, type CadStorage } from '@jewelry/shared/cad-storage';
 import { pathToFileURL } from 'node:url';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -13,6 +14,7 @@ import { loadConfig, type AppConfig } from './config/env';
 import { cartRoutes } from './routes/cart';
 import { customRoutes } from './routes/custom';
 import { builderRoutes } from './routes/builder';
+import { cadRoutes } from './routes/cad';
 import { siteRoutes } from './routes/site';
 import { diamondRoutes } from './routes/diamonds';
 import { settingRoutes } from './routes/settings';
@@ -29,12 +31,17 @@ export interface BuildServerOptions {
   rateLimitRedis?: Redis;
   /** HTTP client for calls to storefront platforms; replaceable in tests. */
   fetch?: typeof fetch;
+  /** The design library's storage (CAD_STORAGE); defaults to the one the environment configures. */
+  cadStorage?: CadStorage | null;
   logger?: boolean;
 }
 
 export async function buildServer(options: BuildServerOptions): Promise<FastifyInstance> {
   const { config, db, cache } = options;
-  const deps: AppDeps = { config, db, cache, markupMatrix: createMarkupMatrixLoader(db), fetch: options.fetch };
+  const deps: AppDeps = {
+    config, db, cache, markupMatrix: createMarkupMatrixLoader(db), fetch: options.fetch,
+    cadStorage: options.cadStorage !== undefined ? options.cadStorage : process.env.CAD_STORAGE ? cadStorage() : null,
+  };
 
   const app = Fastify({
     logger: options.logger ?? config.nodeEnv !== 'test',
@@ -102,6 +109,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
   await app.register(widgetAssetRoutes, deps);
   await app.register(builderRoutes, deps);
+  await app.register(cadRoutes, deps);
   await app.register(siteRoutes, deps);
   await app.register(renderRoutes, deps);
   await app.register(shopifyProxyRoutes, deps);

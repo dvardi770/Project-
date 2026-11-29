@@ -4,8 +4,11 @@ import { prisma } from '@jewelry/db';
 import { Shell } from '../../components/Shell';
 import type { CadFacts } from '../../lib/cad';
 import { FORMAT_LABEL, KIND_LABEL, STATUS_LABEL, librarySummary, listDesigns, type LibraryView } from '../../lib/designs';
+import { shopPricing } from '../../lib/env';
 import { requireTenant } from '../../lib/session';
-import { removeDesignAction, settleKindAction } from './actions';
+import { latestPrices, shopFit, shopStates, suggestedForShop, variantsFor, type ShopState } from '../../lib/shop';
+import { removeDesignAction, removeFromShopAction, settleKindAction } from './actions';
+import { ShopBar } from './ShopBar';
 import { Uploader } from './Uploader';
 
 export const metadata: Metadata = { title: 'Designs' };
@@ -16,6 +19,13 @@ const VIEWS: { view: LibraryView; label: string }[] = [
   { view: 'check', label: 'Need a look' },
   { view: 'skipped', label: 'Skipped' },
 ];
+
+const STYLE_LABEL: Record<string, string> = {
+  SOLITAIRE: 'Solitaire', HALO: 'Halo', HIDDEN_HALO: 'Hidden halo', PAVE: 'Pavé', THREE_STONE: 'Three stone', SIDE_STONE: 'Side stones',
+  BEZEL: 'Bezel', CHANNEL: 'Channel', VINTAGE: 'Vintage', TENSION: 'Tension', CATHEDRAL: 'Cathedral', OTHER: 'Other',
+};
+
+const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
 const day = (date: Date) => date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
@@ -43,6 +53,18 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
   const [summary, rows] = await Promise.all([librarySummary(prisma, tenant.id), listDesigns(prisma, tenant.id, view)]);
   const count: Record<LibraryView, number> = { rings: summary.rings, bands: summary.bands, check: summary.check, skipped: summary.skipped };
 
+  // The Rings tab: where each ring stands in the shop, and what it would go in as.
+  const rings = view === 'rings';
+  const [states, suggested, prices] = rings
+    ? await Promise.all([shopStates(prisma, tenant.id, rows.map((r) => r.id)), suggestedForShop(prisma, tenant.id), latestPrices(prisma)])
+    : [new Map<string, ShopState>(), [] as string[], {}];
+  const pricing = rings ? shopPricing() : null;
+  const fits = new Map(rows.map((r) => [r.id, shopFit(r)]));
+  const ticked = rows.filter((r) => {
+    const fit = fits.get(r.id)!;
+    return (states.get(r.id)?.state ?? 'none') === 'none' && fit.ok && !fit.suggestion.oneOff;
+  }).length;
+
   return (
     <Shell tenant={tenant} current="/designs">
       <h1>Designs</h1>
@@ -62,6 +84,8 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
         ))}
       </nav>
 
+      {rings && rows.length ? <ShopBar ticked={ticked} suggested={suggested.length} priced={!!prices.GOLD} /> : null}
+
       {rows.length === 0 ? (
         <div className="card">
           <p className="muted" style={{ margin: 0 }}>
@@ -79,7 +103,7 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
               <tr>
                 <th scope="col">Design</th>
                 <th scope="col">What it is</th>
-                <th scope="col">{view === 'skipped' ? 'Why it was skipped' : 'Status'}</th>
+                <th scope="col">{view === 'skipped' ? 'Why it was skipped' : rings ? 'In the shop' : 'Status'}</th>
                 <th scope="col">Action</th>
               </tr>
             </thead>
@@ -109,6 +133,18 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
                       <span className="small">{describe(r.facts as unknown as CadFacts | null)}</span>
                     </span>
                   </td>
+                  {rings ? (
+                    <td>
+                      <ShopCell
+                        id={r.id}
+                        name={r.name}
+                        state={states.get(r.id) ?? { state: 'none' }}
+                        fit={fits.get(r.id)!}
+                        prices={prices}
+                        pricing={pricing!}
+                      />
+                    </td>
+                  ) : (
                   <td>
                     <span className="order-main">
                       <span className={`badge ${r.status === 'READY' ? 'ok' : r.status === 'CHECK_KIND' ? 'warn' : ''}`}>{STATUS_LABEL[r.status]}</span>
@@ -123,6 +159,7 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
                       </span>
                     </span>
                   </td>
+                  )}
                   <td>
                     <div className="row-actions">
                       {r.status === 'CHECK_KIND' ? (
@@ -162,5 +199,58 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
       )}
       {rows.length >= 300 ? <p className="muted small">Showing the 300 most recent.</p> : null}
     </Shell>
+  );
+}
+
+/** A ring's place in the shop: in it, on its way, or what it would go in as (with a tick box). */
+function ShopCell({
+  id, name, state, fit, prices, pricing,
+}: {
+  id: string;
+  name: string;
+  state: ShopState;
+  fit: ReturnType<typeof shopFit>;
+  prices: Awaited<ReturnType<typeof latestPrices>>;
+  pricing: ReturnType<typeof shopPricing>;
+}) {
+  if (state.state === 'listed' || state.state === 'preparing' || state.state === 'failed') {
+    return (
+      <span className="order-main">
+        {state.state === 'listed' ? (
+          <span className="badge ok">In the shop</span>
+        ) : state.state === 'preparing' ? (
+          <span className="badge info">Preparing its 3D…</span>
+        ) : (
+          <span className="badge danger">Its 3D could not be made</span>
+        )}
+        {state.state === 'failed' ? <span className="muted small">{state.error}</span> : null}
+        <form action={removeFromShopAction}>
+          <input type="hidden" name="id" value={id} />
+          <button type="submit" className="linklike small" aria-label={`Take ${name} out of the shop`}>
+            Take out of the shop
+          </button>
+        </form>
+      </span>
+    );
+  }
+  if (!fit.ok) return <span className="muted small">Not for the ring builder: {fit.reason}</span>;
+  const s = fit.suggestion;
+  const from = variantsFor(s, prices, pricing).find((v) => v.metal === 'WHITE_GOLD_14K');
+  const shape = s.shape.charAt(0) + s.shape.slice(1).toLowerCase();
+  return (
+    <label className="shop-pick">
+      <input type="checkbox" name="id" value={id} form="shop-form" defaultChecked={state.state === 'none' && !s.oneOff} aria-label={`Add ${name} to the shop`} />
+      <span className="order-main">
+        <strong>{s.name}</strong>
+        <span className="small">
+          {STYLE_LABEL[s.style]} · {shape} {s.caratMin.toFixed(2)}–{s.caratMax.toFixed(2)} ct
+        </span>
+        <span className="muted small">
+          {s.grams.WHITE_GOLD_14K.toFixed(1)} g in 14K{from ? `, ${usd(from.cost)} to make` : ''}
+          {state.state === 'removed' ? ' · taken out of the shop' : ''}
+        </span>
+        {s.oneOff ? <span className="hold-note">Looks like a one-off: {s.oneOff}</span> : null}
+      </span>
+    </label>
   );
 }

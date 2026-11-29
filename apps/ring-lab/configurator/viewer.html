@@ -27,7 +27,9 @@
  *        ({ kind: 'design', design }) or a CAD ring ({ kind: 'cad', head, shank }, read from
  *        rings.json beside this page)
  *   ?embed&design={…}&metal=…&shape=…&carat=…  a design made from measurements, given in full
- *        (the shop's live 3D and 360°, served by the API at /builder/viewer.html);
+ *        (the shop's live 3D and 360°, served by the API at /builder/viewer.html), or a ring from
+ *        the store's design library: { cadUrl } (its converted CAD, served by the API at
+ *        /builder/cad/…; the customer's stone goes in the ring's own seat);
  *        &pose=flat lies it down for the 360°, &rotate=1 turns it, &still turns off dragging
  *   ?studio   a photo studio for the page that frames it: it answers
  *        { type: 'studio:render', id, spec: { design, metal, shape, carat, colour }, view, samples }
@@ -50,6 +52,15 @@ const COLOUR_GEM = { white: 'diamond', yellow: 'yellowdiamond', pink: 'pinkdiamo
 const VIEWS = { threequarter: 'overview', face: 'face', front: 'front', side: 'side', top: 'above' };
 
 let cad = null;
+/** Converted CAD rings from the store's design library, by address. Only from this server. */
+const libraryCads = new Map();
+function libraryCad(url) {
+  const at = new URL(url, location.href);
+  if (at.origin !== location.origin || !at.pathname.startsWith('/builder/cad/')) throw new Error('cadUrl must be a /builder/cad/ address on this server');
+  if (!libraryCads.has(at.href)) libraryCads.set(at.href, loadCad((name) => fetch(new URL(name, at))));
+  return libraryCads.get(at.href);
+}
+
 /**
  * A stage design for a combo: spec = { kind, design | head + shank, metal, shape, colour, pose }.
  */
@@ -57,10 +68,13 @@ async function designFor(spec) {
   const gem = COLOUR_GEM[spec.colour] ?? 'diamond';
   const metal = spec.metal ?? 'white';
   let design;
-  if (spec.kind === 'cad') {
-    cad ??= await loadCad();
-    const r = await buildCadRing(cad, { head: spec.head, shank: spec.shank ?? spec.head, shape: spec.shape ?? null, gem, headMetal: metal, shankMetal: metal });
+  const fromLibrary = typeof spec.design?.cadUrl === 'string';
+  if (spec.kind === 'cad' || fromLibrary) {
+    const source = fromLibrary ? await libraryCad(spec.design.cadUrl) : (cad ??= await loadCad());
+    const head = fromLibrary ? 0 : spec.head;
+    const r = await buildCadRing(source, { head, shank: fromLibrary ? 0 : spec.shank ?? spec.head, shape: spec.shape ?? null, gem, headMetal: metal, shankMetal: metal });
     design = { groups: [{ parts: r.parts, stones: r.stones }], frame: r.frame, bandTop: r.frame.bandTop };
+    spec = { ...spec, designedShape: spec.designedShape ?? r.designedShape };
   } else {
     const o = { ...spec.design, gem, headMetal: metal, shankMetal: metal };
     if (spec.shape) o.shape = spec.shape;

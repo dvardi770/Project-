@@ -24,6 +24,11 @@ const schema = z.object({
   // For "manual": "GOLD=2400,PLATINUM=950,PALLADIUM=1000,SILVER=30" (USD per troy ounce).
   METAL_PRICES_USD_PER_OUNCE: z.string().optional(),
   METAL_PRICE_INTERVAL_MINUTES: z.coerce.number().int().min(60).default(1440),
+  // Rings added to the shop from the design library: their 3D is prepared, and their price follows
+  // the metal price (keep these the same as the dashboard's).
+  CAD_SHOP_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(1),
+  MANUFACTURING_MARKUP_PERCENT: z.coerce.number().min(0).max(1000).default(30),
+  ACCENT_DIAMOND_USD_PER_CARAT: z.coerce.number().min(0).optional(),
 });
 
 export interface WorkerConfig {
@@ -41,6 +46,8 @@ export interface WorkerConfig {
   /** Null when no source is configured; made-to-order quotes then wait for prices. */
   metalPrices: MetalPriceSource | null;
   metalPriceIntervalMs: number;
+  cadShopIntervalMs: number;
+  shopPricing: { markupPercent: number; accentUsdPerCarat: number | null };
 }
 
 /** "GOLD=2400,PLATINUM=950" → { GOLD: 2400, PLATINUM: 950 }. */
@@ -80,5 +87,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
       return { provider: e.METAL_PRICE_PROVIDER, apiKey: e.METAL_PRICE_API_KEY };
     })(),
     metalPriceIntervalMs: e.METAL_PRICE_INTERVAL_MINUTES * 60_000,
+    cadShopIntervalMs: e.CAD_SHOP_INTERVAL_MINUTES * 60_000,
+    shopPricing: { markupPercent: e.MANUFACTURING_MARKUP_PERCENT, accentUsdPerCarat: e.ACCENT_DIAMOND_USD_PER_CARAT ?? null },
   };
 }

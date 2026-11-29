@@ -40,7 +40,31 @@ export interface CadFacts {
   gyrationMm?: [number, number, number] | null;
   /** Widest over narrowest width along the finger, going round the ring (about 1 for a band). */
   widthRatio?: number | null;
+  /** The centre stone's seat (.3dm only): its cut, from the block's name, and its outline. */
+  centre?: { shape: DiamondCut | null; lengthMm: number; widthMm: number } | null;
+  /** Estimated carats of the other stones together (.3dm only). */
+  accentCarats?: number | null;
+  /** Where the metal was found: on MatrixGold's "Metal" layers, or elsewhere. */
+  layout?: 'matrixgold' | 'other';
   units: string;
+}
+
+/** The cuts a centre stone is named after in CAD files. */
+export type DiamondCut = 'round' | 'oval' | 'cushion' | 'emerald' | 'princess' | 'pear' | 'marquise' | 'radiant' | 'asscher' | 'heart';
+const CUTS: DiamondCut[] = ['round', 'oval', 'cushion', 'emerald', 'princess', 'pear', 'marquise', 'radiant', 'asscher', 'heart'];
+/** The cut named in a block or file name ("Diamond_Oval", "OVAL HALO RING"), or null. */
+export function cutOfName(name: string): DiamondCut | null {
+  const n = name.toLowerCase();
+  return CUTS.find((c) => n.includes(c)) ?? (/\bmq\b/.test(n) ? 'marquise' : /\bbr\b|\brd\b/.test(n) ? 'round' : null);
+}
+
+/** Carats of a stone of this cut and outline (length ≥ width, mm), by the usual rules of thumb. */
+export function caratsOf(cut: DiamondCut, lengthMm: number, widthMm: number): number {
+  const k: Record<DiamondCut, number> = {
+    round: 0.0037, oval: 0.0037, pear: 0.0032, marquise: 0.0029, princess: 0.0055, cushion: 0.005,
+    emerald: 0.006, radiant: 0.0055, asscher: 0.0055, heart: 0.004,
+  };
+  return k[cut] * lengthMm * widthMm * widthMm;
 }
 
 export interface CadReading {
@@ -355,7 +379,14 @@ export async function readCad(bytes: Uint8Array): Promise<CadReading> {
     // Solids only: dimensions, curves and text are drawing helpers, and flat surfaces are not metal.
     type Piece = { box: Box; onMetalLayer: boolean; geometry: Rhino; meshes?: Mesh[] };
     const solids: Piece[] = [];
-    const stones: Box[] = [];
+    const stones: { box: Box; name: string }[] = [];
+    // Block names say what each placed stone is ("Diamond_Oval").
+    const blockNames = new Map<string, string>();
+    const defs = doc.instanceDefinitions();
+    for (let i = 0; i < defs.count; i++) {
+      const d = defs.get(i);
+      blockNames.set(String(d.id), String(d.name ?? ''));
+    }
     const objects = doc.objects();
     for (let i = 0; i < objects.count; i++) {
       const o = objects.get(i);
@@ -371,7 +402,7 @@ export async function readCad(bytes: Uint8Array): Promise<CadReading> {
       const bb = g.getBoundingBox();
       const box = { min: bb.min.map((v: number) => v * scale), max: bb.max.map((v: number) => v * scale) };
       if (!box.min.every(Number.isFinite) || !box.max.every(Number.isFinite)) continue;
-      if (gemLayer || (block && !named)) stones.push(box);
+      if (gemLayer || (block && !named)) stones.push({ box, name: block ? blockNames.get(String(g.parentIdefId)) ?? '' : String(a.name ?? '') });
       else if (!block && Math.min(...sizeOf(box)) >= 0.05) solids.push({ box, onMetalLayer: /^Metal/i.test(layer.name), geometry: g });
     }
 
@@ -380,20 +411,31 @@ export async function readCad(bytes: Uint8Array): Promise<CadReading> {
       return measurePieces(metal as { box: Box; meshes: Mesh[] }[], scale);
     };
 
-    const stoneSizesMm = stones
-      .map((b) => { const s = sizeOf(b).sort((x, y) => y - x); return round(s[0]!); })
-      .sort((a, b) => b - a)
-      .slice(0, 12);
+    // Each stone's outline: its two largest sizes (the third is its depth). Largest first.
+    const outlines = stones
+      .map((st) => { const d = sizeOf(st.box).sort((x, y) => y - x); return { length: d[0]!, width: d[1]!, name: st.name }; })
+      .sort((a, b) => b.length - a.length);
+    const stoneSizesMm = outlines.map((o) => round(o.length)).slice(0, 12);
+    const centreSeat = hasCentreStone(stoneSizesMm, stones.length) ? outlines[0]! : null;
+    const centre = centreSeat && {
+      shape: cutOfName(centreSeat.name) ?? null,
+      lengthMm: round(centreSeat.length),
+      widthMm: round(centreSeat.width),
+    };
+    // The other stones, as if round (melee mostly is): 0.0037 × length × width².
+    const accentCarats = round(outlines.slice(centreSeat ? 1 : 0).reduce((n, o) => n + 0.0037 * o.length * o.width * o.width, 0), 0.001);
 
-    const factsOf = (metal: Piece[]): CadFacts => ({ format: '3dm', ...measureMetal(metal), stones: stones.length, stoneSizesMm, units: unitName });
+    const factsOf = (metal: Piece[], layout: 'matrixgold' | 'other'): CadFacts => ({
+      format: '3dm', ...measureMetal(metal), stones: stones.length, stoneSizesMm, units: unitName, centre, accentCarats, layout,
+    });
 
     // MatrixGold files keep the metal on "Metal" layers. Some designers leave it elsewhere (the
     // "Default" layer, say) and use the Metal layer for helpers: when the Metal layers do not make a
     // ring, every solid outside the Gem layers is tried.
     const onMetal = named ? solids.filter((m) => m.onMetalLayer) : solids;
-    let facts = onMetal.length ? factsOf(onMetal) : null;
+    let facts = onMetal.length ? factsOf(onMetal, named ? 'matrixgold' : 'other') : null;
     if ((!facts || classify(facts).kind === 'OTHER') && onMetal.length < solids.length) {
-      const wider = factsOf(solids);
+      const wider = factsOf(solids, 'other');
       if (!facts || classify(wider).kind !== 'OTHER') facts = wider;
     }
     if (!facts) throw new Error('No metal was found in this file.');
@@ -427,6 +469,15 @@ function covers(flat: Float64Array, n: number, pu: number, pv: number): boolean 
  * finger) than its back, as a signet's face is;
  * a band has none: plain, or stones all of a size (eternity and half-eternity bands).
  */
+/**
+ * Whether the largest stone is a centre stone: at least 3 mm, and a quarter larger than the next
+ * (three-stone rings: 5 mm and up among at most five stones also counts).
+ */
+export function hasCentreStone(sizesLargestFirst: number[], stones: number): boolean {
+  const [first, second] = sizesLargestFirst;
+  return first !== undefined && first >= 3 && (second === undefined || first >= second * 1.25 || (first >= 5 && stones <= 5));
+}
+
 /** Much wider at the top than at the back: a signet's face, or a head with no stone in it. */
 const signetLike = (f: CadFacts) => (f.widthRatio ?? 0) >= 2.2;
 
@@ -443,10 +494,8 @@ export function classify(f: CadFacts): { kind: CadKind; reason: string } {
     if (signetLike(f)) return { kind: 'RING', reason: `its top is ${f.widthRatio!.toFixed(1)}× wider than its back (a signet’s face, or a head without its stone)` };
     return { kind: 'BAND', reason: 'no head above the band (an STL file has no stones to go by)' };
   }
-  const [first, second] = f.stoneSizesMm;
-  // Three-stone rings: a big centre with side stones a little smaller.
-  const centre = first !== undefined && first >= 3 && (second === undefined || first >= second * 1.25 || (first >= 5 && f.stones <= 5));
-  if (centre) {
+  const [first] = f.stoneSizesMm;
+  if (hasCentreStone(f.stoneSizesMm, f.stones)) {
     return { kind: 'RING', reason: `a ${first!.toFixed(1)} mm centre stone` };
   }
   // A head rising above the band, with no centre stone placed in it: a setting.

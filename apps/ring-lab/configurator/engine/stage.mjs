@@ -308,9 +308,10 @@ function studioMaps(renderer, { soft = false } = {}) {
   ];
   const sparks = [[22, 34, 26], [-26, 28, -14], [6, 40, -22], [-18, 22, 34], [34, 18, 6], [-34, 12, -30]].map(([x, y, z]) => box(2.2, 0, x, y, z, true));
   // More small lights for the stones only, spread round the sky on a golden-angle spiral: each
-  // one a point of sparkle, and through the stone's dispersion a fleck of fire.
-  const glints = Array.from({ length: 22 }, (_, i) => {
-    const y = 0.92 - (i / 21) * 0.95, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+  // one a point of sparkle, and through the stone's dispersion a fleck of fire. Kept few and
+  // modest, so a stone at rest looks calm and lively rather than covered in pinpoints.
+  const glints = Array.from({ length: 12 }, (_, i) => {
+    const y = 0.92 - (i / 11) * 0.95, r = Math.sqrt(1 - y * y), a = i * 2.39996;
     return box(1.3, 0, 52 * r * Math.cos(a), 52 * y, 52 * r * Math.sin(a), true);
   });
   const flags = [[-44, -16], [44, 18], [18, -44], [-14, 46]].map(([x, z]) => box(9, 62, x, 6, z));
@@ -329,7 +330,7 @@ function studioMaps(renderer, { soft = false } = {}) {
     : make({ top: 1.3, mid: 0.58, low: 0.72, keys: [2.8, 5.2, 4.4, 2.2, 3.6, 2.4], spark: 7, flag: 0.2, size: 512 });
   // The stones' studio is darker than the metal's, with bright lights and many small ones: dark
   // facets beside bright ones (a diamond's contrast), sparkle, and fire from the small lights.
-  const stoneCube = make({ top: 0.9, mid: 0.07, low: 0.012, keys: [3.8, 8.5, 7.0, 2.8, 5.0, 3.4], spark: 20, glint: 18, flag: 0.0, size: 512 });
+  const stoneCube = make({ top: 0.85, mid: 0.09, low: 0.05, keys: [3.4, 7.0, 6.0, 2.6, 4.4, 3.0], spark: 10, glint: 7, flag: 0.0, size: 512 });
   const pmrem = new THREE.PMREMGenerator(renderer);
   const metal = pmrem.fromCubemap(metalCube.texture).texture;
   pmrem.dispose();
@@ -488,11 +489,11 @@ export class Stage {
 
     this.buildTargets();
     this.post = {
-      bright: new Pass(brightFragment, { tColor: { value: null }, threshold: { value: 5.5 } }),
+      bright: new Pass(brightFragment, { tColor: { value: null }, threshold: { value: 6.5 } }),
       blur: new Pass(blurFragment, { tColor: { value: null }, step: { value: new THREE.Vector2() } }),
       average: new Pass(averageFragment, { tFrame: { value: null }, tSum: { value: null }, weight: { value: 1 } }),
       compose: new Pass(composeFragment, {
-        tColor: { value: null }, tGlow: { value: null }, glow: { value: 0.18 }, exposure: { value: 1.0 },
+        tColor: { value: null }, tGlow: { value: null }, glow: { value: 0.11 }, exposure: { value: 1.0 },
         background: { value: new THREE.Color(this.options.background) },
       }),
     };
@@ -578,7 +579,8 @@ export class Stage {
       m.map = extra.map; m.roughnessMap = extra.roughnessMap; m.roughness = 1;
     }
     // Crevices (under the basket, between prongs and halo stones, inside the band) see less of
-    // the studio: the baked occlusion dims their reflections, as in a photograph.
+    // the studio: the baked occlusion dims their reflections, as in a photograph. Never below 30%:
+    // metal deep in a channel or a gallery still catches light bouncing off its walls.
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.aoUniforms);
       shader.vertexShader = shader.vertexShader
@@ -589,7 +591,7 @@ export class Stage {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float aoAmount;\nvarying float vAo;')
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-          { float occ = mix(1.0, clamp(vAo * 1.12, 0.0, 1.0), aoAmount);
+          { float occ = mix(1.0, clamp(vAo * 1.12, 0.3, 1.0), aoAmount);
             reflectedLight.indirectDiffuse *= occ;
             float dotNVo = saturate(dot(geometryNormal, geometryViewDir));
             reflectedLight.indirectSpecular *= computeSpecularOcclusion(dotNVo, occ, material.roughness); }`);
@@ -614,8 +616,8 @@ export class Stage {
         envMap: { value: this.maps.stones },
         ior: { value: g.ior },
         // A camera blends a small stone's few pixels, so its fire looks softer. A centre stone's
-        // is shown a little stronger than nature's, as jewellery photographs show it.
-        dispersion: { value: g.dispersion * (accent ? 0.45 : 1.35) },
+        // fire is nature's: stronger read as busy, rainbow flecks even with the ring at rest.
+        dispersion: { value: g.dispersion * (accent ? 0.35 : 0.95) },
         absorption: { value: new THREE.Vector3(...g.absorption) },
         brightness: { value: accent ? 1.25 : 1.0 },
         bounces: { value: (accent ? 4 : 7) + (c.mirror ? 3 : 0) },
@@ -845,7 +847,10 @@ export class Stage {
     for (const m of built.meshes) box.expandByObject(m);
     const hb = frame?.headBox;
     const headBox = hb ? new THREE.Box3(new THREE.Vector3(...hb.min), new THREE.Vector3(...hb.max)) : box;
-    const [polar, azimuth, fitBox, margin] = { head: [64, 24, headBox, 0.84], shank: [62, 40, box, 1.12], top: [14, 0, headBox, 0.84] }[view] ?? [70, 32, box, 0.92];
+    // A named view, or { polar, azimuth, margin, head } for a view of the caller's own.
+    const [polar, azimuth, fitBox, margin] = view && typeof view === 'object'
+      ? [view.polar ?? 70, view.azimuth ?? 32, view.head ? headBox : box, view.margin ?? 0.92]
+      : { head: [64, 24, headBox, 0.84], shank: [62, 40, box, 1.12], top: [14, 0, headBox, 0.84] }[view] ?? [70, 32, box, 0.92];
     const target = fitBox.getCenter(new THREE.Vector3());
     const dist = this.distanceToFit(fitBox, target, polar, azimuth, margin, t.camera);
     t.camera.position.setFromSpherical(new THREE.Spherical(dist, (polar * Math.PI) / 180, (azimuth * Math.PI) / 180)).add(target);

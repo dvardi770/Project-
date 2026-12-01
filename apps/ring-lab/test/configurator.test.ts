@@ -6,9 +6,11 @@ import { buildRing, HEADS, SHANKS } from '../configurator/engine/ring.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { buildBand, bandOptions, scatterLayout, PROFILES, BAND_SHAPES, ARRANGEMENTS, SET_STYLES, SPANS, EDGES, JOINS, SCATTER_PATTERNS, autoThickness } from '../configurator/engine/band.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
+import { buildEternity, eternityOptions, ETERNITY_STYLES, ETERNITY_SHAPES, COVERAGES, STONE_SIZE } from '../configurator/engine/eternity.mjs';
+// @ts-expect-error plain JavaScript module without type declarations
 import { Mesh, band } from '../configurator/engine/geometry.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
-import { priceRing, priceBand, centreFromList } from '../configurator/engine/pricing.mjs';
+import { priceRing, priceBand, priceEternity, centreFromList } from '../configurator/engine/pricing.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { usToDiameter, euToDiameter } from '../configurator/engine/materials.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
@@ -415,6 +417,96 @@ describe('band builder', () => {
     }
     expect(bestN).toBeGreaterThan(0.5);
     expect(best).toBeGreaterThan(euToDiameter(52) / 2);
+  });
+});
+
+describe('eternity bands', () => {
+  type Built = { parts: { geometry: Geometry; inner?: boolean }[]; stones: { matrices: number[][] }[]; specs: { grams: number; width: number; stones: { count: number; carats: number } } };
+  const finite = (b: Built) => b.parts.every((p) => allFinite(p.geometry.positions) && allFinite(p.geometry.normals)) && b.stones.every((g) => g.matrices.every((m) => m.every(Number.isFinite)));
+
+  it('builds every setting style with every stone shape', () => {
+    for (const style of Object.keys(ETERNITY_STYLES)) for (const shape of Object.keys(ETERNITY_SHAPES)) {
+      const b = buildEternity({ style, shape, stoneSize: 2.5 }) as Built;
+      expect(finite(b), `${style} ${shape}`).toBe(true);
+      expect(b.specs.stones.count, `${style} ${shape}`).toBeGreaterThan(5);
+      expect(b.parts.some((p) => p.inner), `${style} ${shape}`).toBe(true);
+    }
+  }, 120_000);
+
+  it('offers stone sizes in 0.1 mm steps, like the wedding band’s width', () => {
+    expect(STONE_SIZE).toEqual({ min: 1.3, max: 6, step: 0.1 });
+    expect(eternityOptions({ stoneSize: 2.46 }).stoneSize).toBe(2.5);
+    expect(eternityOptions({ stoneSize: 40 }).stoneSize).toBe(6);
+    expect(eternityOptions({ style: 'nope', shape: 'nope', coverage: 'nope' })).toMatchObject({ style: 'shared-prong', shape: 'round', coverage: 'full' });
+  });
+
+  it('weighs like the CAD files: 2.6 mm stones in a size 4½, 5 mm stones on an airline', () => {
+    // The CAD: 21 × 2.60 mm rounds, 1.33 ct, a prong pair and a bar at every gap, US 4½ (EU 48–49).
+    const shared = buildEternity({ style: 'shared-prong', stoneSize: 2.6, size: 48, metal: 'yellow' }) as Built;
+    expect(shared.specs.stones.count).toBeGreaterThanOrEqual(19);
+    expect(shared.specs.stones.count).toBeLessThanOrEqual(22);
+    expect(shared.specs.stones.carats).toBeGreaterThan(1.1);
+    expect(shared.specs.stones.carats).toBeLessThan(1.6);
+    expect(shared.specs.grams).toBeGreaterThan(1.8);
+    expect(shared.specs.grams).toBeLessThan(3.6);
+    // The airline CAD: five 5.3 mm rounds (2.74 ct), 14k yellow, US 7 (EU 54), part of the way round.
+    const airline = buildEternity({ style: 'airline', stoneSize: 5.3, size: 54, coverage: 'third', metal: 'yellow' }) as Built;
+    expect(airline.specs.stones.count).toBeGreaterThanOrEqual(4);
+    expect(airline.specs.stones.count).toBeLessThanOrEqual(6);
+    expect(airline.specs.stones.carats / airline.specs.stones.count).toBeCloseTo(2.74 / 5, 1);
+    // Its band is much narrower than its stones.
+    expect(airline.specs.width).toBeGreaterThanOrEqual(5);
+  });
+
+  it('sets fewer stones the less of the way round they go, and fewer the bigger they are', () => {
+    const count = (o: object) => (buildEternity({ style: 'channel', ...o }) as Built).specs.stones.count;
+    const counts = ['third', 'half', 'three-quarter', 'full'].map((coverage) => count({ coverage }));
+    expect(Object.keys(COVERAGES)).toEqual(expect.arrayContaining(['third', 'half', 'three-quarter', 'full']));
+    for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThan(counts[i - 1]);
+    expect(count({ stoneSize: 2 })).toBeGreaterThan(count({ stoneSize: 4 }) * 1.6);
+  });
+
+  it('keeps stones from touching round the whole band, the last gap included', () => {
+    for (const shape of ['round', 'oval', 'pear', 'emerald']) {
+      const b = buildEternity({ style: 'shared-prong', shape, stoneSize: 3, size: 52 }) as Built;
+      const ms = b.stones.flatMap((g) => g.matrices);
+      const angle = (m: number[]) => Math.atan2(m[12], m[13]);
+      const sorted = ms.map(angle).sort((a, c) => a - c);
+      const gaps = sorted.map((a, i) => (i ? a - sorted[i - 1] : a + 2 * Math.PI - sorted[sorted.length - 1]));
+      const min = Math.min(...gaps), max = Math.max(...gaps);
+      // Evenly spread: no gap much smaller or bigger than the rest.
+      expect(max / min, shape).toBeLessThan(1.25);
+    }
+  });
+
+  it('uses the setting metal for the prongs and weighs both metals', () => {
+    const b = buildEternity({ style: 'shared-prong', metal: 'yellow', settingMetal: 'white' });
+    expect(b.specs.metals.map((m: { metal: string }) => m.metal)).toEqual(['yellow', 'white']);
+    const one = buildEternity({ style: 'shared-prong', metal: 'yellow', settingMetal: 'match' });
+    expect(one.specs.metals.map((m: { metal: string }) => m.metal)).toEqual(['yellow']);
+    expect(one.specs.grams).toBeGreaterThan(b.specs.metals[0].grams);
+    expect(buildEternity({ metal: 'platinum' }).specs.grams).toBeGreaterThan(buildEternity({ metal: 'yellow' }).specs.grams * 1.4);
+  });
+
+  it('mixes colours and adds small stones between when asked', () => {
+    const two = buildEternity({ pattern: 'two-colour', stoneColour: 'diamond', stoneColour2: 'ruby' });
+    expect(two.stones.map((g: { gem: string }) => g.gem).sort()).toEqual(['diamond', 'ruby']);
+    const dots = buildEternity({ pattern: 'dots', stoneSize: 3 });
+    expect(dots.specs.stones.count).toBeGreaterThan(dots.specs.stones.main);
+    expect(dots.specs.stones.byGem.map((g: { kind: string }) => g.kind).sort()).toEqual(['main', 'small']);
+  });
+
+  it('prices each kind of stone by its gem and size', () => {
+    const small = priceEternity(buildEternity({ stoneSize: 2 }).specs);
+    const big = priceEternity(buildEternity({ stoneSize: 4 }).specs);
+    const perCarat = (p: { lines: { key: string; amount: number; label: string }[] }) => {
+      const l = p.lines.find((x) => x.key.startsWith('stones'))!;
+      return l.amount / Number(/([\d.]+) ct/.exec(l.label)![1]);
+    };
+    expect(perCarat(big)).toBeGreaterThan(perCarat(small) * 1.3);
+    const ruby = priceEternity(buildEternity({ pattern: 'two-colour', stoneColour2: 'ruby' }).specs);
+    expect(ruby.lines.filter((l: { key: string }) => l.key.startsWith('stones'))).toHaveLength(2);
+    expect(ruby.total).toBe(ruby.lines.reduce((s: number, l: { amount: number }) => s + l.amount, 0));
   });
 });
 

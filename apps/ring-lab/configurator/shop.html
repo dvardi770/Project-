@@ -94,7 +94,7 @@ button { cursor: pointer; }
 .summary h1 { font: 500 44px/1.05 "Cormorant Garamond", Georgia, serif; letter-spacing: -.01em; margin: 6px 0 6px; }
 .summary p { margin: 0 0 6px; color: var(--muted); }
 .jump { position: sticky; top: calc(var(--head) + var(--tabs) + env(safe-area-inset-top, 0px)); z-index: 5; background: #fff; display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); margin: 12px -28px 0; padding: 0 28px; }
-.jump button { border: 0; background: none; padding: 12px 0 10px; font-size: 14px; color: var(--muted); white-space: nowrap; border-bottom: 1.5px solid transparent; }
+.jump button { flex: none; border: 0; background: none; padding: 12px 0 10px; font-size: 14px; color: var(--muted); white-space: nowrap; border-bottom: 1.5px solid transparent; }
 .jump button:hover { color: var(--ink); }
 .jump button[aria-current="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .grp { padding: 24px 0 26px; border-bottom: 1px solid var(--line); scroll-margin-top: calc(var(--head) + var(--tabs) + 52px); }
@@ -594,7 +594,7 @@ function cardPicture(kind, p) {
     return [`card:ring:${p.id}:${o.shape}:${o.shankMetal}`, () => {
       const d = buildRing(o);
       return { scene: ringScene(o, d), facts: { from: `From ${money(priceRing({ ...d.specs, karat: o.karat }).total)}` } };
-    }, { polar: 66, azimuth: 30, margin: 0.9 }];
+    }, { polar: 60, azimuth: 30, margin: 1.12 }];
   }
   if (kind === 'wedding') {
     const st = weddingStart(p);
@@ -602,13 +602,13 @@ function cardPicture(kind, p) {
       const designs = { her: buildBand(st.her), his: buildBand(st.his) };
       const total = priceBand(designs.her.specs).total + priceBand(designs.his.specs).total;
       return { scene: pairScene(st, designs, ['her', 'his']), facts: { from: `The pair ${money(total)}` } };
-    }, { polar: 64, azimuth: 26, margin: 0.92 }];
+    }, { polar: 64, azimuth: 26, margin: 1.04 }];
   }
   const o = eternityStart(p.id);
   return [`card:eternity:${p.id}:${o.shape}:${o.metal}`, () => {
     const d = buildEternity(o);
     return { scene: eternityScene(o, d), facts: { from: `From ${money(priceEternity(d.specs).total)}` } };
-  }, { polar: 58, azimuth: 24, margin: 0.9 }];
+  }, { polar: 58, azimuth: 24, margin: 1.08 }];
 }
 
 // ─── A piece on the bench ───────────────────────────────────────────────────

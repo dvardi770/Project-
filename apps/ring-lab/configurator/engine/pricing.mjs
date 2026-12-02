@@ -30,7 +30,10 @@ export const PRICE_LIST = {
   // Making the piece, and setting each small stone.
   making: { ring: 340, band: 160, perAccent: 9, engraving: 45, twoTone: 70, finish: 25, groove: 20 },
   // Extra work for some eternity settings (per band), on top of setting each stone.
-  eternity: { 'u-cut': 60, french: 80, fishtail: 90, channel: 70, bar: 70, bezel: 140, 'half-bezel': 100, basket: 80, halo: 180, 'double-row': 120 },
+  eternity: {
+    scalloped: 60, 'u-prong': 70, basket: 80, 'prong-bar': 60, bezel: 140, halo: 180, 'pave-gallery': 160, 'hidden-halo': 220,
+    slanted: 90, 'double-row': 120, 'three-row': 200, french: 80, channel: 70, fishtail: 90, bar: 70, 'half-bezel': 100,
+  },
   // Extra work for some heads and shanks.
   heads: { halo: 220, 'hidden-halo': 160, 'secret-halo': 240, bezel: 90, 'secret-bezel': 110, tulip: 120 },
   shanks: { twist: 90, braided: 140, fluted: 80, cathedral: 60, 'cathedral-pave': 90, channel: 120, 'french-pave': 110, 'u-pave': 110, 'knife-edge-pave': 80 },

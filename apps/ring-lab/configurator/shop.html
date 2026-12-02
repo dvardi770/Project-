@@ -365,16 +365,45 @@ const WEDDING_SETTINGS = [
   { id: 'black-gold', name: 'Black & Gold', line: 'Black gold lined with yellow', look: { profile: 'flat-court', metal: 'black', finish: 'satin', lining: true, liningMetal: 'yellow' }, her: { width: 4 }, his: { width: 6 } },
   { id: 'grooved', name: 'Grooved', line: 'Fine lines cut round the band', look: { profile: 'flat', metal: 'white', finish: 'crossbrush', grooves: 'double' } },
 ];
-// Each eternity style opens with the stone size it is most often made in.
-const ETERNITY_SIZES = { 'shared-prong': 2.6, airline: 4, basket: 3, bezel: 3, 'half-bezel': 3, halo: 3, 'double-row': 1.8, bead: 2, channel: 2.5, bar: 2.5, 'u-cut': 2.5, french: 2.2, fishtail: 2.5 };
+// Eternity bands as they are usually made: a setting, a cut and a size (each can then be changed).
+const ETERNITY_LOOKS = [
+  { id: 'round-shared-prong', name: 'Round, shared prong', line: 'Rounds almost touching, each in its own cup', o: { style: 'shared-prong', shape: 'round', stoneSize: 4.2 } },
+  { id: 'round-scalloped', name: 'Round, scalloped', line: 'Shared prongs on arched sides', o: { style: 'scalloped', shape: 'round', stoneSize: 3.3 } },
+  { id: 'round-u-prong', name: 'Round, U-prong', line: 'Square prongs, a box under every stone', o: { style: 'u-prong', shape: 'round', stoneSize: 3.3, prongTip: 'tab' } },
+  { id: 'oval-u-prong', name: 'Oval, U-prong', line: 'Ovals across the finger in square prongs', o: { style: 'u-prong', shape: 'oval', stoneSize: 3.4, prongTip: 'tab' } },
+  { id: 'emerald-basket', name: 'Emerald, basket', line: 'Notched claws shared at every corner', o: { style: 'basket', shape: 'emerald', stoneSize: 4.2, prongTip: 'notched', metal: 'yellow' } },
+  { id: 'radiant-prong-bar', name: 'Radiant, prong and bar', line: 'A bar across the band at every gap', o: { style: 'prong-bar', shape: 'radiant', stoneSize: 4.5 } },
+  { id: 'asscher-basket', name: 'Asscher, basket', line: 'Low baskets, round-tipped claws', o: { style: 'basket', shape: 'asscher', stoneSize: 3.6, metal: 'yellow' } },
+  { id: 'oval-basket', name: 'Oval, basket', line: 'Large ovals in light baskets', o: { style: 'basket', shape: 'oval', stoneSize: 5 } },
+  { id: 'cushion-shared-prong', name: 'Cushion, shared prong', line: 'Soft squares, each in its own cup', o: { style: 'shared-prong', shape: 'cushion', stoneSize: 4.2, metal: 'rose' } },
+  { id: 'heart-shared-prong', name: 'Heart, shared prong', line: 'Hearts pointing along the band', o: { style: 'shared-prong', shape: 'heart', stoneSize: 4.5, orientation: 'east-west' } },
+  { id: 'emerald-bezel', name: 'Emerald, bezel', line: 'Collars of metal, joined all round', o: { style: 'bezel', shape: 'emerald', stoneSize: 3.2, metal: 'yellow' } },
+  { id: 'oval-bezel', name: 'Oval, bezel', line: 'Large ovals in smooth collars', o: { style: 'bezel', shape: 'oval', stoneSize: 4.5 } },
+  { id: 'petite-oval-bezel', name: 'Petite oval, bezel', line: 'A fine row of small bezel ovals', o: { style: 'bezel', shape: 'oval', stoneSize: 2.6, metal: 'yellow' } },
+  { id: 'east-west-emerald', name: 'East–west emerald, ¾', line: 'Emeralds along the band, plain beneath', o: { style: 'shared-prong', shape: 'emerald', orientation: 'east-west', stoneSize: 3, coverage: 'three-quarter', metal: 'yellow' } },
+  { id: 'slanted-pear', name: 'Slanted pear', line: 'Pears at an angle, each in its own prongs', o: { style: 'slanted', shape: 'pear', stoneSize: 3.6 } },
+  { id: 'emerald-and-diamond', name: 'Emerald and diamond', line: 'Green emeralds taking turns with diamonds', o: { style: 'basket', shape: 'emerald', pattern: 'two-colour', stoneColour: 'emerald', stoneColour2: 'diamond', stoneSize: 4, metal: 'yellow', prongTip: 'notched' } },
+  { id: 'round-pave-sides', name: 'Round, pavé sides', line: 'Tiny diamonds along the sides', o: { style: 'pave-gallery', shape: 'round', stoneSize: 5, metal: 'yellow' } },
+  { id: 'round-hidden-halo', name: 'Round, hidden halo', line: 'Two rows of tiny diamonds beneath', o: { style: 'hidden-halo', shape: 'round', stoneSize: 5.5, metal: 'platinum' } },
+  { id: 'yellow-cushion-halo', name: 'Yellow cushion halo', line: 'Yellow cushions framed in white', o: { style: 'halo', shape: 'cushion', stoneSize: 4.5, stoneColour: 'yellowdiamond', metal: 'white', settingMetal: 'yellow' } },
+  { id: 'double-row', name: 'Double row', line: 'Two rows of rounds sharing prongs', o: { style: 'double-row', shape: 'round', stoneSize: 3.2, metal: 'platinum' } },
+  { id: 'three-row', name: 'Three row', line: 'Baguettes between two rows of rounds', o: { style: 'three-row', shape: 'round', stoneSize: 3 } },
+  { id: 'round-and-baguette', name: 'Round and baguette', line: 'Taking turns in a beaded channel', o: { style: 'channel', shape: 'round', pattern: 'two-shapes', shape2: 'baguette', orientation: 'east-west', milgrain: true, stoneSize: 2.6 } },
+  { id: 'princess-channel', name: 'Princess, channel', line: 'Squares side by side between walls', o: { style: 'channel', shape: 'princess', stoneSize: 2.6, metal: 'platinum' } },
+  { id: 'french-pave-half', name: 'French pavé, ½', line: 'Half way round, V-cuts and fine beads', o: { style: 'french', shape: 'round', stoneSize: 2.2, coverage: 'half', metal: 'yellow' } },
+  { id: 'channel-half', name: 'Channel, ½', line: 'Half way round, between two walls', o: { style: 'channel', shape: 'round', stoneSize: 2.2, coverage: 'half', metal: 'rose' } },
+  { id: 'prong-bar-half', name: 'Prong and bar, ½', line: 'Half way round, on a plain band', o: { style: 'prong-bar', shape: 'round', stoneSize: 2.2, coverage: 'half', metal: 'yellow' } },
+  { id: 'airline', name: 'Airline', line: 'Five large stones raised on prongs', o: { style: 'airline', shape: 'round', stoneSize: 5.3, coverage: 'third', metal: 'yellow' } },
+  { id: 'sapphire-shared-prong', name: 'Sapphire, shared prong', line: 'Blue sapphires all the way round', o: { style: 'shared-prong', shape: 'round', stoneSize: 2.4, stoneColour: 'sapphire' } },
+];
 const ETERNITY_METALS = ['white', 'yellow', 'rose', 'platinum'];
-const PRONGED = new Set(['shared-prong', 'airline', 'basket', 'u-cut', 'fishtail']);
-const WALLED = new Set(['u-cut', 'french', 'fishtail', 'channel', 'bezel', 'half-bezel']);
+const PRONGED = new Set(['shared-prong', 'scalloped', 'u-prong', 'basket', 'prong-bar', 'airline', 'pave-gallery', 'hidden-halo', 'slanted', 'double-row', 'three-row', 'halo']);
+const MILGRAIN = new Set(['french', 'fishtail', 'channel', 'bezel']);
 const BACKGROUNDS = { white: { label: 'White', css: '#ffffff' }, blush: { label: 'Blush', css: '#f6ece9' }, ivory: { label: 'Ivory', css: '#f4efe7' }, grey: { label: 'Grey', css: '#e7e7e6' } };
 const COLLECTIONS = {
   rings: { title: 'Engagement rings', line: 'Choose a setting to begin. Inside, every part is yours to change: the stone, the head, the band and the metals.', crumb: 'Engagement rings' },
   wedding: { title: 'Wedding bands', line: 'Made as a pair. Open a band to set the width to a tenth of a millimetre, mix metals and finishes, add stones and an inscription.', crumb: 'Wedding bands' },
-  eternity: { title: 'Eternity bands', line: 'Stones all the way round, in every classic setting. Pick a style, then the cut, the stone size in millimetres and the metal.', crumb: 'Eternity bands' },
+  eternity: { title: 'Eternity bands', line: 'Stones all the way round, or part of the way. Open one to change its setting, cut, stone size to a tenth of a millimetre, colours and metal.', crumb: 'Eternity bands' },
 };
 
 // ─── Small helpers ──────────────────────────────────────────────────────────
@@ -493,13 +522,17 @@ const ringScene = (s, d = buildRing(s)) => ({
   groups: [{ parts: [{ geometry: d.metal.shank, metal: s.shankMetal, finish: 'polished' }, { geometry: d.metal.head, metal: s.headMetal, finish: 'polished' }], stones: d.stones }],
   frame: d.frame,
 });
-const engraved = (parts, o, width) => parts.map((p) => (p.inner && String(o.engraving ?? '').trim()
-  ? { ...p, maps: engravingMaps({ text: o.engraving.trim(), font: o.font, width: width ?? p.uvSize?.[1] ?? 4, circumference: Math.PI * euToDiameter(o.size), angle: Number(o.engravingAngle) || 0, scale: ENGRAVING_SIZES[o.engravingSize]?.k ?? 1 }) }
+// The inside's text: round the whole inside, or (an eternity band set part way) round the plain part.
+const engraved = (parts, o, width, ownArc = false) => parts.map((p) => (p.inner && String(o.engraving ?? '').trim()
+  ? { ...p, maps: engravingMaps({ text: o.engraving.trim(), font: o.font, width: width ?? p.uvSize?.[1] ?? 4, circumference: ownArc && p.uvSize ? p.uvSize[0] : Math.PI * euToDiameter(o.size), angle: Number(o.engravingAngle) || 0, scale: ENGRAVING_SIZES[o.engravingSize]?.k ?? 1 }) }
   : p));
-const eternityScene = (o, d = buildEternity(o)) => ({
-  groups: [{ matrix: standing(d.frame.radius), parts: engraved(d.parts, o), stones: d.stones }],
+// Lying flat, as eternity bands are photographed, or standing on the turntable.
+const lying = (W) => [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, W / 2, 0, 1];
+const eternityScene = (o, d = buildEternity(o), lay = false) => ({
+  groups: [{ matrix: lay ? lying(d.frame.width) : standing(d.frame.radius), parts: engraved(d.parts, o, undefined, true), stones: d.stones }],
   frame: { floor: 0, shadowReach: 0.4 },
 });
+const LYING_VIEW = { polar: 72, azimuth: 0, margin: 1.0 };
 function pairScene(st, designs, which) {
   const layout = pairLayout(designs.her, designs.his);
   return {
@@ -509,13 +542,13 @@ function pairScene(st, designs, which) {
 }
 
 // ─── Starting designs ───────────────────────────────────────────────────────
-const filters = { rings: { shape: 'oval', metal: 'yellow' }, eternity: { shape: 'round', metal: 'white' } };
+const filters = { rings: { shape: 'oval', metal: 'yellow' }, eternity: { shape: 'all', metal: 'shown' } };
 const ringStart = (p) => ({ ...DEFAULT_RING, ...p.o, shape: filters.rings.shape, headMetal: filters.rings.metal, shankMetal: filters.rings.metal });
 function weddingStart(p) {
   const ring = (base, own) => { const r = { ...DEFAULT_BAND, ...base, ...p.look, ...own }; r.thickness = autoThickness(r.width); return r; };
   return { active: 'her', linked: true, show: 'both', section: 0, her: ring({ width: 3.5, size: 52 }, p.her), his: ring({ width: 5.5, size: 60 }, p.his) };
 }
-const eternityStart = (style) => ({ ...DEFAULT_ETERNITY, style, shape: filters.eternity.shape, metal: filters.eternity.metal, stoneSize: ETERNITY_SIZES[style] ?? 2.5 });
+const eternityStart = (look) => ({ ...DEFAULT_ETERNITY, ...look.o, ...(filters.eternity.metal !== 'shown' ? { metal: filters.eternity.metal } : {}) });
 const PERSONAL = new Set(['size', 'width', 'thickness', 'autoThickness', 'arrangement', 'setStyle', 'stoneSize', 'stoneCount', 'span', 'spacing', 'tilt',
   'stonePosition', 'stoneAngle', 'stoneColour', 'scatterPattern', 'scatterRepeat', 'scatterCount', 'scatterType',
   'engraving', 'font', 'engravingSize', 'engravingAngle', 'innerStone']);
@@ -529,7 +562,7 @@ function route() {
   const go = (fn) => { try { fn(); } catch (e) { console.error(e); } };
   if (id.startsWith('ring-') && RING_SETTINGS.some((p) => `ring-${p.id}` === id)) return go(() => openProduct('rings', id.slice(5), encoded));
   if (id.startsWith('wedding-') && WEDDING_SETTINGS.some((p) => `wedding-${p.id}` === id)) return go(() => openProduct('wedding', id.slice(8), encoded));
-  if (id.startsWith('eternity-') && ETERNITY_STYLES[id.slice(9)]) return go(() => openProduct('eternity', id.slice(9), encoded));
+  if (id.startsWith('eternity-') && ETERNITY_LOOKS.some((p) => `eternity-${p.id}` === id)) return go(() => openProduct('eternity', id.slice(9), encoded));
   go(() => openCatalogue(['wedding', 'eternity'].includes(id) ? id : 'rings'));
 }
 function markNav(kind) {
@@ -557,7 +590,8 @@ function renderCatalogue(kind) {
       el('h1', {}, c.title), el('p', {}, c.line)),
     filtersFor(kind));
   const grid = el('div', { class: 'grid' });
-  const list = kind === 'rings' ? RING_SETTINGS : kind === 'wedding' ? WEDDING_SETTINGS : Object.keys(ETERNITY_STYLES).map((k) => ({ id: k, name: ETERNITY_STYLES[k].label, line: ETERNITY_STYLES[k].note }));
+  const list = kind === 'rings' ? RING_SETTINGS : kind === 'wedding' ? WEDDING_SETTINGS
+    : ETERNITY_LOOKS.filter((p) => filters.eternity.shape === 'all' || p.o.shape === filters.eternity.shape);
   for (const p of list) {
     const well = el('span', { class: 'well' }, el('span', { class: 'wait' }));
     const price = el('span', { class: 'pr' }, ' ');
@@ -571,17 +605,19 @@ function renderCatalogue(kind) {
   }
   const foot = el('p', { class: 'small' }, kind === 'rings' ? 'Prices shown with a 1 ct diamond of the chosen shape. A sample shop: designs and prices are examples.'
     : kind === 'wedding' ? 'Prices are for the pair, as shown. A sample shop: designs and prices are examples.'
-      : 'Prices shown at the stone size each style opens with, in size EU 52. A sample shop: designs and prices are examples.');
+      : 'Prices shown at the stone size each band opens with, in size EU 52. A sample shop: designs and prices are examples.');
   $('catalogue').replaceChildren(el('section', { class: 'tray gutter' }, head, grid, foot));
 }
 function filtersFor(kind) {
   if (kind === 'wedding') return el('div');
   const f = filters[kind];
-  const shapes = kind === 'rings' ? SHAPES : ETERNITY_SHAPES;
-  const metals = kind === 'rings' ? RING_METALS : ETERNITY_METALS;
+  // Eternity bands: show all, or only those of one cut; metal as each is shown, or one for all.
+  const shapes = kind === 'rings' ? Object.entries(SHAPES)
+    : [['all', { label: 'All' }], ...Object.entries(ETERNITY_SHAPES).filter(([k]) => ETERNITY_LOOKS.some((p) => p.o.shape === k))];
+  const metals = kind === 'rings' ? RING_METALS.map((m) => [m, METALS[m]]) : [['shown', { label: 'As shown' }], ...ETERNITY_METALS.map((m) => [m, METALS[m]])];
   const pick = (key) => (v) => { f[key] = v; renderCatalogue(kind); document.querySelector(`.filters [data-f="${key}"] [data-value="${v}"]`)?.focus(); };
-  const shapeGroup = radios('mini', Object.entries(shapes), f.shape, pick('shape'), (v, s) => el('button', { title: s.label, 'aria-label': s.label, html: shapeIcon(v) }), 'Stone shape');
-  const metalGroup = radios('mini', metals.map((m) => [m, METALS[m]]), f.metal, pick('metal'), (v, m) => el('button', { title: m.label, 'aria-label': m.label }, el('i', { style: `background:${metalDot(v)}` })), 'Metal');
+  const shapeGroup = radios('mini', shapes, f.shape, pick('shape'), (v, s) => el('button', { title: s.label, 'aria-label': s.label, html: v === 'all' ? '<span style="font-size:13px">All</span>' : shapeIcon(v) }), 'Stone shape');
+  const metalGroup = radios('mini', metals, f.metal, pick('metal'), (v, m) => el('button', { title: m.label, 'aria-label': m.label }, v === 'shown' ? el('span', { style: 'font-size:11px;line-height:1.1' }, 'As shown') : el('i', { style: `background:${metalDot(v)}` })), 'Metal');
   shapeGroup.dataset.f = 'shape'; metalGroup.dataset.f = 'metal';
   return el('div', { class: 'filters' },
     el('div', { class: 'filter' }, el('span', {}, kind === 'rings' ? 'Centre stone' : 'Stones'), shapeGroup),
@@ -604,11 +640,11 @@ function cardPicture(kind, p) {
       return { scene: pairScene(st, designs, ['her', 'his']), facts: { from: `The pair ${money(total)}` } };
     }, { polar: 64, azimuth: 26, margin: 1.04 }];
   }
-  const o = eternityStart(p.id);
-  return [`card:eternity:${p.id}:${o.shape}:${o.metal}`, () => {
+  const o = eternityStart(p);
+  return [`card:eternity:${p.id}:${o.metal}`, () => {
     const d = buildEternity(o);
-    return { scene: eternityScene(o, d), facts: { from: `From ${money(priceEternity(d.specs).total)}` } };
-  }, { polar: 58, azimuth: 24, margin: 1.08 }];
+    return { scene: eternityScene(o, d, true), facts: { from: `From ${money(priceEternity(d.specs).total)}` } };
+  }, LYING_VIEW];
 }
 
 // ─── A piece on the bench ───────────────────────────────────────────────────
@@ -618,7 +654,7 @@ function openProduct(kind, id, encoded) {
   if (!st) {
     if (kind === 'rings') st = ringStart(RING_SETTINGS.find((p) => p.id === id));
     else if (kind === 'wedding') st = weddingStart(WEDDING_SETTINGS.find((p) => p.id === id));
-    else st = eternityStart(id);
+    else st = eternityStart(ETERNITY_LOOKS.find((p) => p.id === id));
     saved.set(key, st);
   }
   if (encoded) {
@@ -630,7 +666,7 @@ function openProduct(kind, id, encoded) {
     } catch { /* an edited link: keep the setting as it comes */ }
     history.replaceState(null, '', `#${location.hash.slice(1).split('/')[0]}`);
   }
-  const name = kind === 'rings' ? RING_SETTINGS.find((p) => p.id === id).name : kind === 'wedding' ? WEDDING_SETTINGS.find((p) => p.id === id).name : ETERNITY_STYLES[id].label;
+  const name = (kind === 'rings' ? RING_SETTINGS : kind === 'wedding' ? WEDDING_SETTINGS : ETERNITY_LOOKS).find((p) => p.id === id).name;
   cur = { kind, id, st, name, design: null, price: null, designs: null, prices: null, groupOf: {} };
   freshQueue();
   document.documentElement.classList.add('in-product');
@@ -731,8 +767,8 @@ function optionPictures() {
     for (const k of Object.keys(SHANKS)) jobs.push([`opt:${sig}:shank:${k}`, `shank:${k}`, () => ({ scene: ringScene({ ...s, shank: k }), facts: {} }), 'shank']);
   } else if (cur.kind === 'eternity') {
     const s = cur.st;
-    const sig = [s.shape, s.metal, s.settingMetal, s.stoneColour, s.orientation].join('|');
-    for (const k of Object.keys(ETERNITY_STYLES)) jobs.push([`opt:${sig}:style:${k}`, `style:${k}`, () => ({ scene: eternityScene({ ...s, style: k, stoneSize: ETERNITY_SIZES[k], coverage: 'full', pattern: 'single', engraving: '' }), facts: {} }), { polar: 50, azimuth: 20, margin: 1.0 }]);
+    const sig = [s.shape, s.stoneSize, s.metal, s.settingMetal, s.stoneColour, s.stoneColour2, s.orientation, s.pattern, s.shape2, s.coverage].join('|');
+    for (const k of Object.keys(ETERNITY_STYLES)) jobs.push([`opt:${sig}:style:${k}`, `style:${k}`, () => ({ scene: eternityScene({ ...s, style: k, engraving: '' }, undefined, true), facts: {} }), LYING_VIEW]);
   }
   const me = cur;
   for (const [key, slot, make, view] of jobs) {
@@ -796,19 +832,22 @@ const PANELS = {
         measure({ value: s.stoneSize, min: STONE_SIZE.min, max: STONE_SIZE.max, label: 'Stone size', name: () => `${sp.stones.count} stones · ${sp.stones.carats.toFixed(2)} ct in all`, ticks: [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
           onLive: (v) => { s.stoneSize = v; liveBuild(); }, onSet: (v) => { s.stoneSize = v; update(); } })),
     ];
-    if (sp.orientation) stones.push(sub('Facing', ORIENTATIONS[s.orientation].label, pills(Object.entries(ORIENTATIONS), s.orientation, (v) => setE('orientation', v), 'Facing')));
+    if (sp.orientation) stones.push(sub('Facing', ORIENTATIONS[s.orientation].label, pills(Object.entries(ORIENTATIONS), s.orientation, (v) => setE('orientation', v), 'Facing'),
+      el('p', { class: 'note' }, 'North–south: a long stone’s length runs across the finger. East–west: along the band.')));
     if (POINTED.has(s.shape)) stones.push(sub('Points', DIRECTIONS[s.direction].label, pills(Object.entries(DIRECTIONS), s.direction, (v) => setE('direction', v), 'Points')));
     stones.push(
       sub('How far round', COVERAGES[s.coverage].label, tiles(Object.entries(COVERAGES), s.coverage, (v) => setE('coverage', v), (v, c) => icons.spanIcon(c.f), 'How far round')),
       sub('Pattern', PATTERNS[s.pattern].label, pills(Object.entries(PATTERNS), s.pattern, (v) => setE('pattern', v), 'Pattern')),
       sub(s.pattern === 'two-colour' ? 'First colour' : 'Colour', GEMS[s.stoneColour].label, gemSwatches(Object.keys(GEMS), s.stoneColour, (v) => setE('stoneColour', v), 'Stone colour')));
     if (s.pattern === 'two-colour') stones.push(sub('Second colour', GEMS[s.stoneColour2].label, gemSwatches(Object.keys(GEMS), s.stoneColour2, (v) => setE('stoneColour2', v), 'Second colour')));
+    if (s.pattern === 'two-shapes') stones.push(sub('Second shape', ETERNITY_SHAPES[s.shape2].label, tiles(Object.entries(ETERNITY_SHAPES), s.shape2, (v) => setE('shape2', v), (v) => shapeIcon(v), 'Second shape'),
+      el('p', { class: 'note' }, 'Sized to reach as far across the band as the first shape.')));
     out.push(part('stones', 'Stones', `${sp.stones.count} · ${sp.stones.carats.toFixed(2)} ct`, ...stones));
     const details = [];
     if (PRONGED.has(s.style)) details.push(sub('Prong tips', PRONG_TIPS[s.prongTip].label, pills(Object.entries(PRONG_TIPS), s.prongTip, (v) => setE('prongTip', v), 'Prong tips')));
     if (!['channel', 'bezel', 'half-bezel'].includes(s.style)) details.push(sub('Prongs and beads', PRONG_WEIGHTS[s.prongWeight].label, pills(Object.entries(PRONG_WEIGHTS), s.prongWeight, (v) => setE('prongWeight', v), 'Prongs and beads')));
     details.push(sub('Height', HEIGHTS[s.height].label, pills(Object.entries(HEIGHTS), s.height, (v) => setE('height', v), 'Height')));
-    if (WALLED.has(s.style)) details.push(el('label', { class: 'toggle' }, el('input', { type: 'checkbox', checked: s.milgrain, on: { change: (e) => setE('milgrain', e.target.checked) } }), 'Milgrain beading along the edges'));
+    if (MILGRAIN.has(s.style)) details.push(el('label', { class: 'toggle' }, el('input', { type: 'checkbox', checked: s.milgrain, on: { change: (e) => setE('milgrain', e.target.checked) } }), 'Milgrain beading along the edges'));
     out.push(part('setting', 'Setting details', `${sp.width.toFixed(1)} mm wide · ${sp.thickness.toFixed(1)} mm high`, ...details));
     out.push(part('metal', 'Metal', `${sp.grams.toFixed(1)} g`,
       sub('Band', METALS[s.metal].label, metalSwatches(Object.keys(METALS), s.metal, (v) => setE('metal', v), 'Band metal')),
@@ -817,8 +856,9 @@ const PANELS = {
       sub('Band finish', BASE_FINISHES[s.finish].label, pills(Object.entries(BASE_FINISHES), s.finish, (v) => setE('finish', v), 'Band finish'))));
     out.push(part('size', 'Ring size', `EU ${s.size}`,
       el('select', { 'aria-label': 'Ring size', on: { change: (e) => setE('size', Number(e.target.value)) } }, ...EU_SIZES.map((v) => new Option(sizeLabelEU(v), v, false, v === s.size))),
-      el('p', { class: 'note' }, 'Stones go all the way round, so an eternity band cannot be resized later: the number of stones follows the size.')));
-    out.push(inscriptionPart(s, () => eternityView('inside'), (k, v) => setE(k, v)));
+      el('p', { class: 'note' }, s.coverage === 'full' ? 'Stones go all the way round, so an eternity band cannot be resized later: the number of stones follows the size.' : 'The plain part of the band can be resized later, a size or so either way.'),
+      sp.engravable ? null : el('p', { class: 'note' }, 'This setting is open underneath all the way round, so there is no solid inside to engrave. Set the stones ¾ or ½ of the way round for a plain part to engrave.')));
+    if (sp.engravable) out.push(inscriptionPart(s, () => eternityView('inside'), (k, v) => setE(k, v)));
     return out;
   },
 
@@ -968,7 +1008,7 @@ function renderBuy() {
     const s = cur.st, sp = cur.design.specs;
     $('price').textContent = money(cur.price.total);
     $('spec').textContent = `${sp.stones.count} stones · ${sp.stones.carats.toFixed(2)} ct · ${sp.grams.toFixed(1)} g`;
-    $('pline').textContent = `${sp.stones.count} ${s.stoneSize.toFixed(1)} mm ${ETERNITY_SHAPES[s.shape].label.toLowerCase()} stones, ${COVERAGES[s.coverage].label.toLowerCase()}, in ${METALS[s.metal].label.toLowerCase()}.`;
+    $('pline').textContent = `${sp.stones.main} ${s.stoneSize.toFixed(1)} mm ${ETERNITY_SHAPES[s.shape].label.toLowerCase()}${s.pattern === 'two-shapes' ? ` and ${ETERNITY_SHAPES[s.shape2].label.toLowerCase()}` : ''} stones, ${ETERNITY_STYLES[s.style].label.toLowerCase()}, ${COVERAGES[s.coverage].label.toLowerCase()}, in ${METALS[s.metal].label.toLowerCase()}.`;
     bd.replaceChildren(...cur.price.lines.map(line), el('p', { class: 'note' }, 'Stone count, carats and metal weight follow your size and stone size.'));
   } else {
     const st = cur.st, p = cur.prices;
@@ -1023,7 +1063,7 @@ $('add').addEventListener('click', async () => {
     detail = { type: 'band-builder:add-to-cart', rings, her: { design: st.her, specs: cur.designs.her.specs, price: cur.prices.her }, his: { design: st.his, specs: cur.designs.his.specs, price: cur.prices.his } };
   }
   // A picture of the piece as designed, for the bag.
-  try { item.picture = await stage.thumbnail(cur.kind === 'rings' ? ringScene(me.st, me.design) : cur.kind === 'eternity' ? eternityScene(me.st, me.design) : pairScene(me.st, me.designs, detail.rings), cur.kind === 'eternity' ? { polar: 58, azimuth: 24 } : 'overview', 64); } catch { /* no picture */ }
+  try { item.picture = await stage.thumbnail(cur.kind === 'rings' ? ringScene(me.st, me.design) : cur.kind === 'eternity' ? eternityScene(me.st, me.design, true) : pairScene(me.st, me.designs, detail.rings), cur.kind === 'eternity' ? LYING_VIEW : 'overview', 64); } catch { /* no picture */ }
   bag.push(item);
   renderBag();
   window.dispatchEvent(new CustomEvent(detail.type, { detail }));

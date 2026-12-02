@@ -1,15 +1,17 @@
 /**
- * Eternity bands: a row of stones round the finger, each held by one of the classic settings
- * (shared prong, U-cut scallop, French pavé, fishtail, airline, four-prong basket, bezel, half
- * bezel, channel, bar, bead set, double row, halo), in any of the shapes the stones are cut in,
- * north–south or east–west, all the way round or part of the way, with dots of smaller stones or
- * alternating colours between them. Stone sizes are in millimetres (0.1 mm steps), like the
- * wedding band's width.
+ * Eternity bands: a row of stones round the finger, in the settings eternity bands are made in
+ * (shared prong with a cup under each stone, scalloped, U-prong, notched-claw basket, prong and
+ * bar, airline, joined bezels, halos, pavé or hidden-halo sides, slanted stones, double and
+ * three rows, French pavé, channel, fishtail, bar, half bezel, bead set), in any of the shapes
+ * the stones are cut in, north–south (across the finger) or east–west (along the band), all the
+ * way round or part of the way (a plain band carries on round the rest), with dots of smaller
+ * stones, alternating colours or alternating shapes. Stone sizes are in millimetres (0.1 mm
+ * steps), like the wedding band's width.
  *
  * Built like a wedding band (band.mjs): the same parts (metal surfaces with their finish, the
  * inner surface separate for the engraving), stone groups and specs, so the stage, the engraving
- * and priceBand() take an eternity band as they take a wedding band. Metal weights come from the
- * volume of the pieces made (closed solids), plus the base band's cross-section round the finger.
+ * and pricing take an eternity band as they take a wedding band. Metal weights come from the
+ * volume of the pieces made (closed solids), plus the plain band's cross-section round the finger.
  *
  * Axes as in geometry.mjs: finger along z, band in the x-y plane, φ measured from the top.
  */
@@ -20,28 +22,38 @@ import { GEMS, gramsOf, metalLabel, euToDiameter } from './materials.mjs';
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 const round = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d;
 const TAU = 2 * Math.PI;
+const DEG = Math.PI / 180;
 
 // ─── Menus ──────────────────────────────────────────────────────────────────
 
 /**
- * The settings, in the order the menu lists them. open: the gallery under the stones is open (the
- * base band is narrow and the stones' sides show). note: one line for the menu.
+ * The settings, in the order the menu lists them. base: the stones stand on a plain band that
+ * goes all the way round; without one, the gallery under the stones is the band, open beneath
+ * (and, all the way round, there is no solid inside to engrave).
  */
 export const ETERNITY_STYLES = {
-  'shared-prong': { label: 'Shared prong', note: 'Between each two stones a pair of prongs joined by a bar: the classic.', open: true },
-  'u-cut': { label: 'U-cut scallop', note: 'Side walls cut in a U under every stone.', open: false },
-  french: { label: 'French pavé', note: 'V-shaped cuts under each stone, held by fine beads.', open: false },
-  fishtail: { label: 'Fishtail', note: 'Split prongs like a fish’s tail between the stones.', open: false },
-  airline: { label: 'Airline', note: 'Stones raised on straight prongs above a slim band, open beneath.', open: true },
-  basket: { label: 'Four-prong basket', note: 'Every stone in its own basket of prongs.', open: true },
-  bezel: { label: 'Bezel', note: 'A smooth collar of metal round each stone.', open: false },
-  'half-bezel': { label: 'Half bezel', note: 'Collars on the sides only, open between stones.', open: false },
-  channel: { label: 'Channel', note: 'Stones side by side between two walls.', open: false },
-  bar: { label: 'Bar', note: 'Slim bars across the band between the stones.', open: true },
-  bead: { label: 'Bead set', note: 'Stones set into the band, held by tiny beads.', open: false },
-  'double-row': { label: 'Double row', note: 'Two staggered rows of bead-set stones.', open: false },
-  halo: { label: 'Halo', note: 'Each stone framed by a ring of tiny diamonds.', open: false },
+  'shared-prong': { label: 'Shared prong', note: 'Stones almost touching, a pair of shared prongs at every gap, each stone in its own round cup.', base: false },
+  scalloped: { label: 'Scalloped', note: 'Shared prongs on arched sides: a scallop under every stone, open windows inside.', base: false },
+  'u-prong': { label: 'U-prong', note: 'Square prongs on straight walls; each stone sits in its own box, open beneath.', base: false },
+  basket: { label: 'Basket', note: 'Notched claws shared at every corner, a light basket under each stone.', base: false },
+  'prong-bar': { label: 'Prong and bar', note: 'At every gap a pair of prongs joined by a bar across the band.', base: true },
+  airline: { label: 'Airline', note: 'Stones raised on straight prongs above a slim band, open beneath.', base: true },
+  bezel: { label: 'Bezel', note: 'Each stone in a smooth collar of metal, the collars joined all the way round.', base: false },
+  halo: { label: 'Halo', note: 'Every stone framed by tiny diamonds, the frames touching.', base: false },
+  'pave-gallery': { label: 'Pavé sides', note: 'Shared prongs, with a row of tiny diamonds along the sides under the stones.', base: false },
+  'hidden-halo': { label: 'Hidden halo', note: 'Two rows of tiny diamonds round the sides beneath every stone.', base: false },
+  slanted: { label: 'Slanted', note: 'Every stone turned at an angle in its own prongs.', base: false },
+  'double-row': { label: 'Double row', note: 'Two rows side by side, sharing their prongs.', base: false },
+  'three-row': { label: 'Three row', note: 'A channel of baguettes across the middle, a row of prong-set stones each side.', base: false },
+  french: { label: 'French pavé', note: 'V-shaped cuts under each stone, held by fine beads.', base: true },
+  channel: { label: 'Channel', note: 'Stones side by side between two walls.', base: true },
+  fishtail: { label: 'Fishtail', note: 'Split prongs like a fish’s tail between the stones.', base: true },
+  bar: { label: 'Bar', note: 'Slim bars across the band between the stones.', base: true },
+  'half-bezel': { label: 'Half bezel', note: 'Collars on the sides only, open between stones.', base: true },
+  bead: { label: 'Bead set', note: 'Stones set into the band, held by tiny beads.', base: true },
 };
+/** Older names of settings, for designs saved before they were renamed. */
+const RENAMED = { 'u-cut': 'scalloped', 'shared-prong-bar': 'prong-bar' };
 
 /** Shapes the stones can be cut in (cut keys), in menu order. */
 export const ETERNITY_SHAPES = {
@@ -53,10 +65,11 @@ export const ETERNITY_SHAPES = {
 export const POINTED = new Set(['pear', 'heart', 'trillion']);
 
 export const COVERAGES = { full: { label: 'All round', f: 1 }, 'three-quarter': { label: '¾ round', f: 0.75 }, half: { label: '½ round', f: 0.5 }, third: { label: '⅓ round', f: 1 / 3 } };
+/** North–south: a long stone's length runs across the finger; east–west: along the band. */
 export const ORIENTATIONS = { 'north-south': { label: 'North–south' }, 'east-west': { label: 'East–west' } };
 export const DIRECTIONS = { same: { label: 'All one way' }, alternate: { label: 'Taking turns' } };
-export const PATTERNS = { single: { label: 'All alike' }, 'two-colour': { label: 'Two colours' }, dots: { label: 'With dots' } };
-export const PRONG_TIPS = { round: { label: 'Round' }, claw: { label: 'Claw' }, tab: { label: 'Flat tab' } };
+export const PATTERNS = { single: { label: 'All alike' }, 'two-colour': { label: 'Two colours' }, 'two-shapes': { label: 'Two shapes' }, dots: { label: 'With dots' } };
+export const PRONG_TIPS = { round: { label: 'Round' }, claw: { label: 'Claw' }, notched: { label: 'Notched' }, tab: { label: 'Square' } };
 export const PRONG_WEIGHTS = { fine: { label: 'Fine', k: 0.8 }, classic: { label: 'Classic', k: 1 }, sturdy: { label: 'Sturdy', k: 1.25 } };
 export const HEIGHTS = { low: { label: 'Low', k: 0.8 }, classic: { label: 'Classic', k: 1 }, high: { label: 'High', k: 1.25 } };
 export const BASE_FINISHES = { polished: { label: 'Polished' }, satin: { label: 'Satin' } };
@@ -66,7 +79,7 @@ export const STONE_SIZE = { min: 1.3, max: 6, step: 0.1 };
 
 export const DEFAULT_ETERNITY = {
   style: 'shared-prong', shape: 'round', stoneSize: 2.5, orientation: 'north-south', direction: 'same',
-  coverage: 'full', pattern: 'single', stoneColour: 'diamond', stoneColour2: 'sapphire',
+  coverage: 'full', pattern: 'single', stoneColour: 'diamond', stoneColour2: 'sapphire', shape2: 'baguette',
   prongTip: 'round', prongWeight: 'classic', height: 'classic', milgrain: false,
   metal: 'white', settingMetal: 'match', karat: '14k', finish: 'polished', size: 52,
   engraving: '', font: 'serif', engravingSize: 'medium', engravingAngle: 0,
@@ -75,8 +88,10 @@ export const DEFAULT_ETERNITY = {
 /** Options with defaults filled in and anything unknown replaced. */
 export function eternityOptions(input = {}) {
   const o = { ...DEFAULT_ETERNITY, ...input };
+  if (RENAMED[o.style]) o.style = RENAMED[o.style];
   if (!ETERNITY_STYLES[o.style]) o.style = DEFAULT_ETERNITY.style;
   if (!ETERNITY_SHAPES[o.shape]) o.shape = DEFAULT_ETERNITY.shape;
+  if (!ETERNITY_SHAPES[o.shape2]) o.shape2 = DEFAULT_ETERNITY.shape2;
   if (!COVERAGES[o.coverage]) o.coverage = 'full';
   if (!ORIENTATIONS[o.orientation]) o.orientation = 'north-south';
   if (!DIRECTIONS[o.direction]) o.direction = 'same';
@@ -98,19 +113,19 @@ const radialAt = (phi) => [Math.sin(phi), Math.cos(phi), 0];
 const tangentAt = (phi) => [Math.cos(phi), -Math.sin(phi), 0];
 
 /**
- * A stone's outline in the band's frame: points [along, across] (mm) round its girdle, for a stone
- * of width d. North–south: its length runs round the band; east–west: across it. flip turns a
- * pointed stone round.
+ * A stone's outline in the band's frame: points {along, across} (mm) round its girdle, with the
+ * outward normal, for a stone of width d whose length points at angle `ang` from the band's
+ * direction towards +z (0: along the band, 90°: across it).
  */
-function outlineInBand(cutKey, d, ns, flip, count = 120) {
+function outlineInBand(cutKey, d, ang, count = 120) {
   const o = cut(cutKey).outline;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
   const pts = [];
   for (let i = 0; i < count; i++) {
     const { p, n } = o.at((i / count) * TAU);
-    const s = flip ? -1 : 1;
     // Local x is the width, local z the length (scaled by d like the stone's mesh).
-    const lx = p[0] * d * s, lz = p[1] * d * s, nx = n[0] * s, nz = n[1] * s;
-    pts.push(ns ? { along: lz, across: -lx, nAlong: nz, nAcross: -nx } : { along: lx, across: lz, nAlong: nx, nAcross: nz });
+    const lx = p[0] * d, lz = p[1] * d;
+    pts.push({ along: lz * ca + lx * sa, across: lz * sa - lx * ca, nAlong: n[1] * ca + n[0] * sa, nAcross: n[1] * sa - n[0] * ca });
   }
   return pts;
 }
@@ -130,84 +145,117 @@ function reachAt(item, z, side) {
 
 /**
  * Builds one eternity band. Returns parts (metal surfaces with metal and finish; the inside of
- * the base band flagged `inner` for the engraving), stone groups, specs (grams per metal,
+ * the plain band flagged `inner` for the engraving), stone groups, specs (grams per metal,
  * stones, carats, setting) and the frame for the stage, as buildBand() does.
  */
 export function buildEternity(input = {}) {
   const o = eternityOptions(input);
-  const style = o.style;
+  const style = o.style, info = ETERNITY_STYLES[style];
   const R = euToDiameter(o.size) / 2;
   const settingMetal = o.settingMetal === 'match' ? o.metal : o.settingMetal;
   const heightK = HEIGHTS[o.height].k;
   const prongK = PRONG_WEIGHTS[o.prongWeight].k;
+  const hasBase = info.base;
 
   // ── The stones ──
-  const elongated = (key) => (cut(key).ratio ?? 1) > 1.08;
-  const ns = o.orientation === 'north-south';
+  const orientable = (key) => (cut(key).ratio ?? 1) > 1.08 || POINTED.has(key);
   const pointed = POINTED.has(o.shape);
-  const shapeKey = o.shape;
   // Small rounds use the lighter accent cut (they are a few pixels across).
   const cutFor = (key, d) => (key === 'round' && d < 2.2 ? 'round-accent' : key);
-  const makeItem = (kind, key, d, gem, flip) => {
-    const ratio = cut(key).ratio ?? 1;
-    const isNs = elongated(key) ? ns : true;
-    const outline = outlineInBand(key, d, isNs, flip);
+  const angleFor = (key, flip) => {
+    const base = style === 'slanted' ? 45 * DEG : orientable(key) && o.orientation === 'east-west' ? 0 : 90 * DEG;
+    return base + (flip ? Math.PI : 0);
+  };
+  const makeItem = (kind, key, d, gem, flip = false, ang = angleFor(key, flip)) => {
+    const outline = outlineInBand(key, d, ang);
     let lo = Infinity, hi = -Infinity, wlo = Infinity, whi = -Infinity;
     for (const q of outline) { lo = Math.min(lo, q.along); hi = Math.max(hi, q.along); wlo = Math.min(wlo, q.across); whi = Math.max(whi, q.across); }
-    return { kind, key, cutKey: cutFor(key, d), d, ratio, ns: isNs, flip, gem, outline, back: -lo, front: hi, across: whi - wlo, top: cut(key).top * d, pav: -cut(key).bottom * d };
+    return { kind, key, cutKey: cutFor(key, d), d, ang, flip, gem, outline, back: -lo, front: hi, zMin: wlo, zMax: whi, across: whi - wlo, top: cut(key).top * d, pav: -cut(key).bottom * d, type: `${key}|${d}|${round(ang, 4)}` };
   };
   const d = o.stoneSize;
+  const main0 = makeItem('main', o.shape, d, o.stoneColour);
+  const mainAcross = main0.across;
+  // The second shape, sized to reach as far across the band as the first.
+  const d2 = round(d * (mainAcross / makeItem('main', o.shape2, d, o.stoneColour).across), 2);
   const dotSize = round(clamp(d * 0.42, 1, 1.8), 2);
   const template = (k) => {
     const flip = pointed && o.direction === 'alternate' ? k % 2 === 1 : false;
-    if (o.pattern === 'dots') return [makeItem('main', shapeKey, d, o.stoneColour, flip), makeItem('dot', 'round', dotSize, o.stoneColour, false)];
-    if (o.pattern === 'two-colour') return [makeItem('main', shapeKey, d, k % 2 ? o.stoneColour2 : o.stoneColour, flip)];
-    return [makeItem('main', shapeKey, d, o.stoneColour, flip)];
+    if (o.pattern === 'dots') return [makeItem('main', o.shape, d, o.stoneColour, flip), makeItem('dot', 'round', dotSize, o.stoneColour)];
+    if (o.pattern === 'two-colour') return [makeItem('main', o.shape, d, k % 2 ? o.stoneColour2 : o.stoneColour, flip)];
+    if (o.pattern === 'two-shapes' && k % 2) return [makeItem('main', o.shape2, d2, o.stoneColour, POINTED.has(o.shape2) && o.direction === 'alternate' && k % 4 === 3)];
+    return [makeItem('main', o.shape, d, o.stoneColour, flip)];
   };
-  const mainAcross = makeItem('main', shapeKey, d, o.stoneColour, false).across;
-  const pav = Math.max(...[shapeKey, 'round'].map((k) => -cut(k).bottom * d));
-  const crown = cut(shapeKey).top * d;
+  const usedKeys = o.pattern === 'two-shapes' ? [o.shape, o.shape2] : [o.shape];
+  const pav = Math.max(...usedKeys.map((k) => -cut(k).bottom * (k === o.shape ? d : d2)), o.pattern === 'dots' ? -cut('round').bottom * dotSize : 0);
+  const crown = cut(o.shape).top * d;
 
   // ── Proportions of each setting ──
   const pr = clamp(0.1 * d + 0.13, 0.22, 0.55) * prongK;       // prong radius
-  const wall = clamp(0.1 * d + 0.18, 0.3, 0.6);                // wall / bezel thickness
-  const flat = ['bead', 'double-row', 'halo'].includes(style);
-  const halo = style === 'halo';
-  const micro = halo ? round(clamp(d * 0.2, 0.65, 1.0), 2) : 0;
+  const wall = clamp(0.1 * d + 0.18, 0.3, 0.6);                // wall / bezel thickness (settings on a band)
+  const wt = clamp(0.05 * d + 0.16, 0.22, 0.42);               // cup and collar walls
+  const micro = { halo: clamp(d * 0.17, 0.7, 1.1), 'pave-gallery': clamp(d * 0.14, 0.65, 1.0), 'hidden-halo': clamp(d * 0.13, 0.6, 0.95) }[style] ?? 0;
   const rows = style === 'double-row' ? 2 : 1;
-  // Base band under the stones: thickness and width.
-  let tb = 1.05 * heightK, Wb;
-  if (flat) tb = pav * 0.85 + 0.75;
-  if (style === 'channel' || style === 'u-cut' || style === 'french' || style === 'fishtail') Wb = mainAcross + 2 * wall - 0.1;
-  else if (flat) Wb = rows * mainAcross + (rows - 1) * 0.15 + (halo ? 2 * (micro + 0.2) : 0) + 1.1;
-  else if (style === 'bezel') Wb = clamp(mainAcross * 0.6, 1.4, 3);
-  // Shared prong: the base is as wide as the stones and about half a stone thick (1.2 mm under
-  // 2.6 mm stones). Airline: a slim band about half a stone wide and 0.3 of one thick (2.85 by
-  // 1.6 mm under 5.3 mm stones), the stones raised above it on straight prongs.
-  else if (style === 'shared-prong') { Wb = mainAcross; tb = clamp(0.46 * d, 1, 1.7) * heightK; }
-  else if (style === 'airline') { Wb = clamp(mainAcross * 0.54, 1.4, 3.2); tb = clamp(0.3 * d, 1.1, 1.8) * heightK; }
-  else Wb = clamp(mainAcross * 0.55, 1.4, 3);
-  // Girdle radius: open galleries leave the culet clear of the base; walled settings sink it.
-  const gallery = { 'shared-prong': 0.95, airline: 0.95, basket: 0.95, bar: 0.85, 'u-cut': 0.85, french: 0.85, fishtail: 0.85, channel: 0.62, bezel: 0.7, 'half-bezel': 0.8 }[style] ?? 0;
-  const Rg = flat ? R + tb - crown * 0.45
-    // Shared prong: the culets just clear the base. Airline: a clear gap under them (about 0.45 mm under 5.3 mm stones).
-    : style === 'shared-prong' ? R + tb + pav * 0.92 + 0.05
-    : style === 'airline' ? R + tb + pav + clamp(0.085 * d, 0.25, 0.5) * heightK
-    : R + tb + pav * gallery * heightK + 0.12;
+  // Three row: baguettes across the middle, as long as 1.7 of the outer stones.
+  const bagLength = style === 'three-row' ? round(1.7 * d, 2) : 0;
+  // Plain band under (or, for open settings, beyond) the stones: thickness and width.
+  let tb = 0, Wb = 0;
+  if (hasBase) {
+    tb = 1.05 * heightK;
+    if (['channel', 'french', 'fishtail'].includes(style)) Wb = mainAcross + 2 * wall - 0.1;
+    else if (style === 'bead') { tb = pav * 0.85 + 0.75; Wb = mainAcross + 1.1; }
+    // Prong and bar: the base is as wide as the stones and about half a stone thick (1.2 mm under
+    // 2.6 mm stones). Airline: a slim band about half a stone wide and 0.3 of one thick (2.85 by
+    // 1.6 mm under 5.3 mm stones), the stones raised above it on straight prongs.
+    else if (style === 'prong-bar') { Wb = mainAcross; tb = clamp(0.46 * d, 1, 1.7) * heightK; }
+    else if (style === 'airline') { Wb = clamp(mainAcross * 0.54, 1.4, 3.2); tb = clamp(0.3 * d, 1.1, 1.8) * heightK; }
+    else Wb = clamp(mainAcross * 0.55, 1.4, 3);
+  }
+  // Girdle height above the finger. Open settings: the culets just clear the finger (higher in a
+  // slanted or high setting); on a band, as each setting sits on it.
+  const lift = { 'shared-prong': 0.25, 'double-row': 0.25, scalloped: 0.35, 'u-prong': 0.35, slanted: 0.45 }[style] ?? 0.3;
+  const gallery = { bar: 0.85, french: 0.85, fishtail: 0.85, channel: 0.62, 'half-bezel': 0.8 }[style] ?? 0.85;
+  const ug = !hasBase ? pav + lift + (heightK - 1) * pav * 0.6
+    : style === 'bead' ? tb - crown * 0.45
+    : style === 'prong-bar' ? tb + pav * 0.92 + 0.05
+    : style === 'airline' ? tb + pav + clamp(0.085 * d, 0.25, 0.5) * heightK
+    : tb + pav * gallery * heightK + 0.12;
+  const Rg = R + ug;
 
   // Gap between neighbouring stones along the band, by setting.
-  const gapOf = { 'shared-prong': 1.1 * pr, 'u-cut': 1.1 * pr, french: 0.9 * pr, fishtail: 1.0 * pr, airline: 1.1 * pr, basket: 2 * pr + 0.25, bezel: 2 * wall + 0.06, 'half-bezel': 2 * wall * 0.7 + 0.1, channel: 0.05, bar: 0.42 * prongK, bead: 0.12 + 0.6 * pr, 'double-row': 0.12 + 0.6 * pr, halo: 2 * (micro + 0.16) };
+  const tight = 0.12 + 0.02 * d;
+  const gapOf = {
+    'shared-prong': tight, 'pave-gallery': tight, 'hidden-halo': tight + 0.04, 'double-row': tight, 'three-row': tight,
+    scalloped: 0.6 * pr + 0.08, 'u-prong': 0.75 * pr + 0.06, basket: 0.6 * pr + 0.1, 'prong-bar': 1.1 * pr, airline: 1.1 * pr,
+    bezel: 2 * wt * 0.8, halo: 2 * (micro + 0.3) * 0.88, slanted: 0.18, french: 0.9 * pr, channel: 0.05, fishtail: pr,
+    bar: 0.42 * prongK, 'half-bezel': 2 * wall * 0.7 + 0.1, bead: 0.12 + 0.6 * pr,
+  };
   const gap0 = gapOf[style];
 
   // ── Laying the stones round the band ──
+  // Centre to centre, two stones are as close as their outlines allow (slanted stones nest).
+  const pitches = new Map();
+  const pitch = (a, b) => {
+    const key = `${a.type}>${b.type}`;
+    if (!pitches.has(key)) {
+      let m = -Infinity;
+      const z0 = Math.max(a.zMin, b.zMin), z1 = Math.min(a.zMax, b.zMax);
+      for (let k = 0; k <= 24; k++) { const z = z0 + ((z1 - z0) * k) / 24; m = Math.max(m, reachAt(a, z, 1) + reachAt(b, z, -1)); }
+      pitches.set(key, m);
+    }
+    return pitches.get(key);
+  };
   const coverage = COVERAGES[o.coverage].f;
   const C = TAU * Rg;
+  const place = (list, g) => { let s = 0; list.forEach((it, i) => { it.s = s; if (i < list.length - 1) s += pitch(it, list[i + 1]) + g; }); };
+  const fits = (list) => {
+    place(list, gap0);
+    const first = list[0], last = list[list.length - 1];
+    return coverage >= 1 ? last.s + pitch(last, first) + gap0 <= C + 1e-6 : last.s + last.front + first.back <= coverage * C + 1e-6;
+  };
   const items = [];
-  const lengthOf = (list) => list.reduce((s, it) => s + it.back + it.front + gap0, 0);
   for (let k = 0; ; k++) {
     const next = template(k);
-    const used = lengthOf(items) + lengthOf(next) - (coverage < 1 ? gap0 : 0);
-    if (used > coverage * C + 1e-6 && items.length) break;
+    if (items.length && !fits([...items, ...next])) break;
     items.push(...next);
     if (items.length > 400) break;
   }
@@ -217,29 +265,30 @@ export function buildEternity(input = {}) {
   // Dots go between stones: all round the row ends on a dot (before the first stone), part way on a stone.
   if (o.pattern === 'dots' && coverage >= 1 && items[items.length - 1].kind === 'main') items.pop();
   if (o.pattern === 'dots' && coverage < 1 && items[items.length - 1].kind === 'dot') items.pop();
-  const sumLen = items.reduce((s, it) => s + it.back + it.front, 0);
-  const gap = coverage >= 1 ? (C - sumLen) / items.length : gap0;
+  const n = items.length;
+  const gap = coverage >= 1 ? (C - items.reduce((s, it, i) => s + pitch(it, items[(i + 1) % n]), 0)) / n : gap0;
+  place(items, gap);
   // Centres round the band, centred on the top for part-way bands.
-  let arc = 0;
-  for (const it of items) { it.s = arc + it.back; arc += it.back + it.front + gap; }
-  const covered = coverage >= 1 ? C : arc - gap;
-  const shift = coverage >= 1 ? 0 : -covered / 2;
+  const covered = coverage >= 1 ? C : items[n - 1].s + items[n - 1].front + items[0].back;
+  const shift = coverage >= 1 ? 0 : -covered / 2 + items[0].back;
   for (const it of items) it.phi = (it.s + shift) / Rg;
-  const arcStart = shift / Rg, arcEnd = (covered + shift) / Rg;
+  const arcStart = coverage >= 1 ? 0 : (shift - items[0].back) / Rg, arcEnd = coverage >= 1 ? TAU : arcStart + covered / Rg;
   // Junctions between neighbours (and the two ends of a part-way row).
   const junctions = [];
-  for (let i = 0; i < items.length; i++) {
-    const a = items[i], b = items[(i + 1) % items.length];
-    if (coverage < 1 && i === items.length - 1) break;
-    junctions.push({ a, b, phi: (a.s + shift + a.front + gap / 2) / Rg });
+  for (let i = 0; i < n; i++) {
+    if (coverage < 1 && i === n - 1) break;
+    const a = items[i], b = items[(i + 1) % n];
+    const dist = pitch(a, b) + gap;
+    junctions.push({ a, b, dist, phi: (a.s + shift + a.front + (dist - a.front - b.back) / 2) / Rg });
   }
   const ends = coverage < 1 ? [
-    { a: null, b: items[0], phi: (items[0].s + shift - items[0].back - gap0 * 0.5) / Rg },
-    { a: items[items.length - 1], b: null, phi: (items[items.length - 1].s + shift + items[items.length - 1].front + gap0 * 0.5) / Rg },
+    { a: null, b: items[0], dist: gap0, phi: arcStart - (gap0 * 0.5) / Rg },
+    { a: items[n - 1], b: null, dist: gap0, phi: arcEnd + (gap0 * 0.5) / Rg },
   ] : [];
 
   // ── Meshes ──
   const zones = { base: new Mesh(), inner: new Mesh(), setting: new Mesh() };
+  const S = zones.setting;
   const groups = new Map();
   const addStone = (cutKey, gem, m, role) => {
     const key = `${cutKey}|${gem}|${role}`;
@@ -248,67 +297,83 @@ export function buildEternity(input = {}) {
   };
   const role = d >= 3.2 ? 'centre' : 'accent';
 
-  // Base band: a rounded cross-section, its inside a gentle comfort curve (built in two runs so
-  // the inside can carry the engraving).
-  const baseVolume = baseBand(zones, R, Wb, tb);
+  // The plain band: all the way round under settings on a band; under open settings set part of
+  // the way, round the rest, its ends running into the first and last stones' galleries.
+  let baseVolume = 0, shankArc = null, shank = { W: Wb, t: tb };
+  if (hasBase) baseVolume = baseBand(zones, R, Wb, tb);
+  else if (coverage < 1) {
+    shank = { W: clamp(mainAcross * (rows === 2 ? 0.8 : 0.5), 1.8, 3.4) + (style === 'three-row' ? bagLength * 0.4 : 0), t: clamp(0.2 * d + 1.0, 1.3, 1.8) * heightK };
+    const reach = (Math.min(items[0].back, items[n - 1].front) * 0.9) / Rg;
+    shankArc = [arcEnd - reach, arcStart + TAU + reach];
+    baseVolume = baseBand(zones, R, shank.W, shank.t, shankArc);
+  }
 
-  // Stones: girdle on the circle of radius Rg; rows across for the double row.
-  const rowZ = rows === 2 ? [-(mainAcross / 2 + 0.08), mainAcross / 2 + 0.08] : [0];
+  // Stones: girdle on the circle of radius Rg; rows across for the double and three row.
+  const sideZ = mainAcross / 2 + gap0 / 2;
+  const rowZ = rows === 2 ? [-sideZ, sideZ] : style === 'three-row' ? [-(bagLength / 2 + wall + mainAcross / 2), bagLength / 2 + wall + mainAcross / 2] : [0];
   const placeStone = (it, phi, z, r = Rg) => {
     const y = radialAt(phi), T = tangentAt(phi);
-    const long = it.ns ? (it.flip ? vec.scale(T, -1) : T) : (it.flip ? [0, 0, -1] : [0, 0, 1]);
+    const long = vec.add(vec.scale(T, Math.cos(it.ang)), [0, 0, Math.sin(it.ang)]);
     const x = vec.cross(y, long);
     addStone(it.cutKey, it.gem, matrix(x, y, long, it.d, at(phi, r, z)), it.kind === 'dot' ? 'accent' : role);
   };
-  items.forEach((it, i) => {
-    rowZ.forEach((z, rowIndex) => {
-      // The second row of a double row sits half a step along, so the rows interlock.
-      const phi = rows === 2 && rowIndex === 1 ? it.phi + (it.back + it.front + gap) / 2 / Rg : it.phi;
-      if (rows === 2 && rowIndex === 1 && coverage < 1 && i === items.length - 1) return;
-      const r = it.kind === 'dot' && !flat ? Rg + (it.pav - pav) * 0.5 : Rg;
-      placeStone(it, phi, z, r);
-    });
-  });
+  /** A small stone at a point, its table facing `up`. */
+  const tinyStone = (size, p, up, gem = 'diamond') => {
+    const long = Math.abs(up[2]) < 0.9 ? vec.unit(vec.cross(up, [0, 0, 1])) : [1, 0, 0];
+    addStone('round-accent', gem, matrix(vec.cross(up, long), up, long, size, p), 'accent');
+  };
+  for (const it of items) for (const z of rowZ) placeStone(it, it.phi, z, it.kind === 'dot' && style !== 'bead' ? Rg + (it.pav - pav) * 0.5 : Rg);
 
-  const S = zones.setting;
   const tipBead = (p, r) => bead(S, p, r, 8);
-  /** One prong from the base up past the girdle to its tip over the stone. */
-  const prong = (phi, z, { top = crown * 0.5, lean = 0, radius = pr, rail = Rg - pav * 0.55 } = {}) => {
-    const side = Math.sign(z) || 1;
-    const zBase = side * Math.min(Math.abs(z) * 0.7, Wb / 2 - radius * 0.6);
-    const pts = [at(phi, R + tb - 0.15, zBase), at(phi, rail, z * 1.02), at(phi, Rg + 0.02, z), at(phi, Rg + top, z * (1 - lean))];
-    const path = curve(pts, { steps: 6 });
+  /** A prong tip at the end of a path: a bead, a claw, a notch (two lobes) or a square tab. */
+  const tip = (path, radius, phi, side) => {
+    const end = path[path.length - 1];
     if (o.prongTip === 'claw') {
-      // A claw: the prong tapers to a point bent over the stone.
-      const tip = at(phi, Rg + top + radius * 0.2, z * (1 - lean - 0.12));
-      wire(S, [...path, tip], { radius: (t) => radius * (1 - 0.6 * Math.max(0, (t - 0.75) / 0.25)), sides: 10 });
+      const t = vec.add(end, vec.scale(radialAt(phi), radius * 0.25));
+      wire(S, [...path.slice(-3), [t[0], t[1], end[2] * 0.93]], { radius: (f) => radius * (1 - 0.6 * f), sides: 10 });
+    } else if (o.prongTip === 'notched') {
+      // A shared claw with a notch: one lobe over each stone (a little heart seen from above).
+      const T = tangentAt(phi);
+      for (const k of [-1, 1]) bead(S, vec.add(end, vec.scale(T, k * radius * 0.55)), radius * 0.78, 8);
     } else if (o.prongTip === 'tab') {
-      wire(S, path, { radius, sides: 10, section: [1.35, 0.7], up: [0, 0, side], power: 3 });
-    } else {
-      wire(S, path, { radius, sides: 10 });
-      tipBead(path[path.length - 1], radius * 1.12);
-    }
+      wire(S, path.slice(-3), { radius: radius * 1.05, sides: 12, section: [1, 1], up: [0, 0, side || 1], power: 5 });
+    } else tipBead(end, radius * 1.15);
+  };
+  /** A straight prong: from (r0, z0) through the girdle at (Rg, zg) up to its tip over the stones. */
+  const post = (phi, z0, zg, zTip, r0, rTip, radius = pr) => {
+    const path = [];
+    for (let k = 0; k <= 6; k++) { const f = k / 6; path.push(at(phi, r0 + (Rg - r0) * f, z0 + (zg - z0) * f)); }
+    for (let k = 1; k <= 3; k++) { const f = k / 3; path.push(at(phi, Rg + (rTip - Rg) * f, zg + (zTip - zg) * f)); }
+    const square = o.prongTip === 'tab';
+    wire(S, path, square ? { radius, sides: 12, section: [1, 1], up: [0, 0, Math.sign(zg) || 1], power: 5 } : { radius, sides: 10 });
+    tip(path, radius, phi, Math.sign(zg));
+  };
+  /** A curved prong from the base up past the girdle to its tip over the stone. */
+  const prong = (phi, z, { top = crown * 0.5, lean = 0, radius = pr, rail = Rg - pav * 0.55, from = R + tb - 0.15 } = {}) => {
+    const side = Math.sign(z) || 1;
+    const zBase = side * Math.min(Math.abs(z) * 0.7, Math.max(Wb / 2 - radius * 0.6, Math.abs(z) * 0.5));
+    const path = curve([at(phi, from, zBase), at(phi, rail, z * 1.02), at(phi, Rg + 0.02, z), at(phi, Rg + top, z * (1 - lean))], { steps: 6 });
+    wire(S, path, { radius, sides: 10 });
+    tip(path, radius, phi, side);
   };
   /** The across-position where a prong between two stones fits (their outlines leave room). */
   const prongZ = (j, rCheck = pr) => {
-    const across = Math.min(j.a?.across ?? Infinity, j.b?.across ?? Infinity);
-    const half = across / 2;
-    // Centre to centre round the band (the last junction of a full band closes the circle).
-    const dist = j.a && j.b ? j.a.front + gap + j.b.back : gap;
+    const a = j.a ?? j.b, b = j.b ?? j.a;
+    const half = Math.min(a.across, b.across) / 2;
     // As far out towards the row's edge as it can be while still gripping both stones (the gap
     // between their outlines there no wider than about one and a half prongs), as CAD files place them.
     for (let z = half * 0.92; z >= half * 0.3; z -= half * 0.02) {
-      const room = (j.a && j.b) ? dist - reachAt(j.a, z, 1) - reachAt(j.b, z, -1) : gap;
+      const room = j.a && j.b ? j.dist - reachAt(j.a, z, 1) - reachAt(j.b, z, -1) : gap0;
       if (room <= 3 * rCheck) return z;
     }
     return half * 0.6;
   };
-  /** A rail round the band through the covered arc at radius r, across-position z. */
-  const rail = (r, z, radius) => {
+  /** A wire round the band through the covered arc at radius r, across-position z. */
+  const rail = (r, z, radius, { a0 = arcStart, a1 = arcEnd } = {}) => {
     const full = coverage >= 1;
-    const a0 = full ? 0 : (ends[0]?.phi ?? arcStart), a1 = full ? TAU : (ends[1]?.phi ?? arcEnd);
-    const n = Math.max(24, Math.round(((a1 - a0) * r) / 0.25));
-    const path = Array.from({ length: full ? n : n + 1 }, (_, k) => at(a0 + ((a1 - a0) * k) / n, r, z));
+    const span = full ? TAU : a1 - a0;
+    const m = Math.max(24, Math.round((span * r) / 0.25));
+    const path = Array.from({ length: full ? m : m + 1 }, (_, k) => at((full ? 0 : a0) + (span * k) / m, r, z));
     wire(S, path, { radius, sides: 8, closed: full });
   };
   /** Milgrain: tiny beads along a path. */
@@ -331,16 +396,16 @@ export function buildEternity(input = {}) {
       // A rounded rectangle in (radial, along) around the bar's middle.
       const a = (k / N) * TAU, ca = Math.cos(a), sa = Math.sin(a);
       const cu = Math.sign(ca) * Math.abs(ca) ** 0.4, su = Math.sign(sa) * Math.abs(sa) ** 0.4;
-      ring.push([(r0 + r1) / 2 + cu * (r1 - r0) / 2, su * ht]);
+      ring.push([(r0 + r1) / 2 + (cu * (r1 - r0)) / 2, su * ht]);
     }
     const point = (i, k) => vec.add(at(phi, ring[k][0], i === 0 ? z0 : z1), vec.scale(T, ring[k][1]));
     solid(S, () => {
       grid(S, 2, N, point, { wrapCols: true });
       for (const [i, sign] of [[0, -1], [1, 1]]) {
         const c = at(phi, (r0 + r1) / 2, i === 0 ? z0 : z1);
-        const n = [0, 0, sign];
-        const ci = S.vertex(c, n);
-        const ids = ring.map((_, k) => S.vertex(point(i, k), n));
+        const nrm = [0, 0, sign];
+        const ci = S.vertex(c, nrm);
+        const ids = ring.map((_, k) => S.vertex(point(i, k), nrm));
         for (let k = 0; k < N; k++) { if (sign > 0) S.tri(ci, ids[k], ids[(k + 1) % N]); else S.tri(ci, ids[(k + 1) % N], ids[k]); }
       }
     });
@@ -354,8 +419,7 @@ export function buildEternity(input = {}) {
     return { it: best, x: Math.atan2(Math.sin(phi - best.phi), Math.cos(phi - best.phi)) / span };
   };
   /** Side walls whose top follows topU(φ) (height above R), each wallT thick at across ±zWall. */
-  const walls = (zWall, wallT, topU, { segments = 1440 } = {}) => {
-    const bottomU = tb - 0.12;
+  const walls = (zWall, wallT, topU, { segments = 1440, bottomU = Math.max(tb - 0.12, 0) } = {}) => {
     for (const side of [-1, 1]) {
       const z0 = side * zWall;
       const profile = (phi) => {
@@ -364,31 +428,215 @@ export function buildEternity(input = {}) {
         // A rounded top on a straight wall.
         return [[bottomU, z0 - h], [u1 - h * 0.6, z0 - h], [u1 - h * 0.15, z0 - h * 0.7], [u1, z0], [u1 - h * 0.15, z0 + h * 0.7], [u1 - h * 0.6, z0 + h], [bottomU, z0 + h]];
       };
-      sweep(S, { r: R, segments, profile, ...(coverage < 1 ? { arc: [arcStart - gap0 * 0.4 / Rg, arcEnd + gap0 * 0.4 / Rg] } : {}) });
+      sweep(S, { r: R, segments, profile, ...(coverage < 1 ? { arc: [arcStart - (gap0 * 0.4) / Rg, arcEnd + (gap0 * 0.4) / Rg] } : {}) });
     }
   };
+  /**
+   * A closed ridge round a stone's outline (cups, collars, ledges): section points [s, out, u]
+   * place the outline scaled by s, then out mm along its outward normal, u mm above the finger.
+   */
+  const collar = (it, phi0, z0, section, step = 2) => {
+    const ol = it.outline.filter((_, k) => k % step === 0);
+    const pointAt = (i, j) => {
+      const q = ol[i], [s, out, u] = section[j];
+      const al = q.along * s + q.nAlong * out, ac = q.across * s + q.nAcross * out;
+      return at(phi0 + al / (R + u), R + u, z0 + ac);
+    };
+    solid(S, () => grid(S, ol.length, section.length, pointAt, { wrapRows: true, wrapCols: true }));
+  };
+  /** The share of a stone's girdle its pavilion still fills at height u. */
+  const pavilionAt = (it, u) => clamp((u - (ug - it.pav)) / it.pav, 0, 1);
+  /**
+   * A cup under a stone: its wall follows the pavilion from just under the girdle down to the
+   * finger, a flange at the bottom round an opening under the culet.
+   */
+  const cup = (it, phi0, z0, { wallT = wt, top = ug - 0.22, hole = 0.5 } = {}) => {
+    const uMid = ug * 0.5, uFl = Math.min(0.32, ug * 0.25);
+    // The rim is tucked under the girdle, so from above only the stones and prongs show.
+    collar(it, phi0, z0, [
+      [0.97, wallT * 0.25, top],
+      [Math.max(pavilionAt(it, (top + uMid) / 2), 0.86), wallT * 0.8, (top + uMid) / 2],
+      [Math.max(pavilionAt(it, uMid), 0.82), wallT, uMid],
+      [0.86, wallT * 0.8, 0.12],
+      [0.84, wallT * 0.4, 0],
+      [hole, 0, 0],
+      [hole, 0, uFl],
+      [Math.max(pavilionAt(it, uFl) + 0.06, hole + 0.12), 0, uFl],
+      [Math.max(pavilionAt(it, uMid) + 0.04, 0.78), 0, uMid],
+      [0.95, -0.02, top],
+    ]);
+  };
+  /** Where an outline reaches furthest in a direction given in the stone's own frame [x, z]. */
+  const outlinePoint = (it, [lx, lz]) => {
+    const ca = Math.cos(it.ang), sa = Math.sin(it.ang);
+    const da = lz * ca + lx * sa, dz = lz * sa - lx * ca;
+    let best = it.outline[0], bv = -Infinity;
+    for (const q of it.outline) { const v = q.along * da + q.across * dz; if (v > bv) { bv = v; best = q; } }
+    return best;
+  };
+  /** Prongs of a stone of its own (slanted and halo settings): from below up to over its girdle. */
+  const ownProngs = (it, z0, fromU, radius = pr * 0.85) => {
+    for (const dir of prongDirections(it.key)) {
+      const q = outlinePoint(it, dir);
+      const al = q.along + q.nAlong * radius * 0.45, ac = q.across + q.nAcross * radius * 0.45;
+      const path = curve([
+        at(it.phi + (al * 0.55) / (R + fromU), R + fromU, z0 + ac * 0.55),
+        at(it.phi + (al * 0.92) / (Rg - it.pav * 0.45), Rg - it.pav * 0.45, z0 + ac * 0.92),
+        at(it.phi + al / Rg, Rg + 0.02, z0 + ac),
+        at(it.phi + (al - q.nAlong * radius * 0.5) / Rg, Rg + it.top * 0.45, z0 + ac - q.nAcross * radius * 0.5),
+      ], { steps: 6 });
+      wire(S, path, { radius, sides: 10 });
+      tip(path, radius, it.phi, Math.sign(ac));
+    }
+  };
+  const allJunctions = [...junctions, ...ends];
 
-  const girdleU = Rg - R;
-  /** A straight prong: from (r0, z0) through the girdle at (Rg, zg) up to its tip over the stones. */
-  const post = (phi, z0, zg, zTip, r0, rTip) => {
-    const path = [];
-    for (let k = 0; k <= 6; k++) { const f = k / 6; path.push(at(phi, r0 + (Rg - r0) * f, z0 + (zg - z0) * f)); }
-    for (let k = 1; k <= 3; k++) { const f = k / 3; path.push(at(phi, Rg + (rTip - Rg) * f, zg + (zTip - zg) * f)); }
-    const side = Math.sign(zg) || 1;
-    if (o.prongTip === 'claw') {
-      wire(S, [...path, at(phi, rTip + pr * 0.2, zTip * 0.9)], { radius: (t) => pr * (1 - 0.6 * Math.max(0, (t - 0.8) / 0.2)), sides: 10 });
-    } else if (o.prongTip === 'tab') {
-      wire(S, path, { radius: pr, sides: 10, section: [1.35, 0.7], up: [0, 0, side], power: 3 });
-    } else {
-      wire(S, path, { radius: pr, sides: 10 });
-      tipBead(path[path.length - 1], pr * 1.25);
+  if (style === 'shared-prong' || style === 'pave-gallery' || style === 'hidden-halo') {
+    // Each stone in a cup, the cups joined where they meet; a pair of short prongs at every gap.
+    const wallT = style === 'shared-prong' ? wt : wt + micro * 0.55;
+    for (const it of items) cup(it, it.phi, 0, { wallT });
+    for (const j of allJunctions) {
+      const z = prongZ(j);
+      for (const side of [-1, 1]) post(j.phi, side * z, side * z, side * z * 0.96, R + ug * 0.45, Rg + crown * 0.42);
     }
-  };
-  if (style === 'shared-prong') {
+    if (micro) {
+      // Tiny stones set into the cups' sides, facing out, away from where the cups meet.
+      const levels = style === 'hidden-halo' ? [ug * 0.7, ug * 0.4] : [ug * 0.56];
+      for (const it of items) for (const u of levels) {
+        const s = Math.max(pavilionAt(it, u), 0.82);
+        let last = null;
+        for (const q of it.outline) {
+          if (Math.abs(q.nAlong) > 0.5) continue;
+          // Girdle level with the wall's face, so the crown stands proud and the pavilion sits in the wall.
+          const al = q.along * s + q.nAlong * (wallT - micro * 0.04), ac = q.across * s + q.nAcross * (wallT - micro * 0.04);
+          const p = at(it.phi + al / (R + u), R + u, ac);
+          if (last && vec.len(vec.sub(p, last)) < micro + 0.07) continue;
+          last = p;
+          tinyStone(micro, p, vec.unit(vec.add(vec.scale(tangentAt(it.phi + al / (R + u)), q.nAlong), [0, 0, q.nAcross])));
+        }
+      }
+    }
+  } else if (style === 'double-row') {
+    // Two rows of cups; prongs at the outer edges and one in the middle shared by four stones.
+    for (const it of items) for (const z of rowZ) cup(it, it.phi, z);
+    for (const j of allJunctions) {
+      const z = prongZ(j);
+      for (const zz of [-(sideZ + z), 0, sideZ + z]) post(j.phi, zz, zz, zz * 0.97, R + ug * 0.45, Rg + crown * 0.42);
+    }
+  } else if (style === 'scalloped') {
+    // Side rails that arch down under every stone (the scallops), joined across by bars at the
+    // bottom (open windows inside); shared prongs rise from the rails at every gap.
+    const zw = mainAcross / 2 * 0.93, wallT = clamp(0.06 * d + 0.18, 0.26, 0.42);
+    const high = ug - 0.15, low = Math.max(ug - main0.pav * 0.74, 0.55);
+    walls(zw, wallT, (phi) => {
+      if (!covers(phi)) return 0.4;
+      const x = cellAt(phi).x, k = Math.min(1, Math.abs(2 * x) / 0.86);
+      return high - (high - low) * Math.sqrt(Math.max(0, 1 - k * k));
+    }, { bottomU: 0 });
+    for (const j of allJunctions) {
+      slab(j.phi, -zw, zw, R, R + 0.55, pr * 1.3);
+      const z = prongZ(j);
+      for (const side of [-1, 1]) post(j.phi, side * zw, side * z, side * z * 0.96, R + high * 0.7, Rg + crown * 0.42);
+    }
+  } else if (style === 'u-prong') {
+    // Straight walls a little wider than the stones, a cross wall at every gap and a floor with
+    // an opening under each stone (a box per stone); square prongs rise from the walls.
+    const zw = mainAcross / 2 + 0.16, wallT = clamp(0.06 * d + 0.2, 0.28, 0.45);
+    walls(zw, wallT, (phi) => (covers(phi) ? ug - 0.06 : 0.4), { bottomU: 0 });
+    for (const j of allJunctions) {
+      const between = j.a && j.b ? Math.max(j.dist - j.a.front - j.b.back, 0.25) : 0.3;
+      slab(j.phi, -zw, zw, R, R + ug - main0.pav * 0.55, between + 0.12);
+      const z = prongZ(j);
+      for (const side of [-1, 1]) post(j.phi, side * zw, side * z, side * z * 0.97, R + ug * 0.6, Rg + crown * 0.38);
+    }
+    for (const it of items) floorWithOpening(it, zw, 0.32);
+  } else if (style === 'basket') {
+    // A frame under each girdle and another near the bottom, with claws shared at the corners.
+    const wr = clamp(0.03 * d + 0.1, 0.14, 0.24);
+    for (const it of items) {
+      const loopAt = (s, u) => it.outline.filter((_, k) => k % 3 === 0).map((q) => at(it.phi + (q.along * s) / (R + u), R + u, q.across * s));
+      // The top frame stays inside the girdle's outline, hidden under the stone.
+      wire(S, loopAt(Math.min(0.84, pavilionAt(it, ug - it.pav * 0.3) + 0.06), ug - it.pav * 0.3), { radius: wr, sides: 8, closed: true });
+      wire(S, loopAt(0.68, wr + 0.08), { radius: wr * 1.15, sides: 8, closed: true });
+    }
+    for (const j of allJunctions) {
+      const z = prongZ(j);
+      for (const side of [-1, 1]) post(j.phi, side * z * 0.68, side * z, side * z * 0.97, R + 0.15, Rg + crown * 0.36, pr * 1.05);
+    }
+  } else if (style === 'bezel') {
+    // A collar round each stone from the finger up over its girdle; neighbours' collars meet.
+    const rimTop = ug + crown * 0.22, uMid = ug * 0.6, uFl = Math.min(0.3, ug * 0.25);
+    for (const it of items) {
+      const t = it.kind === 'dot' ? wt * 0.8 : wt;
+      collar(it, it.phi, 0, [
+        [1, t * 0.85, rimTop], [1, t, uMid], [0.98, t, 0.1], [0.95, t * 0.5, 0],
+        [0.55, 0, 0], [0.55, 0, uFl], [Math.max(pavilionAt(it, uFl) + 0.06, 0.67), 0, uFl],
+        [Math.max(pavilionAt(it, uMid) + 0.04, 0.8), 0, uMid], [1, -0.04, ug - 0.04], [0.955, 0, rimTop - 0.02],
+      ]);
+      if (o.milgrain) milgrain([...it.outline, it.outline[0]].map((q) => at(it.phi + (q.along + q.nAlong * t * 0.45) / (R + rimTop), R + rimTop + 0.03, q.across + q.nAcross * t * 0.45)), 0.08);
+    }
+  } else if (style === 'halo') {
+    // A low cup, a ledge round the girdle carrying a ring of tiny stones, and four small prongs.
+    const uL = ug - 0.05;
+    for (const it of items) {
+      cup(it, it.phi, 0, { top: ug - 0.3 });
+      collar(it, it.phi, 0, [[1, 0.04, uL], [1, micro + 0.26, uL], [1, micro + 0.32, uL - 0.14], [1, micro + 0.24, uL - 0.5], [1, 0.04, uL - 0.5]]);
+      // The tiny stones, evenly round the ledge.
+      const ring = it.outline.map((q) => ({ al: q.along + q.nAlong * (micro / 2 + 0.12), ac: q.across + q.nAcross * (micro / 2 + 0.12) }));
+      let len = 0;
+      ring.forEach((p, k) => { const q = ring[(k + 1) % ring.length]; len += Math.hypot(q.al - p.al, q.ac - p.ac); });
+      const count = Math.max(8, Math.floor(len / (micro + 0.07)));
+      let acc = 0, nextAt = 0, placed = 0;
+      for (let k = 0; k < ring.length && placed < count; k++) {
+        const p = ring[k], q = ring[(k + 1) % ring.length], seg = Math.hypot(q.al - p.al, q.ac - p.ac);
+        while (nextAt <= acc + seg && placed < count) {
+          const f = (nextAt - acc) / Math.max(seg, 1e-9);
+          const phi = it.phi + (p.al + (q.al - p.al) * f) / (R + uL);
+          tinyStone(micro, at(phi, R + uL - micro * 0.05, p.ac + (q.ac - p.ac) * f), radialAt(phi), it.gem === 'diamond' ? 'diamond' : 'diamond');
+          placed++; nextAt += len / count;
+        }
+        acc += seg;
+      }
+      ownProngs(it, 0, ug - 0.5, pr * 0.7);
+    }
+  } else if (style === 'slanted') {
+    // Each stone at an angle in its own prongs, a ring under it, two rails along the bottom.
+    const zr = Math.max(mainAcross * 0.3, 0.8), rr = clamp(0.06 * d + 0.2, 0.28, 0.5);
+    for (const it of items) {
+      ownProngs(it, 0, rr * 0.9);
+      const ring = it.outline.filter((_, k) => k % 3 === 0).map((q) => at(it.phi + (q.along * 0.66) / (Rg - it.pav * 0.45), Rg - it.pav * 0.45, q.across * 0.66));
+      wire(S, ring, { radius: pr * 0.55, sides: 8, closed: true });
+    }
+    for (const side of [-1, 1]) rail(R + rr, side * zr, rr, shankArc ? { a0: arcStart - 0.05, a1: arcEnd + 0.05 } : {});
+  } else if (style === 'three-row') {
+    // The baguettes: across the middle, in a channel with a floor; the outer rows in cups.
+    const bag = makeItem('main', 'baguette', round(bagLength / (cut('baguette').ratio ?? 2), 3), o.stoneColour, false, 90 * DEG);
+    const ugB = Math.max(ug - 0.15, bag.pav + 0.45), RgB = R + ugB;
+    const stepB = bag.back + bag.front + 0.06;
+    const arcB = coverage >= 1 ? TAU * RgB : (arcEnd - arcStart) * RgB;
+    const count = Math.max(1, Math.floor(arcB / stepB));
+    const pitchB = coverage >= 1 ? arcB / count : stepB;
+    for (let k = 0; k < count; k++) {
+      const phi = coverage >= 1 ? (k * pitchB) / RgB : arcStart + (bag.back + k * pitchB) / RgB;
+      placeStone({ ...bag, phi }, phi, 0, RgB);
+    }
+    const zc = bagLength / 2 + wall / 2 - 0.05;
+    walls(zc, wall, (phi) => (covers(phi) ? ugB + bag.top * 0.3 : 0.4), { bottomU: 0 });
+    sweep(S, { r: R, segments: 720, profile: () => [[0, -zc], [0.45, -zc], [0.45, zc], [0, zc]], ...(coverage < 1 ? { arc: [arcStart, arcEnd] } : {}) });
+    for (const it of items) for (const z of rowZ) cup(it, it.phi, z);
+    for (const j of allJunctions) {
+      const z = prongZ(j);
+      for (const zr of rowZ) for (const side of [-1, 1]) {
+        const zz = zr + side * z;
+        if (Math.abs(zz) < zc + wall * 0.5) continue;
+        post(j.phi, zz, zz, zz - Math.sign(zz) * 0.05, R + ug * 0.45, Rg + crown * 0.42);
+      }
+    }
+  } else if (style === 'prong-bar') {
     // At every gap: two straight prongs, one each side, joined below the stones by a bar across
     // the band (a U), standing on the base band.
     const r0 = R + tb - 0.1;
-    for (const j of [...junctions, ...ends]) {
+    for (const j of allJunctions) {
       const z = prongZ(j);
       for (const side of [-1, 1]) post(j.phi, side * z, side * z, side * z * 0.94, r0, Rg + crown * 0.5);
       slab(j.phi, -z, z, r0, Rg - 0.15, pr * 1.5);
@@ -397,159 +645,124 @@ export function buildEternity(input = {}) {
     // Straight prongs rising from the slim band, splaying out to the stones' edges, a pair at every
     // gap (one each side); nothing else under the stones.
     const r0 = R + tb - 0.15;
-    for (const j of [...junctions, ...ends]) {
+    for (const j of allJunctions) {
       const z = prongZ(j);
       for (const side of [-1, 1]) post(j.phi, side * (Wb / 2 - pr * 0.35), side * z, side * z * 0.95, r0, Rg + crown * 0.55);
     }
-  } else if (style === 'u-cut' || style === 'french' || style === 'fishtail') {
-    const high = girdleU + crown * 0.05, low = girdleU - pav * (style === 'fishtail' ? 0.45 : 0.78);
-    const shape = style === 'u-cut'
-      ? (x) => { const k = Math.min(1, Math.abs(2 * x) / 0.84); return high - (high - low) * Math.sqrt(Math.max(0, 1 - k * k)); }
-      : (x) => high - (high - low) * Math.max(0, 1 - Math.abs(2 * x) / 0.86);
+  } else if (style === 'french' || style === 'fishtail') {
+    const high = ug + crown * 0.05, low = ug - pav * (style === 'fishtail' ? 0.45 : 0.78);
+    const shape = (x) => high - (high - low) * Math.max(0, 1 - Math.abs(2 * x) / 0.86);
     walls(mainAcross / 2 + wall / 2 - 0.06, wall, (phi) => (covers(phi) ? shape(cellAt(phi).x) : tb));
-    for (const j of [...junctions, ...ends]) {
+    for (const j of allJunctions) {
       const z = prongZ(j);
       for (const side of [-1, 1]) {
         if (style === 'french') {
           // French pavé: a bead pressed over the stones' edges at each junction.
           tipBead(at(j.phi, Rg + crown * 0.3, side * z), pr * 0.95);
-        } else if (style === 'fishtail') {
+        } else {
           // Fishtail: the prong splits in two, one tip over each stone.
           for (const k of [-1, 1]) {
             const dphi = (k * pr * 0.75) / Rg;
             wire(S, [at(j.phi, Rg - 0.1, side * z), at(j.phi + dphi * 0.6, Rg + crown * 0.25, side * z), at(j.phi + dphi, Rg + crown * 0.42, side * z * 0.95)], { radius: pr * 0.55, sides: 8 });
           }
-        } else prong(j.phi, side * z, { top: crown * 0.45, rail: girdleU * 0.6 + R });
+        }
       }
     }
     if (o.milgrain) for (const side of [-1, 1]) {
       const zw = side * (mainAcross / 2 + wall - 0.06);
-      const a0 = coverage >= 1 ? 0 : arcStart, a1 = coverage >= 1 ? TAU : arcEnd;
-      const n = Math.round(((a1 - a0) * Rg) / 0.05);
-      milgrain(Array.from({ length: n }, (_, k) => { const phi = a0 + ((a1 - a0) * k) / n; return at(phi, R + shape(cellAt(phi).x) - 0.02, zw); }), 0.08);
+      const m = Math.round(((arcEnd - arcStart) * Rg) / 0.05);
+      milgrain(Array.from({ length: m }, (_, k) => { const phi = arcStart + ((arcEnd - arcStart) * k) / m; return at(phi, R + shape(cellAt(phi).x) - 0.02, zw); }), 0.08);
     }
   } else if (style === 'channel') {
-    const top = girdleU + crown * 0.38;
+    const top = ug + crown * 0.38;
     walls(mainAcross / 2 + wall / 2 - 0.09, wall, (phi) => (covers(phi) ? top : tb));
     if (o.milgrain) for (const side of [-1, 1]) {
-      const a0 = coverage >= 1 ? 0 : arcStart, a1 = coverage >= 1 ? TAU : arcEnd;
-      const n = Math.round(((a1 - a0) * (R + top)) / 0.05);
-      milgrain(Array.from({ length: n }, (_, k) => at(a0 + ((a1 - a0) * k) / n, R + top + 0.02, side * (mainAcross / 2 + wall - 0.09))), 0.08);
+      const m = Math.round(((arcEnd - arcStart) * (R + top)) / 0.05);
+      milgrain(Array.from({ length: m }, (_, k) => at(arcStart + ((arcEnd - arcStart) * k) / m, R + top + 0.02, side * (mainAcross / 2 + wall - 0.09))), 0.08);
     }
   } else if (style === 'bar') {
     // Bars across the band, each overlapping its neighbours' girdles a little.
-    const bt = gap + 0.14;
-    for (const j of [...junctions, ...ends]) {
+    for (const j of allJunctions) {
       const zEnd = mainAcross / 2 + 0.12;
-      slab(j.phi, -zEnd, zEnd, R + tb - 0.12, Rg + crown * 0.3, bt);
+      slab(j.phi, -zEnd, zEnd, R + tb - 0.12, Rg + crown * 0.3, gap + 0.14);
     }
-  } else if (style === 'basket') {
-    for (const it of items) {
-      // Prongs where the outline reaches furthest along its diagonals (or its tips).
-      const dirs = prongDirections(it);
-      for (const [da, dz] of dirs) {
-        let best = it.outline[0], bv = -Infinity;
-        for (const q of it.outline) { const v = q.along * da + q.across * dz; if (v > bv) { bv = v; best = q; } }
-        const phi = it.phi + (best.along + Math.sign(best.along || da) * pr * 0.45) / Rg;
-        const z = best.across + Math.sign(best.across || dz) * pr * 0.45;
-        const pts = [at(it.phi + best.along * 0.3 / Rg, R + tb - 0.15, z * 0.35), at(it.phi + best.along * 0.8 / Rg, Rg - it.pav * 0.5, z * 0.9), at(phi, Rg + 0.02, z), at(phi - (best.along * 0.06) / Rg, Rg + it.top * 0.5, z * 0.95)];
-        const path = curve(pts, { steps: 6 });
-        wire(S, path, { radius: pr * 0.9, sides: 10 });
-        if (o.prongTip !== 'claw') tipBead(path[path.length - 1], pr);
-      }
-      // The basket: a ring under the girdle joining the prongs.
-      const ring = it.outline.filter((_, k) => k % 4 === 0).map((q) => at(it.phi + (q.along * 0.72) / Rg, Rg - it.pav * 0.5, q.across * 0.72));
-      wire(S, ring, { radius: pr * 0.5, sides: 8, closed: true });
-    }
-  } else if (style === 'bezel' || style === 'half-bezel') {
+  } else if (style === 'half-bezel') {
     const rimTop = Rg + crown * 0.22, bottom = R + tb - 0.12;
     const h = rimTop - bottom, rMid = bottom + h / 2;
     for (const it of items) {
       const t = it.kind === 'dot' ? wall * 0.7 : wall;
       const path = it.outline.map((q) => at(it.phi + (q.along + q.nAlong * (t / 2 - 0.02)) / rMid, rMid, q.across + q.nAcross * (t / 2 - 0.02)));
-      if (style === 'bezel') {
-        wire(S, path, { radius: 1, section: [t / 2, h / 2], up: radialAt(it.phi), power: 4, closed: true, sides: 16 });
-        if (o.milgrain) milgrain([...it.outline, it.outline[0]].map((q) => at(it.phi + (q.along + q.nAlong * t * 0.5) / rimTop, rimTop + 0.04, q.across + q.nAcross * t * 0.5)), 0.08);
-      } else {
-        // Only the sides across the band: two arcs.
-        const thr = it.across * 0.24;
-        for (const sign of [-1, 1]) {
-          const arcPts = [];
-          const n = it.outline.length;
-          // Walk the outline starting opposite this side so each arc comes out in one piece.
-          const startK = it.outline.reduce((b, q, k) => (q.across * sign < it.outline[b].across * sign ? k : b), 0);
-          for (let k = 0; k < n; k++) { const kk = (startK + k) % n; if (it.outline[kk].across * sign > thr) arcPts.push(path[kk]); }
-          if (arcPts.length > 3) wire(S, arcPts, { radius: 1, section: [t / 2, h / 2], up: radialAt(it.phi), power: 4, sides: 16 });
-        }
+      // Only the sides across the band: two arcs.
+      const thr = it.across * 0.24;
+      for (const sign of [-1, 1]) {
+        const arcPts = [];
+        const m = it.outline.length;
+        // Walk the outline starting opposite this side so each arc comes out in one piece.
+        const startK = it.outline.reduce((b, q, k) => (q.across * sign < it.outline[b].across * sign ? k : b), 0);
+        for (let k = 0; k < m; k++) { const kk = (startK + k) % m; if (it.outline[kk].across * sign > thr) arcPts.push(path[kk]); }
+        if (arcPts.length > 3) wire(S, arcPts, { radius: 1, section: [t / 2, h / 2], up: radialAt(it.phi), power: 4, sides: 16 });
       }
     }
-  } else if (flat) {
+  } else if (style === 'bead') {
     // Bead set: the stones sit in the band, each held by small beads where it meets its neighbours.
-    const surfaceR = R + tb;
     const beadR = clamp(0.17 * d, 0.16, 0.42);
-    for (const j of [...junctions, ...ends]) {
-      for (const z of rowZ) {
-        const zz = rows === 2 ? z : prongZ(j, beadR);
-        for (const side of rows === 2 ? [1] : [-1, 1]) bead(S, at(j.phi, surfaceR + beadR * 0.25, rows === 2 ? zz : side * zz), beadR, 6);
-      }
-    }
-    if (rows === 2) {
-      // Beads either side of the double row's outer edges.
-      for (const it of items) for (const side of [-1, 1]) bead(S, at(it.phi, surfaceR + beadR * 0.2, side * (mainAcross + 0.2)), beadR * 0.8, 6);
-    }
-    if (halo) {
-      // A ring of tiny stones round each stone, in a fine collar of beads.
-      for (const it of items) {
-        if (it.kind !== 'main') continue;
-        const ringPts = it.outline.map((q) => ({ along: q.along + q.nAlong * (micro / 2 + 0.1), across: q.across + q.nAcross * (micro / 2 + 0.1) }));
-        let len = 0;
-        for (let k = 0; k < ringPts.length; k++) { const a = ringPts[k], b = ringPts[(k + 1) % ringPts.length]; len += Math.hypot(b.along - a.along, b.across - a.across); }
-        const count = Math.max(6, Math.floor(len / (micro + 0.08)));
-        const stepLen = len / count;
-        let acc = 0, next = 0, placed = 0;
-        for (let k = 0; k < ringPts.length && placed < count; k++) {
-          const a = ringPts[k], b = ringPts[(k + 1) % ringPts.length];
-          const seg = Math.hypot(b.along - a.along, b.across - a.across);
-          while (next <= acc + seg && placed < count) {
-            const f = (next - acc) / Math.max(seg, 1e-9);
-            const pa = a.along + (b.along - a.along) * f, pc = a.across + (b.across - a.across) * f;
-            const phi = it.phi + pa / Rg;
-            const micr = makeItem('dot', 'round', micro, it.gem === o.stoneColour2 && o.pattern === 'two-colour' ? o.stoneColour : 'diamond', false);
-            placeStone(micr, phi, pc, R + tb - cut('round-accent').top * micro * 0.4);
-            placed++; next += stepLen;
-          }
-          acc += seg;
-        }
-      }
+    for (const j of allJunctions) {
+      const zz = prongZ(j, beadR);
+      for (const side of [-1, 1]) bead(S, at(j.phi, R + tb + beadR * 0.25, side * zz), beadR, 6);
     }
   }
 
+  /** A floor between the walls under a stone, with a round opening under its culet. */
+  function floorWithOpening(it, zw, thick) {
+    const halfAlong = (it.back + it.front + gap) / 2 + 0.02;
+    const hole = Math.min(it.across, it.back + it.front) * 0.3;
+    const N = 48;
+    const ray = (k) => {
+      const a = (k / N) * TAU, ca = Math.cos(a), sa = Math.sin(a);
+      // Where the ray leaves the cell (a rectangle with softened corners).
+      const f = 1 / Math.max(Math.abs(ca) / halfAlong, Math.abs(sa) / zw) ** 1;
+      return { ca, sa, f };
+    };
+    const section = [[0, 0], [1, 0], [1, thick], [0, thick]];
+    solid(S, () => grid(S, N, section.length, (i, j) => {
+      const { ca, sa, f } = ray(i);
+      const [t, u] = section[j];
+      const rr = hole + (f - hole) * t;
+      return at(it.phi + (ca * rr) / (R + u), R + u, sa * rr);
+    }, { wrapRows: true, wrapCols: true }));
+  }
+
   // ── Weights, carats, specs ──
-  const metalVolume = { [o.metal]: baseVolume.volume };
+  const metalVolume = { [o.metal]: baseVolume };
   metalVolume[settingMetal] = (metalVolume[settingMetal] ?? 0) + S.volume;
   const metals = Object.entries(metalVolume).filter(([, v]) => v > 0).map(([metal, v]) => ({ metal, label: metalLabel(metal, o.karat), grams: round(gramsOf(v, metal, o.karat)) }));
   const stones = [...groups.values()];
+  const caratsOfGroup = (g) => g.matrices.reduce((c, m) => c + caratsOf(g.cut, Math.hypot(m[0], m[1], m[2]), GEMS[g.gem]?.density ?? GEMS.diamond.density), 0);
   const stoneCount = stones.reduce((s, g) => s + g.matrices.length, 0);
-  const carats = stones.reduce((s, g) => s + g.matrices.reduce((c, m) => c + caratsOf(g.cut, Math.hypot(m[0], m[1], m[2]), GEMS[g.gem]?.density ?? GEMS.diamond.density), 0), 0);
-  const mainCount = items.filter((it) => it.kind === 'main').length * rows;
-  // Carats by gem and by size (main stones and the small ones between), for pricing each kind.
+  const carats = stones.reduce((s, g) => s + caratsOfGroup(g), 0);
+  const mainCount = items.filter((it) => it.kind === 'main').length * rowZ.length;
+  // Carats by gem and by size (main stones and the small ones round or between them), for pricing each kind.
   const byGem = new Map();
   for (const g of stones) {
-    const kind = g.role === 'accent' && g.matrices.length && Math.hypot(g.matrices[0][0], g.matrices[0][1], g.matrices[0][2]) < d * 0.8 ? 'small' : 'main';
+    const size = g.matrices.length ? Math.hypot(g.matrices[0][0], g.matrices[0][1], g.matrices[0][2]) : 0;
+    const kind = g.role === 'accent' && size < d * 0.8 && style !== 'three-row' ? 'small' : 'main';
     const k = `${g.gem}|${kind}`;
     const e = byGem.get(k) ?? { gem: g.gem, kind, count: 0, carats: 0 };
     e.count += g.matrices.length;
-    e.carats += g.matrices.reduce((c, m) => c + caratsOf(g.cut, Math.hypot(m[0], m[1], m[2]), GEMS[g.gem]?.density ?? GEMS.diamond.density), 0);
+    e.carats += caratsOfGroup(g);
     byGem.set(k, e);
   }
 
   const Rtop = Rg + crown + 0.1;
-  const width = Math.max(Wb, rows * mainAcross + (style === 'channel' || style.endsWith('cut') || style === 'french' || style === 'fishtail' ? 2 * wall : 0.4));
-  const uvSize = [TAU * (R + tb), Wb];
-  const parts = [
-    { geometry: zones.base.finish(), metal: o.metal, finish: o.finish, uvSize },
-    { geometry: zones.inner.finish(), metal: o.metal, finish: 'polished', inner: true, uvSize: [TAU * R, Wb] },
-  ];
+  // Width: as far across as any metal or stone reaches.
+  let zMax = 0;
+  for (const m of [zones.base, zones.inner, S]) for (let k = 2; k < m.p.length; k += 3) zMax = Math.max(zMax, Math.abs(m.p[k]));
+  for (const z of rowZ) zMax = Math.max(zMax, Math.abs(z) + mainAcross / 2);
+  const width = 2 * zMax;
+  const innerArc = shankArc ? shankArc[1] - shankArc[0] : TAU;
+  const parts = [];
+  if (zones.base.count) parts.push({ geometry: zones.base.finish(), metal: o.metal, finish: o.finish, uvSize: [innerArc * (R + shank.t), shank.W] });
+  if (zones.inner.count) parts.push({ geometry: zones.inner.finish(), metal: o.metal, finish: 'polished', inner: true, uvSize: [innerArc * R, shank.W] });
   if (S.count) parts.push({ geometry: S.finish(), metal: settingMetal, finish: 'polished' });
 
   return {
@@ -558,66 +771,83 @@ export function buildEternity(input = {}) {
     stones,
     specs: {
       kind: 'eternity',
-      style, styleLabel: ETERNITY_STYLES[style].label,
-      shape: o.shape, stoneSize: d, orientation: elongated(shapeKey) ? o.orientation : null,
+      style, styleLabel: info.label,
+      shape: o.shape, shape2: o.pattern === 'two-shapes' ? o.shape2 : null, stoneSize: d,
+      orientation: style !== 'slanted' && (orientable(o.shape) || (o.pattern === 'two-shapes' && orientable(o.shape2))) ? o.orientation : null,
       coverage: o.coverage, pattern: o.pattern,
       width: round(width), thickness: round(Rtop - R), size: o.size,
       metals, grams: round(metals.reduce((s, m) => s + m.grams, 0)), karat: o.karat,
       finishes: [o.finish], grooves: 0,
       stones: { count: stoneCount, main: mainCount, carats: round(carats), gem: o.stoneColour, byGem: [...byGem.values()].map((e) => ({ ...e, carats: round(e.carats) })) },
-      engraving: String(o.engraving ?? '').trim(),
+      engravable: zones.inner.count > 0,
+      engraving: zones.inner.count > 0 ? String(o.engraving ?? '').trim() : '',
     },
     frame: { floor: -Rtop, radius: Rtop, inner: R, width, shadowReach: 0.4 },
   };
 }
 
-/** Where a basket's prongs go on a stone: its four diagonals, or its points. */
-function prongDirections(it) {
-  switch (it.key) {
-    case 'marquise': return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, c]) => (it.ns ? [a, c] : [c, a]));
-    case 'pear': case 'heart': {
-      const tip = it.flip ? -1 : 1;
-      const p = it.ns ? [[tip, 0], [-tip, 0.8], [-tip, -0.8]] : [[0, tip], [0.8, -tip], [-0.8, -tip]];
-      return it.key === 'heart' ? [...p, it.ns ? [0, 1] : [1, 0], it.ns ? [0, -1] : [-1, 0]].slice(0, 3) : p;
-    }
-    case 'trillion': return it.ns ? [[it.flip ? -1 : 1, 0], [it.flip ? 1 : -1, 1], [it.flip ? 1 : -1, -1]] : [[0, it.flip ? -1 : 1], [1, it.flip ? 1 : -1], [-1, it.flip ? 1 : -1]];
-    default: return [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+/** Where a stone's own prongs go, as directions in its frame [x, z] (z: its length, a pear's point). */
+function prongDirections(key) {
+  switch (key) {
+    case 'marquise': return [[0, 1], [0, -1], [1, 0], [-1, 0]];
+    case 'pear': return [[0, 1], [0.8, -0.6], [-0.8, -0.6]];
+    case 'heart': return [[0, -1], [0.85, 0.45], [-0.85, 0.45]];
+    case 'trillion': return [[0, 1], [0.87, -0.5], [-0.87, -0.5]];
+    default: return [[0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]];
   }
 }
 
 /**
- * The base band: a rounded cross-section Wb wide and tb thick, its inside gently domed (comfort
- * fit). The outside and sides go in zones.base, the inside in zones.inner (for the engraving).
- * Returns its volume (by Pappus: area × path of its centroid).
+ * The plain band: a rounded cross-section W wide and t thick, its inside gently domed (comfort
+ * fit), all the way round or from φ0 to φ1 with flat ends. The outside and sides go in
+ * zones.base, the inside in zones.inner (for the engraving). Returns its volume (by Pappus).
  */
-function baseBand(zones, R, Wb, tb) {
-  const hw = Wb / 2, rr = Math.min(0.45, tb * 0.35, hw * 0.45);
-  const comfort = Math.min(0.18, tb * 0.15);
+function baseBand(zones, R, W, t, arc = null) {
+  const hw = W / 2, rr = Math.min(0.45, t * 0.35, hw * 0.45);
+  const comfort = Math.min(0.18, t * 0.15);
   // Outer run: from the inside's left edge, up the side, over the top, down the right side.
   const outer = [];
-  const arcPts = (cx, cy, a0, a1, n) => Array.from({ length: n + 1 }, (_, k) => { const a = a0 + ((a1 - a0) * k) / n; return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]; });
+  const arcPts = (cx, cy, a0, a1, m) => Array.from({ length: m + 1 }, (_, k) => { const a = a0 + ((a1 - a0) * k) / m; return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]; });
   outer.push([-hw, 0]);
-  outer.push(...arcPts(-hw + rr, tb - rr, Math.PI, Math.PI / 2, 6));
-  outer.push(...arcPts(hw - rr, tb - rr, Math.PI / 2, 0, 6));
+  outer.push(...arcPts(-hw + rr, t - rr, Math.PI, Math.PI / 2, 6));
+  outer.push(...arcPts(hw - rr, t - rr, Math.PI / 2, 0, 6));
   outer.push([hw, 0]);
   const inner = Array.from({ length: 25 }, (_, k) => { const s = 1 - (2 * k) / 24; return [s * hw, -comfort * (1 - s * s)]; });
-  const segments = 360;
+  const [a0, a1] = arc ?? [0, TAU];
+  const segments = Math.max(24, Math.round((360 * (a1 - a0)) / TAU));
+  const rowsN = arc ? segments + 1 : segments;
+  const phiAt = (i) => a0 + ((a1 - a0) * i) / segments;
   const place = (phi, [v, u]) => at(phi, R + u, v);
-  grid(zones.base, segments, outer.length, (i, j) => place((i / segments) * TAU, outer[j]), { wrapRows: true, uv: (i, j) => [i / segments, (outer[j][0] + hw) / Wb] });
-  grid(zones.inner, segments, inner.length, (i, j) => place((i / segments) * TAU, inner[j]), { wrapRows: true, uv: (i, j) => [i / segments, (inner[j][0] + hw) / Wb] });
+  grid(zones.base, rowsN, outer.length, (i, j) => place(phiAt(i), outer[j]), { wrapRows: !arc, uv: (i, j) => [i / segments, (outer[j][0] + hw) / W] });
+  grid(zones.inner, rowsN, inner.length, (i, j) => place(phiAt(i), inner[j]), { wrapRows: !arc, uv: (i, j) => [i / segments, (inner[j][0] + hw) / W] });
   orient(zones.base, 1);
   orient(zones.inner, -1);
   // Area of the closed loop (outer, then inner back across), and its centroid's height.
-  const loop = [...outer, ...inner.slice(1, -1)];
+  const loopPts = [...outer, ...inner.slice(1, -1)];
   let A = 0, cy = 0;
-  for (let k = 0; k < loop.length; k++) {
-    const [x0, y0] = loop[k], [x1, y1] = loop[(k + 1) % loop.length];
+  for (let k = 0; k < loopPts.length; k++) {
+    const [x0, y0] = loopPts[k], [x1, y1] = loopPts[(k + 1) % loopPts.length];
     const c = x0 * y1 - x1 * y0;
     A += c; cy += (y0 + y1) * c;
   }
   A /= 2;
-  const centroid = A ? cy / (6 * A) : tb / 2;
-  return { volume: Math.abs(A) * TAU * (R + centroid) };
+  const centroid = A ? cy / (6 * A) : t / 2;
+  if (arc) {
+    // Flat ends: the cross-section filled, facing away from the band.
+    for (const [phi, sign] of [[a0, -1], [a1, 1]]) {
+      const nrm = vec.scale(tangentAt(phi), sign);
+      const mid = place(phi, [0, centroid]);
+      const c = zones.base.vertex(mid, nrm);
+      const ids = loopPts.map((p) => zones.base.vertex(place(phi, p), nrm));
+      for (let k = 0; k < ids.length; k++) {
+        const a = ids[k], b = ids[(k + 1) % ids.length];
+        const pa = place(phi, loopPts[k]), pb = place(phi, loopPts[(k + 1) % ids.length]);
+        const facing = vec.dot(vec.cross(vec.sub(pa, mid), vec.sub(pb, mid)), nrm);
+        if (facing >= 0) zones.base.tri(c, a, b); else zones.base.tri(c, b, a);
+      }
+    }
+  }
+  return Math.abs(A) * (a1 - a0) * (R + centroid);
 }
 
 /** Points a surface's normals outwards from the finger (sign 1) or towards it (sign −1). */

@@ -281,17 +281,20 @@ function featherTexture() {
  * reflections: rich gold rather than flat colour.
  */
 export const PHOTO_STUDIO = {
-  top: 1.4, horizon: 0.07, floor: 0.7, edge: 0.55,
+  // The horizon is the studio's walls: lit enough that a ring's sides and profile, which face
+  // them, read as bright metal (not black), yet darker than the lights, for contrast.
+  top: 1.6, horizon: 0.36, floor: 0.85, edge: 0.55,
   // direction, half size across and along (sine of the angle), brightness: long, narrow soft
   // lights, as photographers use for polished metal, so every curve carries a clean highlight.
   lights: [
     [[0, 1, 0.08], [0.45, 0.45], 3.2],
-    [[-1, 0.25, 0.45], [0.11, 0.65], 7],
-    [[1, 0.2, -0.3], [0.11, 0.65], 6.5],
+    [[-1, 0.25, 0.45], [0.16, 0.65], 7],
+    [[1, 0.2, -0.3], [0.16, 0.65], 6.5],
     [[0.25, 0.35, 1], [0.5, 0.11], 5],
     [[0, 0.22, -1], [0.65, 0.08], 4],
     [[-0.8, -0.15, -0.9], [0.3, 0.08], 2.5],
     [[0.9, -0.1, 0.6], [0.09, 0.4], 3],
+    [[1, 0.05, 0.25], [0.1, 0.5], 3],
   ],
   size: 1024,
 };

@@ -13,7 +13,7 @@
  *
  * The pages talk to the API on the same address, so they carry no key: the store is fixed here.
  */
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import rateLimit from '@fastify/rate-limit';
@@ -131,11 +131,12 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
     const { file } = request.params as { file: string };
     assets ??= new Set(await readdir(join(site.dir, 'assets')).catch(() => []));
     if (!assets.has(file) || !TYPES[extname(file)]) return reply.status(404).type('text/plain').send('Not found.');
-    return reply
-      .header('cache-control', 'public, max-age=3600')
-      .header('x-content-type-options', 'nosniff')
-      .type(TYPES[extname(file)]!)
-      .send(await readFile(join(site.dir, 'assets', file)));
+    // Checked on every visit (an unchanged file is a short 304), so a deploy shows at once.
+    const body = await readFile(join(site.dir, 'assets', file));
+    const etag = `"${createHash('sha1').update(body).digest('hex')}"`;
+    reply.header('cache-control', 'no-cache').header('etag', etag).header('x-content-type-options', 'nosniff');
+    if (request.headers['if-none-match'] === etag) return reply.status(304).send();
+    return reply.type(TYPES[extname(file)]!).send(body);
   });
 
   // ── The storefront API for this store ──

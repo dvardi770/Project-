@@ -6,9 +6,10 @@
  * photos (Setting.live).
  * Only these files are served; nothing else in the folder.
  */
+import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppDeps } from '../common/context';
 
 const PAGES = new Set(['ring-builder.html', 'band-builder.html', 'viewer.html']);
@@ -20,7 +21,16 @@ export async function builderRoutes(app: FastifyInstance, deps: AppDeps): Promis
   let engineFiles: Set<string> | null = null;
   const engine = async () => (engineFiles ??= new Set((await readdir(join(dir, 'engine')).catch(() => [])).filter((f) => f.endsWith('.mjs'))));
 
-  const headers = { 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin' };
+  // Browsers check for a newer copy on every visit (no-cache with an ETag: unchanged files come back
+  // as a short 304), so a deploy reaches everyone at once: the pages and their engine modules can
+  // never mix versions or keep showing an earlier look.
+  const headers = { 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin' };
+  const send = (request: FastifyRequest, reply: FastifyReply, type: string, body: string | Buffer, extra: Record<string, string> = {}) => {
+    const etag = `"${createHash('sha1').update(body).digest('hex')}"`;
+    reply.headers({ ...headers, ...extra, etag });
+    if (request.headers['if-none-match'] === etag) return reply.status(304).send();
+    return reply.type(type).send(body);
+  };
 
   app.get('/builder/:page', async (request, reply) => {
     const { page } = request.params as { page: string };
@@ -36,12 +46,12 @@ export async function builderRoutes(app: FastifyInstance, deps: AppDeps): Promis
       // Always light: browsers that darken pages on their own leave a page marked "only light" alone.
       body = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<meta name="color-scheme" content="only light">\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
     }
-    return reply.headers(headers).type('text/html; charset=utf-8').send(body);
+    return send(request, reply, 'text/html; charset=utf-8', body);
   });
 
   app.get('/builder/engine/:file', async (request, reply) => {
     const { file } = request.params as { file: string };
     if (!(await engine()).has(file)) return reply.status(404).type('text/plain').send('Not found.');
-    return reply.headers({ ...headers, 'access-control-allow-origin': '*' }).type('text/javascript; charset=utf-8').send(await readFile(join(dir, 'engine', file)));
+    return send(request, reply, 'text/javascript; charset=utf-8', await readFile(join(dir, 'engine', file)), { 'access-control-allow-origin': '*' });
   });
 }

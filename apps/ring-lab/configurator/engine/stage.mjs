@@ -326,7 +326,10 @@ function studioMaps(renderer, { soft = false } = {}) {
     return rt;
   };
   const metalCube = soft
-    ? make({ top: 1.25, mid: 0.42, low: 0.6, keys: [3.2, 5.6, 5.0, 2.8, 4.0, 2.8], spark: 5, flag: 0.04, size: 512 })
+    // As in a jeweller's light tent: a bright top and a white table, darker walls between. Polished
+    // metal shows bright highlights beside deep reflections, so gold reads rich rather than flat
+    // (with an even grey room, a thin shank reflected the same mid-tone everywhere).
+    ? make({ top: 2.0, mid: 0.15, low: 0.8, keys: [4, 7, 6, 3.5, 5, 3.5], spark: 5, flag: 0.02, size: 512 })
     : make({ top: 1.3, mid: 0.58, low: 0.72, keys: [2.8, 5.2, 4.4, 2.2, 3.6, 2.4], spark: 7, flag: 0.2, size: 512 });
   // The stones' studio is darker than the metal's, with bright lights and many small ones: dark
   // facets beside bright ones (a diamond's contrast), sparkle, and fire from the small lights.
@@ -363,7 +366,8 @@ function normalTexture(size, height, strength) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.NoColorSpace;
-  t.anisotropy = 4;
+  // Brush lines seen at a glancing angle: full anisotropic filtering, so they never turn into moiré.
+  t.anisotropy = 16;
   return t;
 }
 

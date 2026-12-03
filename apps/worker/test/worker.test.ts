@@ -267,6 +267,16 @@ describe.skipIf(!url)('worker jobs', () => {
       expect(await latest('SILVER')).toBeCloseTo(30.5, 3);
     });
 
+    it('asks a price service at most every 20 hours, however often the worker starts', async () => {
+      const fetchMock = vi.fn(async () => json({ success: true, base: 'USD', rates: { USDXAU: 2440, USDXPT: 990, USDXPD: 1000, USDXAG: 31 } }));
+      const source = { provider: 'metalpriceapi' as const, apiKey: 'key-1' };
+      expect(await runMetalPrices({ db, log: quiet, source, fetch: fetchMock as unknown as typeof fetch })).toEqual({ saved: [] });
+      expect(fetchMock).not.toHaveBeenCalled();
+      const later = Date.now() + 21 * 3_600_000;
+      expect((await runMetalPrices({ db, log: quiet, source, fetch: fetchMock as unknown as typeof fetch, now: () => later })).saved).toHaveLength(4);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it('asks goldapi for each metal with the key in its header', async () => {
       const asked: string[] = [];
       const fetchMock = vi.fn(async (url: string, init: RequestInit) => {

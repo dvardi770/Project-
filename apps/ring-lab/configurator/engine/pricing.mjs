@@ -29,9 +29,14 @@ export const PRICE_LIST = {
   accentPerCarat: { diamond: 1600, lab: 420, moissanite: 300, emerald: 1300, sapphire: 1100, ruby: 1400, pinkdiamond: 9000, yellowsapphire: 700, tanzanite: 500 },
   // Making the piece, and setting each small stone.
   making: { ring: 340, band: 160, perAccent: 9, engraving: 45, twoTone: 70, finish: 25, groove: 20 },
+  // Extra work for some eternity settings (per band), on top of setting each stone.
+  eternity: {
+    scalloped: 60, 'u-prong': 70, basket: 80, 'prong-bar': 60, bezel: 140, halo: 180, 'pave-gallery': 160, 'hidden-halo': 220,
+    slanted: 90, 'double-row': 120, 'three-row': 200, french: 80, channel: 70, fishtail: 90, bar: 70, 'half-bezel': 100,
+  },
   // Extra work for some heads and shanks.
-  heads: { halo: 220, 'hidden-halo': 160, 'secret-halo': 240, bezel: 90, 'secret-bezel': 110, tulip: 120 },
-  shanks: { twist: 90, braided: 140, fluted: 80, cathedral: 60, 'cathedral-pave': 90, channel: 120, 'french-pave': 110, 'u-pave': 110, 'knife-edge-pave': 80 },
+  heads: { halo: 220, 'double-halo': 380, 'hidden-halo': 160, 'secret-halo': 240, bezel: 90, 'secret-bezel': 110, tulip: 120, 'double-prong': 60, 'claw-prong': 40, compass: 30 },
+  shanks: { twist: 90, braided: 140, fluted: 80, cathedral: 60, 'cathedral-pave': 90, channel: 120, 'french-pave': 110, 'u-pave': 110, 'knife-edge-pave': 80, 'knife-edge': 40, 'tapered-pave': 90, 'half-pave': 60 },
 };
 
 const round = (x) => Math.round(x);
@@ -72,6 +77,30 @@ export function priceBand(specs, { list = PRICE_LIST } = {}) {
   if (specs.finishes.some((f) => f !== 'polished')) making += list.making.finish;
   if (specs.grooves) making += list.making.groove * specs.grooves;
   lines.push({ key: 'making', label: 'Making and finishing', amount: round(making) });
+  if (specs.engraving) lines.push({ key: 'engraving', label: `Engraving “${specs.engraving}”`, amount: list.making.engraving });
+  return { lines, total: lines.reduce((s, l) => s + l.amount, 0), currency: list.currency };
+}
+
+/**
+ * Price breakdown of an eternity band (specs from eternity.mjs). Every kind of stone is priced by
+ * its own gem, and bigger stones cost more a carat: the accent price at 0.05 ct each, rising with
+ * the size of each stone.
+ */
+export function priceEternity(specs, { list = PRICE_LIST } = {}) {
+  const lines = [];
+  const metal = specs.metals.reduce((s, m) => s + m.grams * list.metalPerGram[m.metal === 'platinum' ? 'platinum' : specs.karat], 0);
+  lines.push({ key: 'metal', label: specs.metals.map((m) => `${m.grams.toFixed(1)} g ${metalLabel(m.metal, specs.karat)}`).join(' + '), amount: round(metal) });
+  for (const g of specs.stones.byGem ?? [{ gem: specs.stones.gem, kind: 'main', count: specs.stones.count, carats: specs.stones.carats }]) {
+    if (!g.count) continue;
+    const each = g.carats / g.count;
+    const perCarat = (list.accentPerCarat[g.gem] ?? list.accentPerCarat.diamond) * Math.max(1, (each / 0.05) ** 0.35);
+    const name = (GEMS[g.gem]?.label ?? 'Diamond').toLowerCase();
+    lines.push({ key: `stones-${g.gem}-${g.kind}`, label: `${g.count} × ${name}${g.kind === 'small' ? ' (small)' : ''}, ${g.carats.toFixed(2)} ct`, amount: round(g.carats * perCarat) });
+  }
+  let making = list.making.band + (list.eternity[specs.style] ?? 0) + specs.stones.count * list.making.perAccent;
+  if (specs.metals.length > 1) making += list.making.twoTone;
+  if (specs.finishes.some((f) => f !== 'polished')) making += list.making.finish;
+  lines.push({ key: 'making', label: 'Making and setting', amount: round(making) });
   if (specs.engraving) lines.push({ key: 'engraving', label: `Engraving “${specs.engraving}”`, amount: list.making.engraving });
   return { lines, total: lines.reduce((s, l) => s + l.amount, 0), currency: list.currency };
 }

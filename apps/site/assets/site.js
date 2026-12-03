@@ -100,7 +100,7 @@
       .then(function (quotes) {
         quotes.forEach(function (r) {
           var details = Object.assign({}, r.q.properties);
-          if (r.x.who) details.For = r.x.who === 'her' ? "Women's" : "Men's";
+          if (r.x.who && quotes.length > 1) details.For = r.x.who === 'her' ? "Women's" : "Men's";
           add({ type: 'custom', kind: r.x.kind, design: r.x.design, title: r.q.title, price: r.q.price, details: details });
         });
         reply(true, quotes.length > 1 ? 'Both rings are in your bag' : 'Added to your bag');

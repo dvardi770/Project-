@@ -371,7 +371,10 @@ that off), so a single Render service runs both.
 - **metal-prices** saves the day's gold, platinum, palladium and silver prices (USD per troy ounce) from
   `METAL_PRICE_PROVIDER`: `metalpriceapi` or `goldapi` (with `METAL_PRICE_API_KEY`; both written from the
   services' published descriptions, not tried with a real account), or `manual`
-  (`METAL_PRICES_USD_PER_OUNCE`). A price outside a plausible range is refused. Daily by default.
+  (`METAL_PRICES_USD_PER_OUNCE`). A price outside a plausible range is refused. Daily by default, and a
+  price service is asked at most every 20 hours however often the worker starts (a server that sleeps
+  when idle starts it many times a day), so a free plan's monthly requests last: `metalpriceapi` takes
+  one request a day, `goldapi` four (one per metal).
 - **platform-charges** bills fees on sales and made-to-order work (see Billing setup).
 - **cad-shop** (every minute) prepares the 3D of rings added to the shop from the design library and
   keeps their prices on the metal price (see From the library to the shop).
@@ -406,13 +409,14 @@ chosen metal with the chosen stone set in it. Real photos always take precedence
 `apps/ring-lab/configurator` has two live 3D builders that make every part from measurements, so any
 choice fits any other without CAD files (see the ring lab's README):
 
-- **Ring builder** (`ring-builder.html`): 7 centre-stone shapes, carat 0.5–3, 9 gems, 8 heads (prong,
-  halo, hidden and secret halos, bezels, tulip), 16 shanks (pavé, cathedral, twist, braided, channel…),
+- **Ring builder** (`ring-builder.html`): 10 centre-stone shapes, carat 0.5–3, 13 gems, 13 heads (halo,
+  double halo, 4 and 6 prong, compass, double prong, claw, hidden and secret halos, bezels, tulip, three
+  stone), 21 shanks (pavé, tapered, knife edge, bold, cathedral, twist, braided, channel…),
   separate head and shank metals, accent stones and ring size. It shows total carats and grams of metal
   and prices them with a breakdown.
-- **Band builder** (`band-builder.html`): her and his rings, designed together or separately, in four
-  steps: profile, width, thickness, shape and size; metals (two-tone layouts) and finishes (polished,
-  satin, matte, hammered); diamonds; engraving inside, shown in 3D.
+- **Band builder** (`band-builder.html`): one band, every option on one scrolling page: profile, width,
+  thickness, shape and size; metals (two-tone layouts) and finishes (polished, satin, matte, hammered);
+  diamonds; engraving inside, shown in 3D.
 
 Both keep the design in the link (share), work embedded (`?embed`), and hand the design, specs and price
 to the store page with a `ring-builder:add-to-cart` / `band-builder:add-to-cart` event (and

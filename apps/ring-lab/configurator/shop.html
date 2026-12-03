@@ -1,0 +1,1369 @@
+<title>Atelier Jewelry Shop</title>
+<meta name="description" content="A sample fine-jewellery shop: engagement rings, wedding bands and eternity bands, each made to order and shaped live in 3D.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="color-scheme" content="only light">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Jost:wght@400;500&display=swap">
+<style>
+/* VOICE  a fine-jewellery boutique: hushed, exact, generous with air
+   IDEA   a jeweller's display case: pieces rest in white wells on a blush velvet tray; open one and it comes to the bench, large, with every part of it adjustable
+   PICTURE the piece itself, live in 3D, as large as the screen allows
+   COLOUR white, near-black ink, blush velvet #f2e4df, one garnet #7b1e33 for marks that matter
+   TYPE   Cormorant Garamond for names and prices, Jost for everything you touch
+   LAYOUT laptop: catalogue is a velvet band of cards; a piece opens with the 3D left and one long menu right. Phone: 3D on top, menu scrolls below, price fixed at the bottom */
+:root { color-scheme: only light; --bg: #ffffff; --ink: #161314; --muted: #6b6260; --faint: #a1979a; --line: #ebe3e0; --hover: #cbbfbb; --tray: #ffffff; --tray-ink: #6b6260; --garnet: #7b1e33; --head: 64px; --tabs: 0px; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 16px/1.5 Jost, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--bg); z-index: 30; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.serif { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 500; }
+.gutter { padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); }
+
+/* Header */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; height: var(--head); background: var(--bg); border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.mark { font: italic 500 30px/1 "Cormorant Garamond", Georgia, serif; letter-spacing: .01em; color: var(--ink); text-decoration: none; justify-self: start; }
+.nav { display: flex; gap: clamp(14px, 3vw, 36px); }
+.nav a { color: var(--muted); text-decoration: none; font-size: 15px; padding: 20px 0 18px; border-bottom: 1.5px solid transparent; white-space: nowrap; }
+.nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
+.nav a:hover { color: var(--ink); }
+.nav .short { display: none; }
+.bagbtn { justify-self: end; border: 0; background: none; display: inline-flex; align-items: center; gap: 8px; font-size: 15px; padding: 8px 0; }
+.bagbtn b { min-width: 22px; height: 22px; border-radius: 11px; background: var(--ink); color: #fff; font: 500 12px/22px Jost, sans-serif; text-align: center; padding: 0 6px; }
+.bagbtn b.zero { background: var(--line); color: var(--muted); }
+
+/* Catalogue: a velvet tray of white wells */
+.tray { background: var(--tray); min-height: calc(100svh - var(--head)); padding-block: clamp(26px, 4vw, 56px) 64px; }
+.tray-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px 40px; align-items: end; max-width: 1240px; margin: 0 auto 28px; }
+.tray h1 { font: 500 clamp(36px, 5vw, 52px)/1.05 "Cormorant Garamond", Georgia, serif; letter-spacing: -.01em; margin: 0 0 8px; }
+.tray-head p { margin: 0; color: var(--tray-ink); max-width: 46ch; }
+.seg { display: inline-flex; border: 1px solid var(--ink); margin-bottom: 18px; }
+.seg a { padding: 8px 18px; font-size: 14px; color: var(--ink); text-decoration: none; }
+.seg a[aria-current="page"] { background: var(--ink); color: #fff; }
+.filters { display: grid; gap: 10px; justify-items: end; }
+.filter { display: flex; align-items: center; gap: 10px; }
+.filter > span { font-size: 13px; color: var(--tray-ink); white-space: nowrap; }
+.mini { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.mini button { width: 38px; height: 38px; border: 1px solid transparent; background: transparent; display: grid; place-items: center; color: var(--tray-ink); border-radius: 50%; padding: 0; }
+.mini button:hover { background: rgba(255,255,255,.6); }
+.mini button[aria-checked="true"] { background: #fff; border-color: var(--ink); color: var(--ink); }
+.mini svg { width: 26px; height: 26px; }
+.mini i { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.14); }
+.grid { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(12px, 2vw, 24px); }
+.card { display: flex; flex-direction: column; color: var(--ink); text-decoration: none; border: 1px solid var(--line); padding: 12px 14px 16px; transition: border-color .2s; }
+.card:hover, .card:focus-visible { border-color: var(--ink); }
+.well { aspect-ratio: 1; background: #fff; display: grid; place-items: center; overflow: hidden; }
+.well img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.well .wait { width: 34%; aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--line); animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(.82); opacity: .5; } }
+.card .nm { font: 500 23px/1.15 "Cormorant Garamond", Georgia, serif; margin-top: 12px; }
+.card .ln { font-size: 14px; color: var(--tray-ink); }
+.card .pr { font-size: 14px; margin-top: 4px; white-space: nowrap; }
+.small { font-size: 13px; color: var(--tray-ink); max-width: 1240px; margin: 28px auto 0; }
+
+/* Product: the piece on the bench, its whole menu beside it */
+.product { display: grid; grid-template-columns: minmax(0, 1fr) 470px; }
+.stage-wrap { position: sticky; top: calc(var(--head) + env(safe-area-inset-top, 0px)); height: calc(100svh - var(--head) - env(safe-area-inset-top, 0px)); background: #fff; border-right: 1px solid var(--line); }
+#stage { position: absolute; inset: 0; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); background: #fff; transition: opacity .4s; }
+.loading[hidden] { display: grid; opacity: 0; pointer-events: none; }
+.tools { position: absolute; right: 14px; top: 14px; display: grid; gap: 8px; }
+.tool { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.9); display: grid; place-items: center; color: var(--ink); padding: 0; }
+.tool:hover, .tool[aria-expanded="true"] { border-color: var(--ink); }
+.settings { position: absolute; right: 64px; top: 14px; width: 230px; background: #fff; border: 1px solid var(--ink); padding: 14px; font-size: 14px; z-index: 3; }
+.settings[hidden] { display: none; }
+.settings h3 { margin: 0 0 6px; font: 500 13px Jost, sans-serif; color: var(--muted); }
+.settings .pills { margin-bottom: 12px; }
+.views { position: absolute; left: 14px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 190px); }
+.views button { border: 1px solid var(--line); background: rgba(255,255,255,.9); padding: 5px 12px; font-size: 13px; }
+.views button:hover { border-color: var(--ink); }
+.zoom { position: absolute; right: 16px; bottom: 16px; width: 140px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.side { display: flex; flex-direction: column; min-height: calc(100svh - var(--head)); }
+.steps + main, .steps { flex: none; }
+.pair-tabs { position: sticky; top: calc(var(--head) + env(safe-area-inset-top, 0px)); z-index: 6; background: #fff; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; border-bottom: 1px solid var(--line); height: 50px; }
+.pair-tabs[hidden] { display: none; }
+.ptab { border: 0; background: none; height: 100%; font-size: 15px; color: var(--faint); border-bottom: 1.5px solid transparent; }
+.ptab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.linkbtn { width: 46px; height: 32px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; color: var(--muted); padding: 0; }
+.linkbtn[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+.scroller { flex: 1; padding: 22px 28px 8px; }
+.crumbs { font-size: 14px; color: var(--muted); }
+.crumbs a { color: var(--muted); }
+.summary h1 { font: 500 44px/1.05 "Cormorant Garamond", Georgia, serif; letter-spacing: -.01em; margin: 6px 0 6px; }
+.summary p { margin: 0 0 6px; color: var(--muted); }
+.jump { position: static; background: #fff; display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); margin: 12px -28px 0; padding: 0 28px; }
+.jump button { flex: none; border: 0; background: none; padding: 12px 0 10px; font-size: 14px; color: var(--muted); white-space: nowrap; border-bottom: 1.5px solid transparent; }
+.jump button:hover { color: var(--ink); }
+.jump button[aria-current="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.grp { padding: 24px 0 26px; border-bottom: 1px solid var(--line); scroll-margin-top: calc(var(--head) + 12px); }
+.grp:last-child { border-bottom: 0; }
+.grp > header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.grp h2 { font: 500 28px/1.1 "Cormorant Garamond", Georgia, serif; margin: 0; }
+.grp .val { font-size: 14px; color: var(--muted); text-align: right; }
+.sub { margin-top: 18px; }
+.sub > h3 { margin: 0 0 9px; font: 500 14px/1.3 Jost, sans-serif; display: flex; justify-content: space-between; gap: 12px; }
+.sub > h3 small { font: 400 14px Jost, sans-serif; color: var(--muted); text-align: right; }
+.note { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px 4px; }
+.tile { border: 0; background: none; padding: 2px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; line-height: 1.2; text-align: center; }
+.tile .art { width: 56px; height: 56px; display: grid; place-items: center; border: 1px solid var(--line); background: #fff; color: var(--muted); overflow: hidden; }
+.tile .art svg { max-width: 48px; max-height: 40px; }
+.tiles.photo { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+.tiles.photo .art { width: 72px; height: 72px; }
+.tile .art img { width: 100%; height: 100%; object-fit: cover; }
+.tile:hover .art { border-color: var(--hover); }
+.tile[aria-checked="true"] { color: var(--ink); font-weight: 500; }
+.tile[aria-checked="true"] .art { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { height: 38px; padding: 0 15px; border: 1px solid var(--line); background: #fff; font-size: 14px; color: var(--ink); white-space: nowrap; }
+.pill:hover { border-color: var(--hover); }
+.pill[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: #fff; padding: 6px 11px; font-size: 13px; }
+.chip i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.chip[aria-checked="true"] { border-color: var(--ink); }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.swatch { border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); width: 62px; text-align: center; line-height: 1.2; }
+.swatch i { width: 32px; height: 32px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); outline: 1.5px solid transparent; outline-offset: 3px; }
+.swatch i.none { background: repeating-linear-gradient(135deg, #fff 0 5px, var(--line) 5px 6px); }
+.swatch:hover i { outline-color: var(--hover); }
+.swatch[aria-checked="true"] { color: var(--ink); font-weight: 500; }
+.swatch[aria-checked="true"] i { outline-color: var(--ink); }
+.rng { display: grid; gap: 2px; }
+.rng output { font-size: 14px; }
+.ends { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--faint); }
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; background: transparent; margin: 0; }
+input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--ink); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -9px; border-radius: 50%; background: #fff; border: 1.5px solid var(--ink); }
+input[type="range"]::-moz-range-track { height: 2px; background: var(--ink); }
+input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 1.5px solid var(--ink); }
+.measure { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; text-align: center; }
+.measure output { font: 500 34px/1 "Cormorant Garamond", Georgia, serif; }
+.measure small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.nudge { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 20px; line-height: 1; padding: 0; }
+.nudge:hover { border-color: var(--ink); }
+.ruler { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--faint); padding: 0 4px; }
+.toggle { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 14px; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--ink); }
+select, input[type="text"] { width: 100%; height: 46px; border: 1px solid var(--line); background: #fff; padding: 0 12px; font-size: 16px; border-radius: 0; }
+select:hover, input[type="text"]:hover { border-color: var(--hover); }
+.textrow { display: flex; align-items: center; gap: 10px; }
+.textrow small { color: var(--faint); font-size: 13px; flex: none; }
+.symbols { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.sym { width: 36px; height: 36px; border: 1px solid var(--line); background: #fff; font-size: 16px; padding: 0; }
+.fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 6px; }
+.font { border: 1px solid var(--line); background: #fff; padding: 9px 6px 7px; display: grid; gap: 2px; justify-items: center; overflow: hidden; }
+.font .sample { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.font small { color: var(--muted); font-size: 12px; }
+.font[aria-checked="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.preview { background: #faf6f4; display: grid; place-items: center; gap: 6px; padding: 12px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+.preview svg { width: 120px; height: 64px; }
+.buy { position: sticky; bottom: 0; z-index: 6; background: #fff; border-top: 1px solid var(--line); padding: 12px 28px calc(12px + env(safe-area-inset-bottom, 0px)); }
+.buy-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.price strong { font: 500 32px/1 "Cormorant Garamond", Georgia, serif; display: block; white-space: nowrap; }
+.price span { font-size: 13px; color: var(--muted); display: block; margin-top: 3px; }
+.primary { border: 0; background: var(--ink); color: #fff; height: 50px; padding: 0 26px; font-size: 15px; letter-spacing: .02em; white-space: nowrap; }
+.primary:hover { background: #000; }
+.links { display: flex; gap: 18px; margin-top: 8px; }
+.textlink { border: 0; background: none; padding: 0; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.breakdown { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; max-height: 30svh; overflow-y: auto; font-size: 13.5px; }
+.breakdown div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.breakdown div span:first-child { color: var(--muted); }
+.breakdown div span:last-child { white-space: nowrap; }
+.breakdown b { display: block; margin-top: 6px; font-weight: 500; }
+
+/* Bands menu */
+.dd { position: relative; display: flex; }
+.ddbtn { border: 0; background: none; font-size: 15px; color: var(--muted); padding: 20px 0 18px; border-bottom: 1.5px solid transparent; display: inline-flex; gap: 6px; align-items: center; }
+.ddbtn:hover, .ddbtn[aria-expanded="true"] { color: var(--ink); }
+.ddbtn.on { color: var(--ink); border-bottom-color: var(--ink); }
+.ddmenu { position: absolute; top: calc(100% + 1px); left: 50%; transform: translateX(-50%); background: #fff; border: 1px solid var(--ink); min-width: 200px; padding: 6px 0; z-index: 30; display: grid; }
+.ddmenu[hidden] { display: none; }
+.nav .ddmenu a { padding: 11px 18px; border: 0; color: var(--ink); white-space: nowrap; }
+.nav .ddmenu a:hover { background: #faf7f6; }
+/* The ring shop's steps: setting, diamond, review */
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); background: #fff; }
+.steps[hidden] { display: none; }
+.step { display: flex; gap: 10px; align-items: center; padding: 14px 12px 12px 0; color: var(--faint); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; min-width: 0; }
+.step b { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font: 500 12px Jost, sans-serif; }
+.step strong { display: block; font-weight: 500; font-size: 14px; color: inherit; }
+.step small { display: block; font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step[data-done] { color: var(--ink); }
+.step[aria-current="step"] { color: var(--ink); border-bottom-color: var(--garnet); }
+.step[aria-current="step"] b { background: var(--ink); color: #fff; border-color: var(--ink); }
+.eyebrow { font-size: 13px; color: var(--garnet); margin: 0 0 6px; }
+/* Diamonds */
+.dfilters { max-width: 1240px; margin: 0 auto 18px; display: grid; gap: 10px; }
+.drow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.drow > span { font-size: 13px; color: var(--muted); min-width: 82px; }
+.drow .mini { justify-content: flex-start; }
+.scrollx { overflow-x: auto; max-width: 1240px; margin: 0 auto; }
+.dtable { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.dtable th { font-weight: 500; color: var(--muted); text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
+.dtable td { padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.dtable tbody tr { cursor: pointer; }
+.dtable tbody tr:hover td { background: #faf7f6; }
+.dtable tr[aria-selected="true"] td { background: #f6eef0; }
+.dtable .shp { display: flex; align-items: center; gap: 8px; }
+.dtable .shp svg { width: 24px; height: 24px; }
+.dtable .num { text-align: right; }
+.dtable .pick { border: 1px solid var(--ink); background: #fff; padding: 6px 14px; font-size: 13px; }
+.dtable tr[aria-selected="true"] .pick { background: var(--ink); color: #fff; }
+.dcount { max-width: 1240px; margin: 0 auto 8px; font-size: 13px; color: var(--muted); }
+/* Review */
+.line-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.line-item b { font: 500 22px/1.2 "Cormorant Garamond", Georgia, serif; display: block; }
+.line-item span { display: block; font-size: 13.5px; color: var(--muted); }
+.line-item a { font-size: 13px; color: var(--ink); }
+.line-item .amt { font-size: 16px; color: var(--ink); white-space: nowrap; }
+.total-row { display: flex; justify-content: space-between; align-items: baseline; padding-top: 14px; }
+.total-row strong { font: 500 34px/1 "Cormorant Garamond", Georgia, serif; }
+/* Bag */
+.scrim { position: fixed; inset: 0; background: rgba(22,19,20,.32); z-index: 40; }
+.scrim[hidden] { display: none; }
+.bag { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100%); background: #fff; z-index: 41; display: flex; flex-direction: column; padding: calc(18px + env(safe-area-inset-top, 0px)) 24px calc(18px + env(safe-area-inset-bottom, 0px)); }
+.bag[hidden] { display: none; }
+.bag header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.bag h2 { font: 500 30px/1 "Cormorant Garamond", Georgia, serif; margin: 0; }
+.bag ul { list-style: none; margin: 0; padding: 0; flex: 1; overflow-y: auto; }
+.bag li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); align-items: start; }
+.bag li img { width: 64px; height: 64px; object-fit: cover; box-shadow: inset 0 0 0 1px var(--line); background: #fff; }
+.bag li b { font: 500 20px/1.15 "Cormorant Garamond", Georgia, serif; display: block; }
+.bag li span { font-size: 13px; color: var(--muted); display: block; }
+.bag li .amt { text-align: right; white-space: nowrap; font-size: 15px; }
+.bag .empty { color: var(--muted); padding: 24px 0; }
+.bag footer { padding-top: 14px; }
+.bag .total { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; margin-bottom: 10px; }
+.bag .total strong { font: 500 30px/1 "Cormorant Garamond", Georgia, serif; }
+.bag .primary { width: 100%; }
+.toast { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 11px 18px; font-size: 14px; z-index: 50; opacity: 0; transition: opacity .25s; pointer-events: none; }
+.toast.show { opacity: 1; }
+
+@media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 959px) {
+  :root { --head: 56px; }
+  .top { grid-template-columns: auto 1fr auto; gap: 14px; }
+  .mark { font-size: 26px; }
+  .nav { justify-content: center; gap: 22px; }
+  .nav .long { display: none; }
+  .nav .short { display: inline; }
+  .nav a { padding: 16px 0 14px; }
+  .tray-head { grid-template-columns: minmax(0, 1fr); }
+  .filters { justify-items: start; }
+  .mini { justify-content: flex-start; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Like an app: the piece pinned under the header, only the menu scrolls, the price stays. */
+  html.in-product, html.in-product body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  html.in-product .site { height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); }
+  html.in-product .top { position: relative; top: auto; flex: none; }
+  .product { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .stage-wrap { position: relative; top: auto; flex: none; height: clamp(220px, 40svh, 460px); border-right: 0; border-bottom: 1px solid var(--line); }
+  .side { flex: 1; min-height: 0; }
+  .pair-tabs { position: relative; top: auto; flex: none; height: 46px; }
+  .scroller { min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 14px 16px 8px; }
+  .summary h1 { font-size: 34px; }
+  .jump { margin: 10px -16px 0; padding: 0 16px; }
+  .grp { scroll-margin-top: 8px; padding: 20px 0 22px; }
+  .buy { position: relative; flex: none; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .price strong { font-size: 28px; }
+  .primary { height: 46px; padding: 0 18px; }
+  .views { max-width: calc(100% - 28px); }
+  .zoom { display: none; }
+  .settings { right: 62px; }
+}
+@media (max-width: 959px) and (max-height: 700px) { .price span { display: none; } .links { margin-top: 4px; } }
+@media (max-width: 480px) { .views button { padding: 4px 9px; font-size: 12.5px; } .card .nm { font-size: 20px; } }
+@media (prefers-reduced-motion: reduce) { .well .wait { animation: none; } .loading, .toast, .well { transition: none; } }
+</style>
+
+<div class="site">
+  <header class="top gutter">
+    <a class="mark" href="#rings">Atelier</a>
+    <nav class="nav" aria-label="Shop">
+      <a href="#rings" data-nav="rings"><span class="long">Engagement rings</span><span class="short">Rings</span></a>
+      <div class="dd">
+        <button class="ddbtn" id="bandsbtn" type="button" aria-expanded="false" aria-controls="bandsmenu">Bands <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+        <div class="ddmenu" id="bandsmenu" hidden>
+          <a href="#wedding">Wedding bands</a>
+          <a href="#eternity">Eternity bands</a>
+        </div>
+      </div>
+    </nav>
+    <button class="bagbtn" id="bagbtn" type="button" aria-label="Your bag">Bag <b class="zero" id="bagcount">0</b></button>
+  </header>
+
+  <nav class="steps gutter" id="steps" aria-label="Your ring, step by step" hidden></nav>
+  <main id="catalogue"></main>
+
+  <div class="product" id="product" hidden>
+    <section class="stage-wrap" aria-label="The piece in 3D">
+      <div id="stage"></div>
+      <div class="tools">
+        <button class="tool" id="gear" type="button" aria-label="View settings" aria-expanded="false" aria-controls="settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        </button>
+        <button class="tool" id="reset" type="button" aria-label="Back to the first view">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
+        </button>
+      </div>
+      <div class="settings" id="settings" hidden>
+        <div id="show-wrap"><h3>Show</h3><div id="show"></div></div>
+        <h3>Background</h3>
+        <div id="backgrounds"></div>
+        <label class="toggle"><input type="checkbox" id="spin" checked> Turn slowly by itself</label>
+      </div>
+      <div class="views" id="views" role="group" aria-label="Views"></div>
+      <label class="zoom"><span>Zoom</span><input id="zoom" type="range" min="0" max="100" value="50" aria-label="Zoom"></label>
+      <div class="loading" id="loading">Bringing it to the bench…</div>
+    </section>
+    <div class="side">
+      <nav class="pair-tabs" id="pair-tabs" role="tablist" aria-label="Which ring" hidden>
+        <button class="ptab" role="tab" data-ring="her" aria-selected="true">Women's</button>
+        <button class="linkbtn" id="link" type="button" aria-pressed="true" title="Design both rings together" aria-label="Design both rings together"></button>
+        <button class="ptab" role="tab" data-ring="his" aria-selected="false">Men's</button>
+      </nav>
+      <div class="scroller" id="scroller">
+        <div class="summary">
+          <div class="crumbs"><a id="crumb" href="#rings">Engagement rings</a></div>
+          <h1 id="pname">—</h1>
+          <p id="pline"></p>
+        </div>
+        <nav class="jump" id="jump" aria-label="Parts of the design"></nav>
+        <div id="panel"></div>
+      </div>
+      <footer class="buy">
+        <div class="buy-row">
+          <div class="price"><strong id="price">—</strong><span id="spec"></span></div>
+          <button class="primary" id="add" type="button">Add to bag</button>
+        </div>
+        <div class="links">
+          <button class="textlink" id="toggle-breakdown" type="button" aria-expanded="false" aria-controls="breakdown">Price breakdown</button>
+          <button class="textlink" id="share" type="button">Copy a link to this design</button>
+        </div>
+        <div class="breakdown" id="breakdown" hidden></div>
+      </footer>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="bag" id="bag" aria-label="Your bag" hidden>
+  <header><h2>Your bag</h2><button class="textlink" id="bag-close" type="button">Close</button></header>
+  <ul id="bag-list"></ul>
+  <footer>
+    <div class="total"><span>Total</span><strong id="bag-total">$0</strong></div>
+    <button class="primary" type="button" id="checkout">Check out</button>
+    <p class="note" id="checkout-note">A sample shop: checking out places nothing and charges nothing.</p>
+  </footer>
+</aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import { Stage, engravingMaps, engravingFontReady, ENGRAVING_FONTS } from './engine/stage.mjs';
+import { buildRing, HEADS, SHANKS, CARATS, RING_SIZES, DEFAULT_RING } from './engine/ring.mjs';
+import {
+  buildBand, pairLayout, profilePoints, autoThickness, widthName, scatterLayout, PROFILES, BAND_SHAPES, PROPORTIONS, JOINS, GROOVES,
+  EDGES, EDGE_SIDES, ARRANGEMENTS, SET_STYLES, SPANS, SPACINGS, TILTS, SCATTER_PATTERNS, SCATTER_TYPES, STONE_COLOURS, INNER_STONES,
+  ENGRAVING_SIZES, SECTION_KEYS, EU_SIZES, DEFAULT_BAND,
+} from './engine/band.mjs';
+import {
+  buildEternity, ETERNITY_STYLES, ETERNITY_SHAPES, POINTED, COVERAGES, ORIENTATIONS, DIRECTIONS, PATTERNS, PRONG_TIPS, PRONG_WEIGHTS,
+  HEIGHTS, BASE_FINISHES, STONE_SIZE, DEFAULT_ETERNITY,
+} from './engine/eternity.mjs';
+import { SHAPES, SIDE_SHAPES, cut, widthForCarats } from './engine/cuts.mjs';
+import { GEMS, METALS, RING_METALS, FINISHES, usToDiameter, diameterToUs, euToDiameter } from './engine/materials.mjs';
+import { priceRing, priceBand, priceEternity, money } from './engine/pricing.mjs';
+import { shapeIcon, caratIcon, HEAD_ICONS, SHANK_ICONS, gemSwatch } from './engine/icons.mjs';
+import * as icons from './engine/bandIcons.mjs';
+
+// ─── The collections ────────────────────────────────────────────────────────
+// Every setting is a starting point: open one and every part of it can be changed.
+const RING_SETTINGS = [
+  { id: 'classic', name: 'The Classic', line: 'Four prongs on a plain band', o: { head: 'four-prong', shank: 'classic' } },
+  { id: 'pave', name: 'Pavé Solitaire', line: 'Diamonds down the band', o: { head: 'four-prong', shank: 'pave' } },
+  { id: 'knife-edge', name: 'Knife Edge', line: 'Six prongs on a ridged pavé band', o: { head: 'six-prong', shank: 'knife-edge-pave' } },
+  { id: 'halo', name: 'Halo', line: 'A ring of diamonds round the stone', o: { head: 'halo', shank: 'pave' } },
+  { id: 'hidden-halo', name: 'Hidden Halo', line: 'A halo under the stone, seen from the side', o: { head: 'hidden-halo', shank: 'french-pave' } },
+  { id: 'secret-halo', name: 'Secret Halo', line: 'A hidden halo on a rounded band', o: { head: 'secret-halo', shank: 'classic-round' } },
+  { id: 'bezel', name: 'Bezel', line: 'A smooth collar of metal', o: { head: 'bezel', shank: 'petite' } },
+  { id: 'secret-bezel', name: 'Secret Bezel', line: 'Prongs above, a collar beneath', o: { head: 'secret-bezel', shank: 'u-pave' } },
+  { id: 'tulip', name: 'Tulip', line: 'Petal prongs on cathedral arches', o: { head: 'tulip', shank: 'cathedral' } },
+  { id: 'cathedral', name: 'Cathedral Pavé', line: 'Pavé arches rising to the stone', o: { head: 'four-prong', shank: 'cathedral-pave' } },
+  { id: 'three-stone', name: 'Three Stone', line: 'Two stones beside the centre', o: { head: 'three-stone', shank: 'classic', sideShape: 'round' } },
+  { id: 'baguette-trio', name: 'Baguette Trio', line: 'Tapered baguettes on the shoulders', o: { head: 'three-stone', shank: 'classic', sideShape: 'tapered-baguette' } },
+  { id: 'twist', name: 'Twist', line: 'Two strands wound round each other', o: { head: 'four-prong', shank: 'twist' } },
+  { id: 'braid', name: 'Braid', line: 'Three strands plaited', o: { head: 'six-prong', shank: 'braided' } },
+  { id: 'channel', name: 'Channel', line: 'Diamonds between two walls', o: { head: 'four-prong', shank: 'channel' } },
+  { id: 'triple-row', name: 'Triple Row', line: 'A halo on three rows of pavé', o: { head: 'halo', shank: 'triple-pave' } },
+];
+const WEDDING_SETTINGS = [
+  { id: 'classic', name: 'Classic', line: 'A rounded band in one gold', look: { profile: 'comfort', metal: 'yellow' }, her: { width: 3 }, his: { width: 5 } },
+  { id: 'flat-court', name: 'Flat Court', line: 'A flat top with softened edges', look: { profile: 'flat-court', metal: 'white' }, her: { width: 3.5 }, his: { width: 6 } },
+  { id: 'two-tone', name: 'Two Tone', line: 'Two golds side by side', look: { profile: 'flat', sections: 2, metal: 'yellow', metal2: 'white', finish: 'polished', finish2: 'satin' } },
+  { id: 'tricolour', name: 'Tricolour', line: 'Rose, yellow and white gold', look: { profile: 'comfort', sections: 3, metal: 'rose', metal2: 'yellow', metal3: 'white', join: 'line' } },
+  { id: 'hammered', name: 'Hammered', line: 'A hand-beaten surface', look: { profile: 'dome', metal: 'yellow', finish: 'hammered' }, her: { width: 4 }, his: { width: 6 } },
+  { id: 'satin-shine', name: 'Satin & Shine', line: 'Brushed middle, polished edges', look: { profile: 'flat', sections: 3, proportion: 'wide-centre', metal: 'white', metal2: 'white', metal3: 'white', finish: 'polished', finish2: 'satin', finish3: 'polished', join: 'groove' } },
+  { id: 'milgrain', name: 'Milgrain', line: 'Beaded edges, a vintage touch', look: { profile: 'dome', metal: 'platinum', edge: 'milgrain' } },
+  { id: 'pave-half', name: 'Pavé Half', line: 'Diamonds half way round', look: { profile: 'comfort', metal: 'white' }, her: { width: 3, arrangement: 'along', setStyle: 'pave', span: 'half', stoneSize: 1.3 }, his: { width: 5 } },
+  { id: 'channel', name: 'Channel Row', line: 'Diamonds between two walls', look: { profile: 'flat', metal: 'yellow' }, her: { width: 3.5, arrangement: 'along', setStyle: 'channel', span: 'full', stoneSize: 1.5 }, his: { width: 6, arrangement: 'along', setStyle: 'channel', span: 'third', stoneSize: 1.5 } },
+  { id: 'starlight', name: 'Starlight', line: 'Stones scattered like stars', look: { profile: 'dome', metal: 'rose', finish: 'sand' }, her: { width: 4, arrangement: 'scatter', scatterPattern: 'starry' }, his: { width: 6 } },
+  { id: 'black-gold', name: 'Black & Gold', line: 'Black gold lined with yellow', look: { profile: 'flat-court', metal: 'black', finish: 'satin', lining: true, liningMetal: 'yellow' }, her: { width: 4 }, his: { width: 6 } },
+  { id: 'grooved', name: 'Grooved', line: 'Fine lines cut round the band', look: { profile: 'flat', metal: 'white', finish: 'crossbrush', grooves: 'double' } },
+];
+// Eternity bands as they are usually made: a setting, a cut and a size (each can then be changed).
+const ETERNITY_LOOKS = [
+  { id: 'round-shared-prong', name: 'Round, shared prong', line: 'Rounds almost touching, each in its own cup', o: { style: 'shared-prong', shape: 'round', stoneSize: 4.2 } },
+  { id: 'round-scalloped', name: 'Round, scalloped', line: 'Shared prongs on arched sides', o: { style: 'scalloped', shape: 'round', stoneSize: 3.3 } },
+  { id: 'round-u-prong', name: 'Round, U-prong', line: 'Square prongs, a box under every stone', o: { style: 'u-prong', shape: 'round', stoneSize: 3.3, prongTip: 'tab' } },
+  { id: 'oval-u-prong', name: 'Oval, U-prong', line: 'Ovals across the finger in square prongs', o: { style: 'u-prong', shape: 'oval', stoneSize: 3.4, prongTip: 'tab' } },
+  { id: 'emerald-basket', name: 'Emerald, basket', line: 'Notched claws shared at every corner', o: { style: 'basket', shape: 'emerald', stoneSize: 4.2, prongTip: 'notched', metal: 'yellow' } },
+  { id: 'radiant-prong-bar', name: 'Radiant, prong and bar', line: 'A bar across the band at every gap', o: { style: 'prong-bar', shape: 'radiant', stoneSize: 4.5 } },
+  { id: 'asscher-basket', name: 'Asscher, basket', line: 'Low baskets, round-tipped claws', o: { style: 'basket', shape: 'asscher', stoneSize: 3.6, metal: 'yellow' } },
+  { id: 'oval-basket', name: 'Oval, basket', line: 'Large ovals in light baskets', o: { style: 'basket', shape: 'oval', stoneSize: 5 } },
+  { id: 'cushion-shared-prong', name: 'Cushion, shared prong', line: 'Soft squares, each in its own cup', o: { style: 'shared-prong', shape: 'cushion', stoneSize: 4.2, metal: 'rose' } },
+  { id: 'heart-shared-prong', name: 'Heart, shared prong', line: 'Hearts pointing along the band', o: { style: 'shared-prong', shape: 'heart', stoneSize: 4.5, orientation: 'east-west' } },
+  { id: 'emerald-bezel', name: 'Emerald, bezel', line: 'Collars of metal, joined all round', o: { style: 'bezel', shape: 'emerald', stoneSize: 3.2, metal: 'yellow' } },
+  { id: 'oval-bezel', name: 'Oval, bezel', line: 'Large ovals in smooth collars', o: { style: 'bezel', shape: 'oval', stoneSize: 4.5 } },
+  { id: 'petite-oval-bezel', name: 'Petite oval, bezel', line: 'A fine row of small bezel ovals', o: { style: 'bezel', shape: 'oval', stoneSize: 2.6, metal: 'yellow' } },
+  { id: 'east-west-emerald', name: 'East–west emerald, ¾', line: 'Emeralds along the band, plain beneath', o: { style: 'shared-prong', shape: 'emerald', orientation: 'east-west', stoneSize: 3, coverage: 'three-quarter', metal: 'yellow' } },
+  { id: 'slanted-pear', name: 'Slanted pear', line: 'Pears at an angle, each in its own prongs', o: { style: 'slanted', shape: 'pear', stoneSize: 3.6 } },
+  { id: 'emerald-and-diamond', name: 'Emerald and diamond', line: 'Green emeralds taking turns with diamonds', o: { style: 'basket', shape: 'emerald', pattern: 'two-colour', stoneColour: 'emerald', stoneColour2: 'diamond', stoneSize: 4, metal: 'yellow', prongTip: 'notched' } },
+  { id: 'round-pave-sides', name: 'Round, pavé sides', line: 'Tiny diamonds along the sides', o: { style: 'pave-gallery', shape: 'round', stoneSize: 5, metal: 'yellow' } },
+  { id: 'round-hidden-halo', name: 'Round, hidden halo', line: 'Two rows of tiny diamonds beneath', o: { style: 'hidden-halo', shape: 'round', stoneSize: 5.5, metal: 'platinum' } },
+  { id: 'yellow-cushion-halo', name: 'Yellow cushion halo', line: 'Yellow cushions framed in white', o: { style: 'halo', shape: 'cushion', stoneSize: 4.5, stoneColour: 'yellowdiamond', metal: 'white', settingMetal: 'yellow' } },
+  { id: 'double-row', name: 'Double row', line: 'Two rows of rounds sharing prongs', o: { style: 'double-row', shape: 'round', stoneSize: 3.2, metal: 'platinum' } },
+  { id: 'three-row', name: 'Three row', line: 'Baguettes between two rows of rounds', o: { style: 'three-row', shape: 'round', stoneSize: 3 } },
+  { id: 'round-and-baguette', name: 'Round and baguette', line: 'Taking turns in a beaded channel', o: { style: 'channel', shape: 'round', pattern: 'two-shapes', shape2: 'baguette', orientation: 'east-west', milgrain: true, stoneSize: 2.6 } },
+  { id: 'princess-channel', name: 'Princess, channel', line: 'Squares side by side between walls', o: { style: 'channel', shape: 'princess', stoneSize: 2.6, metal: 'platinum' } },
+  { id: 'french-pave-half', name: 'French pavé, ½', line: 'Half way round, V-cuts and fine beads', o: { style: 'french', shape: 'round', stoneSize: 2.2, coverage: 'half', metal: 'yellow' } },
+  { id: 'channel-half', name: 'Channel, ½', line: 'Half way round, between two walls', o: { style: 'channel', shape: 'round', stoneSize: 2.2, coverage: 'half', metal: 'rose' } },
+  { id: 'prong-bar-half', name: 'Prong and bar, ½', line: 'Half way round, on a plain band', o: { style: 'prong-bar', shape: 'round', stoneSize: 2.2, coverage: 'half', metal: 'yellow' } },
+  { id: 'airline', name: 'Airline', line: 'Five large stones raised on prongs', o: { style: 'airline', shape: 'round', stoneSize: 5.3, coverage: 'third', metal: 'yellow' } },
+  { id: 'sapphire-shared-prong', name: 'Sapphire, shared prong', line: 'Blue sapphires all the way round', o: { style: 'shared-prong', shape: 'round', stoneSize: 2.4, stoneColour: 'sapphire' } },
+];
+const ETERNITY_METALS = ['white', 'yellow', 'rose', 'platinum'];
+const PRONGED = new Set(['shared-prong', 'scalloped', 'u-prong', 'basket', 'prong-bar', 'airline', 'pave-gallery', 'hidden-halo', 'slanted', 'double-row', 'three-row', 'halo']);
+const MILGRAIN = new Set(['french', 'fishtail', 'channel', 'bezel']);
+const BACKGROUNDS = { white: { label: 'White', css: '#ffffff' }, blush: { label: 'Blush', css: '#f6ece9' }, ivory: { label: 'Ivory', css: '#f4efe7' }, grey: { label: 'Grey', css: '#e7e7e6' } };
+const COLLECTIONS = {
+  rings: { title: 'Engagement rings', line: 'Every setting is made to order. Open one to change the head, the band and the metals; the centre diamond is chosen next.', crumb: 'All settings' },
+  wedding: { title: 'Wedding bands', line: 'Open a band to set the width to a tenth of a millimetre, mix metals and finishes, add stones and an inscription.', crumb: 'Wedding bands' },
+  eternity: { title: 'Eternity bands', line: 'Stones all the way round, or part of the way. Open one to change its setting, cut, stone size to a tenth of a millimetre, colours and metal.', crumb: 'Eternity bands' },
+};
+
+// ─── Small helpers ──────────────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else if (k === 'html') e.innerHTML = v;
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.filter((x) => x != null && x !== false));
+  return e;
+};
+const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 250 }) : setTimeout(r, 16)));
+const toastEl = $('toast');
+function toast(text) { toastEl.textContent = text; toastEl.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('show'), 2400); }
+const sizeLabelEU = (s) => `EU ${s} · US ${diameterToUs(euToDiameter(s)).toFixed(1)} · ${euToDiameter(s).toFixed(1)} mm across`;
+const standing = (R) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, R, 0, 1];
+
+/** A group of radio buttons (arrow keys move and choose, as in a native radio group). */
+function radios(className, items, current, onPick, makeItem, label) {
+  const group = el('div', { class: className, role: 'radiogroup', 'aria-label': label });
+  for (const [value, item] of items) {
+    const b = makeItem(value, item);
+    const on = String(value) === String(current);
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(on));
+    b.dataset.value = String(value);
+    b.tabIndex = on ? 0 : -1;
+    b.addEventListener('click', () => onPick(value));
+    b.addEventListener('keydown', (e) => {
+      const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!k) return;
+      e.preventDefault();
+      const all = [...group.children];
+      const next = all[(all.indexOf(b) + k + all.length) % all.length];
+      next.focus(); next.click();
+    });
+    group.append(b);
+  }
+  return group;
+}
+const tiles = (items, current, onPick, artOf, label, photo = false) => radios(photo ? 'tiles photo' : 'tiles', items, current, onPick,
+  (v, item) => { const b = el('button', { class: 'tile' }, el('span', { class: 'art', html: artOf(v, item) }), el('span', {}, item.label)); return b; }, label);
+const pills = (items, current, onPick, label) => radios('pills', items, current, onPick, (v, item) => el('button', { class: 'pill' }, item.label), label);
+const metalDot = (m) => `radial-gradient(circle at 35% 30%, #fff, ${METALS[m].swatch} 55%, ${METALS[m].swatch})`;
+const metalSwatches = (list, current, onPick, label) => radios('swatches', list.map((m) => [m, m === 'match' ? { label: 'As the band' } : METALS[m]]), current, onPick,
+  (v, m) => el('button', { class: 'swatch' }, el('i', { class: v === 'match' ? 'none' : '', style: v === 'match' ? '' : `background:${metalDot(v)}` }), m.label), label);
+const gemSwatches = (list, current, onPick, label) => radios('swatches', list.map((g) => [g, g === 'none' ? { label: 'None' } : GEMS[g]]), current, onPick,
+  (v, g) => el('button', { class: 'swatch' }, el('i', { class: v === 'none' ? 'none' : '', style: v === 'none' ? '' : `background:${gemSwatch(GEMS[v].swatch)}` }), g.label), label);
+/** A top-level part of the menu (Stone, Band, Metal…), with its current choice on the right. */
+const part = (key, title, value, ...body) => el('section', { class: 'grp', id: `g-${key}`, 'data-key': key }, el('header', {}, el('h2', {}, title), value ? el('span', { class: 'val' }, value) : null), ...body);
+/** One choice inside a part. */
+const sub = (title, value, ...body) => el('div', { class: 'sub' }, el('h3', {}, el('span', {}, title), value ? el('small', {}, value) : null), ...body);
+/** A slider that rebuilds live while dragged and redraws the menu when let go. */
+function range({ min, max, step, value, label, show, ends, onInput, onChange }) {
+  const out = el('output', {}, show(value));
+  const input = el('input', { type: 'range', min, max, step, value, 'aria-label': label, on: {
+    input: (e) => { onInput(Number(e.target.value)); out.textContent = show(Number(e.target.value)); },
+    change: () => onChange(),
+  } });
+  return el('div', { class: 'rng' }, show ? out : null, input, ends ? el('div', { class: 'ends' }, ...ends.map((x) => el('span', {}, x))) : null);
+}
+/** A measurement in millimetres with − and + by 0.1 and a ruler (band width, stone size). */
+function measure({ value, min, max, label, name, ticks, onLive, onSet }) {
+  const out = el('output', {});
+  const named = el('small', {});
+  const input = el('input', { type: 'range', min, max, step: 0.1, value, 'aria-label': label });
+  let v = value;
+  const show = () => { out.textContent = `${v.toFixed(1)} mm`; named.textContent = name ? name(v) : ''; input.value = v; };
+  const setTo = (x, final) => { v = Math.round(Math.min(max, Math.max(min, x)) * 10) / 10; show(); if (final) onSet(v); else onLive(v); };
+  input.addEventListener('input', () => setTo(Number(input.value), false));
+  input.addEventListener('change', () => onSet(v));
+  const nudge = (d, text, aria) => el('button', { class: 'nudge', type: 'button', 'aria-label': aria, on: { click: () => setTo(v + d, true) } }, text);
+  show();
+  return el('div', {}, el('div', { class: 'measure' }, nudge(-0.1, '−', `${label}: 0.1 mm less`), el('div', {}, out, named), nudge(0.1, '+', `${label}: 0.1 mm more`)),
+    input, el('div', { class: 'ruler', 'aria-hidden': 'true' }, ...ticks.map((t) => el('span', {}, String(t)))));
+}
+let liveQueued = false;
+function liveBuild() { if (liveQueued) return; liveQueued = true; requestAnimationFrame(() => { liveQueued = false; update({ panel: false }); }); }
+
+// ─── Live pictures, rendered by the same engine in a queue ─────────────────
+const pictures = new Map();
+const pictureFacts = new Map();
+let queue = [], busy = false, generation = 0;
+function picture(key, make, view, size, done) {
+  if (pictures.has(key)) { done(pictures.get(key), pictureFacts.get(key)); return; }
+  queue.push({ key, make, view, size, done, gen: generation });
+  pump();
+}
+async function pump() {
+  if (busy || !stage) return;
+  busy = true;
+  while (queue.length) {
+    const job = queue.shift();
+    if (job.gen !== generation) continue;
+    if (pictures.has(job.key)) { job.done(pictures.get(job.key), pictureFacts.get(job.key)); continue; }
+    await idle();
+    if (job.gen !== generation) continue;
+    try {
+      const { scene, facts } = job.make();
+      const url = await stage.thumbnail(scene, job.view, job.size);
+      pictures.set(job.key, url);
+      pictureFacts.set(job.key, facts);
+      job.done(url, facts);
+    } catch (e) { console.warn(e); }
+  }
+  busy = false;
+}
+const freshQueue = () => { generation++; queue = []; };
+
+// ─── Scenes for the stage and for pictures ─────────────────────────────────
+const ringScene = (s, d = buildRing(s)) => ({
+  groups: [{ parts: [{ geometry: d.metal.shank, metal: s.shankMetal, finish: 'polished' }, { geometry: d.metal.head, metal: s.headMetal, finish: 'polished' }], stones: d.stones }],
+  frame: d.frame,
+});
+// The inside's text: round the whole inside, or (an eternity band set part way) round the plain part.
+const engraved = (parts, o, width, ownArc = false) => parts.map((p) => (p.inner && String(o.engraving ?? '').trim()
+  ? { ...p, maps: engravingMaps({ text: o.engraving.trim(), font: o.font, width: width ?? p.uvSize?.[1] ?? 4, circumference: ownArc && p.uvSize ? p.uvSize[0] : Math.PI * euToDiameter(o.size), angle: Number(o.engravingAngle) || 0, scale: ENGRAVING_SIZES[o.engravingSize]?.k ?? 1 }) }
+  : p));
+// Lying flat, as eternity bands are photographed, or standing on the turntable.
+const lying = (W) => [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, W / 2, 0, 1];
+const eternityScene = (o, d = buildEternity(o), lay = false) => ({
+  groups: [{ matrix: lay ? lying(d.frame.width) : standing(d.frame.radius), parts: engraved(d.parts, o, undefined, true), stones: d.stones }],
+  frame: { floor: 0, shadowReach: 0.4 },
+});
+const LYING_VIEW = { polar: 72, azimuth: 0, margin: 1.0 };
+function pairScene(st, designs, which) {
+  const layout = pairLayout(designs.her, designs.his);
+  return {
+    groups: which.map((r) => ({ matrix: which.length > 1 ? layout[r] : standing(designs[r].frame.radius), parts: engraved(designs[r].parts, st[r], designs[r].specs.width), stones: designs[r].stones })),
+    frame: { floor: 0, shadowReach: 0.4 },
+  };
+}
+
+// ─── Starting designs ───────────────────────────────────────────────────────
+const filters = { rings: { shape: 'oval', metal: 'yellow' }, eternity: { shape: 'all', metal: 'shown' } };
+const ringStart = (p) => ({ ...DEFAULT_RING, ...p.o, shape: filters.rings.shape, headMetal: filters.rings.metal, shankMetal: filters.rings.metal });
+function weddingStart(p) {
+  const ring = (base, own) => { const r = { ...DEFAULT_BAND, ...base, ...p.look, ...own }; r.thickness = autoThickness(r.width); return r; };
+  // One band at a time (the women's/men's pair is gone from the shop).
+  return { active: 'her', linked: false, show: 'one', section: 0, her: ring({ width: 3.5, size: 52 }, p.her), his: ring({ width: 5.5, size: 60 }, p.his) };
+}
+const eternityStart = (look) => ({ ...DEFAULT_ETERNITY, ...look.o, ...(filters.eternity.metal !== 'shown' ? { metal: filters.eternity.metal } : {}) });
+const PERSONAL = new Set(['size', 'width', 'thickness', 'autoThickness', 'arrangement', 'setStyle', 'stoneSize', 'stoneCount', 'span', 'spacing', 'tilt',
+  'stonePosition', 'stoneAngle', 'stoneColour', 'scatterPattern', 'scatterRepeat', 'scatterCount', 'scatterType',
+  'engraving', 'font', 'engravingSize', 'engravingAngle', 'innerStone']);
+
+// ─── The ring shop's three steps: a setting, a diamond, the review ─────────────
+// Sample diamonds (the store's diamond feed, e.g. Nivoda, takes their place when connected).
+const DIAMONDS = (() => {
+  let seed = 20261202;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const colours = ['D', 'E', 'F', 'G', 'H', 'I', 'J'], clarities = ['IF', 'VVS1', 'VVS2', 'VS1', 'VS2', 'SI1', 'SI2'];
+  const carats = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.01, 1.1, 1.2, 1.3, 1.5, 1.7, 2.0, 2.2, 2.5, 3.0];
+  const list = [];
+  let n = 4100;
+  for (const shape of Object.keys(SHAPES)) for (let k = 0; k < 18; k++) {
+    const carat = carats[Math.floor(rnd() * carats.length)];
+    const ci = Math.floor(rnd() * colours.length), qi = Math.floor(rnd() * clarities.length);
+    const lab = rnd() < 0.55;
+    const perCarat = (lab ? 700 : 4300) * carat ** (lab ? 0.3 : 0.8) * (1 - ci * 0.07) * (1 - qi * 0.055) * (shape === 'round' ? 1.15 : 1);
+    const w = widthForCarats(shape, carat);
+    list.push({
+      id: `S${n}`, shape, carat, colour: colours[ci], clarity: clarities[qi], lab,
+      cut: shape === 'round' ? (rnd() < 0.75 ? 'Excellent' : 'Very good') : '—',
+      mm: [w * (cut(shape).ratio ?? 1), w], price: Math.round((perCarat * carat) / 10) * 10, cert: `${lab ? 'IGI' : 'GIA'} SAMPLE-${n++}`,
+    });
+  }
+  return list;
+})();
+const ringFlow = { setting: null, diamond: null };
+const diamondTitle = (dm) => `${dm.carat.toFixed(2)} ct ${SHAPES[dm.shape].label}${dm.lab ? ' · Lab-grown' : ''}`;
+const ringState = (id) => { const key = `rings:${id}`; if (!saved.has(key)) saved.set(key, ringStart(RING_SETTINGS.find((p) => p.id === id))); return saved.get(key); };
+/** What the setting costs without its centre stone. */
+const settingPrice = (price) => price.total - (price.lines.find((l) => l.key === 'centre')?.amount ?? 0);
+function renderSteps(step, settingId = ringFlow.setting) {
+  const bar = $('steps');
+  bar.hidden = step == null;
+  if (step == null) return;
+  const setting = settingId ? RING_SETTINGS.find((p) => p.id === settingId) : null;
+  const dm = ringFlow.diamond;
+  const items = [
+    [1, 'Setting', setting ? setting.name : 'Choose a setting', setting ? `#ring-${setting.id}` : '#rings'],
+    [2, 'Diamond', dm ? diamondTitle(dm) : 'Choose a diamond', ringFlow.setting ? '#diamond' : null],
+    [3, 'Review', 'Your ring', ringFlow.setting && dm ? '#review' : null],
+  ];
+  bar.replaceChildren(...items.map(([n, title, line, href]) => el(href ? 'a' : 'span', { class: 'step', href: href ?? false, 'aria-current': n === step ? 'step' : false, 'data-done': n < step ? '' : false },
+    el('b', {}, String(n)), el('span', {}, el('strong', {}, title), el('small', {}, line)))));
+}
+const dFilter = { shape: null, carat: 'any', type: 'all', colour: 'any', sort: 'price-up' };
+const CARAT_BANDS = { any: { label: 'Any', min: 0, max: 99 }, a: { label: '0.50–0.99', min: 0.5, max: 0.99 }, b: { label: '1.00–1.49', min: 1, max: 1.49 }, c: { label: '1.50–1.99', min: 1.5, max: 1.99 }, d: { label: '2.00+', min: 2, max: 99 } };
+const COLOUR_BANDS = { any: { label: 'Any', set: 'DEFGHIJ' }, top: { label: 'D–F', set: 'DEF' }, near: { label: 'G–H', set: 'GH' }, warm: { label: 'I–J', set: 'IJ' } };
+function openDiamonds() {
+  if (!ringFlow.setting) { location.hash = '#rings'; return; }
+  cur = null;
+  document.documentElement.classList.remove('in-product');
+  $('product').hidden = true;
+  $('catalogue').hidden = false;
+  markNav('rings');
+  renderSteps(2);
+  document.title = 'Choose a diamond · Atelier';
+  dFilter.shape = ringState(ringFlow.setting).shape;
+  renderDiamonds();
+  window.scrollTo(0, 0);
+}
+function renderDiamonds() {
+  const setting = RING_SETTINGS.find((p) => p.id === ringFlow.setting), st = ringState(ringFlow.setting);
+  const pick = (key) => (v) => { dFilter[key] = v; renderDiamonds(); document.querySelector(`.dfilters [data-f="${key}"] [data-value="${v}"]`)?.focus(); };
+  const group = (key, items, label, make) => { const g = radios(key === 'shape' ? 'mini' : 'pills', items, dFilter[key], pick(key), make, label); g.dataset.f = key; return g; };
+  const shapes = group('shape', Object.entries(SHAPES), 'Shape', (v, x) => el('button', { title: x.label, 'aria-label': x.label, html: shapeIcon(v) }));
+  const pillOf = (v, x) => el('button', { class: 'pill' }, x.label);
+  const band = CARAT_BANDS[dFilter.carat], colours = COLOUR_BANDS[dFilter.colour].set;
+  const list = DIAMONDS.filter((dm) => dm.shape === dFilter.shape && dm.carat >= band.min && dm.carat <= band.max && colours.includes(dm.colour)
+    && (dFilter.type === 'all' || (dFilter.type === 'lab') === dm.lab))
+    .sort((a, b) => (dFilter.sort === 'price-up' ? a.price - b.price : dFilter.sort === 'price-down' ? b.price - a.price : b.carat - a.carat));
+  const sortSel = el('select', { 'aria-label': 'Sort', style: 'max-width:220px', on: { change: (e) => { dFilter.sort = e.target.value; renderDiamonds(); } } },
+    ...[['price-up', 'Price, low to high'], ['price-down', 'Price, high to low'], ['carat', 'Largest first']].map(([v, l]) => new Option(l, v, false, v === dFilter.sort)));
+  const rows = list.map((dm) => {
+    const chosen = ringFlow.diamond?.id === dm.id;
+    const tr = el('tr', { 'aria-selected': String(chosen), on: { click: () => chooseDiamond(dm) } },
+      el('td', {}, el('span', { class: 'shp', html: `${shapeIcon(dm.shape)}<span>${SHAPES[dm.shape].label}</span>` })),
+      el('td', { class: 'num' }, dm.carat.toFixed(2)), el('td', {}, dm.colour), el('td', {}, dm.clarity), el('td', {}, dm.cut),
+      el('td', {}, dm.lab ? 'Lab-grown' : 'Natural'), el('td', { class: 'num' }, `${dm.mm[0].toFixed(2)} × ${dm.mm[1].toFixed(2)}`), el('td', {}, dm.cert),
+      el('td', { class: 'num' }, money(dm.price)),
+      el('td', {}, el('button', { class: 'pick', type: 'button', on: { click: (e) => { e.stopPropagation(); chooseDiamond(dm); } } }, chosen ? 'Chosen' : 'Choose')));
+    return tr;
+  });
+  const table = el('table', { class: 'dtable' },
+    el('thead', {}, el('tr', {}, ...['Shape', 'Carat', 'Colour', 'Clarity', 'Cut', 'Origin', 'mm', 'Certificate', 'Price', ''].map((h, i) => el('th', { class: [1, 6, 8].includes(i) ? 'num' : false }, h)))),
+    el('tbody', {}, ...rows));
+  $('catalogue').replaceChildren(el('section', { class: 'tray gutter' },
+    el('div', { class: 'tray-head' }, el('div', {}, el('p', { class: 'eyebrow' }, 'Step 2 of 3'), el('h1', {}, 'Choose your diamond'),
+      el('p', {}, `For your ${setting.name} in ${METALS[st.shankMetal].label.toLowerCase()}. Sample diamonds: a connected diamond feed (Nivoda) shows live stock here.`))),
+    el('div', { class: 'dfilters' },
+      el('div', { class: 'drow' }, el('span', {}, 'Shape'), shapes),
+      el('div', { class: 'drow' }, el('span', {}, 'Carat'), group('carat', Object.entries(CARAT_BANDS), 'Carat', pillOf)),
+      el('div', { class: 'drow' }, el('span', {}, 'Colour'), group('colour', Object.entries(COLOUR_BANDS), 'Colour', pillOf)),
+      el('div', { class: 'drow' }, el('span', {}, 'Origin'), group('type', [['all', { label: 'All' }], ['natural', { label: 'Natural' }], ['lab', { label: 'Lab-grown' }]], 'Origin', pillOf)),
+      el('div', { class: 'drow' }, el('span', {}, 'Sort'), sortSel)),
+    el('p', { class: 'dcount' }, list.length ? `${list.length} diamonds` : 'No diamonds match. Try another carat or colour range.'),
+    el('div', { class: 'scrollx' }, table),
+    el('p', { class: 'small' }, 'A sample shop: these diamonds and prices are examples.')));
+}
+function chooseDiamond(dm) {
+  ringFlow.diamond = dm;
+  const st = ringState(ringFlow.setting);
+  // The ring is drawn with the diamond chosen: its shape, size and origin.
+  Object.assign(st, { shape: dm.shape, carat: dm.carat, gem: dm.lab ? 'lab' : 'diamond' });
+  location.hash = '#review';
+}
+function openReview() {
+  if (!ringFlow.setting) { location.hash = '#rings'; return; }
+  if (!ringFlow.diamond) { location.hash = '#diamond'; return; }
+  openProduct('rings', ringFlow.setting, null, true);
+}
+
+// ─── Routing: #rings, #wedding, #eternity, or a piece: #ring-halo, #wedding-classic, #eternity-airline ──
+const saved = new Map();
+let cur = null;
+function route() {
+  const raw = location.hash.slice(1);
+  const [id, encoded] = raw.split('/');
+  const go = (fn) => { try { fn(); } catch (e) { console.error(e); } };
+  if (id === 'diamond') return go(openDiamonds);
+  if (id === 'review') return go(openReview);
+  if (id.startsWith('ring-') && RING_SETTINGS.some((p) => `ring-${p.id}` === id)) return go(() => openProduct('rings', id.slice(5), encoded));
+  if (id.startsWith('wedding-') && WEDDING_SETTINGS.some((p) => `wedding-${p.id}` === id)) return go(() => openProduct('wedding', id.slice(8), encoded));
+  if (id.startsWith('eternity-') && ETERNITY_LOOKS.some((p) => `eternity-${p.id}` === id)) return go(() => openProduct('eternity', id.slice(9), encoded));
+  go(() => openCatalogue(['wedding', 'eternity'].includes(id) ? id : 'rings'));
+}
+function markNav(kind) {
+  const rings = kind === 'rings';
+  const link = document.querySelector('[data-nav="rings"]');
+  if (rings) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  $('bandsbtn').classList.toggle('on', !rings);
+  closeBands();
+}
+function closeBands() { $('bandsmenu').hidden = true; $('bandsbtn').setAttribute('aria-expanded', 'false'); }
+$('bandsbtn').addEventListener('click', (e) => { e.stopPropagation(); const open = $('bandsmenu').hidden; $('bandsmenu').hidden = !open; $('bandsbtn').setAttribute('aria-expanded', String(open)); });
+document.addEventListener('click', (e) => { if (!e.target.closest('.dd')) closeBands(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBands(); });
+
+// ─── Catalogue ──────────────────────────────────────────────────────────────
+function openCatalogue(kind) {
+  cur = null;
+  document.documentElement.classList.remove('in-product');
+  $('product').hidden = true;
+  $('catalogue').hidden = false;
+  markNav(kind);
+  renderSteps(kind === 'rings' ? 1 : null);
+  document.title = `${COLLECTIONS[kind].title} · Atelier`;
+  renderCatalogue(kind);
+  window.scrollTo(0, 0);
+}
+function renderCatalogue(kind) {
+  freshQueue();
+  const c = COLLECTIONS[kind];
+  const head = el('div', { class: 'tray-head' },
+    el('div', {},
+      kind !== 'rings' ? el('nav', { class: 'seg', 'aria-label': 'Bands' }, ...['wedding', 'eternity'].map((k) => el('a', { href: `#${k}`, 'aria-current': k === kind ? 'page' : false }, COLLECTIONS[k].title))) : el('p', { class: 'eyebrow' }, 'Step 1 of 3'),
+      el('h1', {}, kind === 'rings' ? 'Choose your setting' : c.title), el('p', {}, c.line)),
+    filtersFor(kind));
+  const grid = el('div', { class: 'grid' });
+  const list = kind === 'rings' ? RING_SETTINGS : kind === 'wedding' ? WEDDING_SETTINGS
+    : ETERNITY_LOOKS.filter((p) => filters.eternity.shape === 'all' || p.o.shape === filters.eternity.shape);
+  for (const p of list) {
+    const well = el('span', { class: 'well' }, el('span', { class: 'wait' }));
+    const price = el('span', { class: 'pr' }, ' ');
+    const prefix = kind === 'rings' ? 'ring' : kind;
+    grid.append(el('a', { class: 'card', href: `#${prefix}-${p.id}` }, well, el('span', { class: 'nm' }, p.name), el('span', { class: 'ln' }, p.line), price));
+    const [key, make, view] = cardPicture(kind, p);
+    picture(key, make, view, 260, (url, facts) => {
+      well.replaceChildren(el('img', { alt: `${p.name}`, src: url }));
+      price.textContent = facts.from;
+    });
+  }
+  const foot = el('p', { class: 'small' }, kind === 'rings' ? 'Setting prices, shown with a 1 ct diamond of the chosen shape; the diamond is chosen next. A sample shop: designs and prices are examples.'
+    : kind === 'wedding' ? 'Prices are for one band, as shown. A sample shop: designs and prices are examples.'
+      : 'Prices shown at the stone size each band opens with, in size EU 52. A sample shop: designs and prices are examples.');
+  $('catalogue').replaceChildren(el('section', { class: 'tray gutter' }, head, grid, foot));
+}
+function filtersFor(kind) {
+  if (kind === 'wedding') return el('div');
+  const f = filters[kind];
+  // Eternity bands: show all, or only those of one cut; metal as each is shown, or one for all.
+  const shapes = kind === 'rings' ? Object.entries(SHAPES)
+    : [['all', { label: 'All' }], ...Object.entries(ETERNITY_SHAPES).filter(([k]) => ETERNITY_LOOKS.some((p) => p.o.shape === k))];
+  const metals = kind === 'rings' ? RING_METALS.map((m) => [m, METALS[m]]) : [['shown', { label: 'As shown' }], ...ETERNITY_METALS.map((m) => [m, METALS[m]])];
+  const pick = (key) => (v) => { f[key] = v; renderCatalogue(kind); document.querySelector(`.filters [data-f="${key}"] [data-value="${v}"]`)?.focus(); };
+  const shapeGroup = radios('mini', shapes, f.shape, pick('shape'), (v, s) => el('button', { title: s.label, 'aria-label': s.label, html: v === 'all' ? '<span style="font-size:13px">All</span>' : shapeIcon(v) }), 'Stone shape');
+  const metalGroup = radios('mini', metals, f.metal, pick('metal'), (v, m) => el('button', { title: m.label, 'aria-label': m.label }, v === 'shown' ? el('span', { style: 'font-size:11px;line-height:1.1' }, 'As shown') : el('i', { style: `background:${metalDot(v)}` })), 'Metal');
+  shapeGroup.dataset.f = 'shape'; metalGroup.dataset.f = 'metal';
+  return el('div', { class: 'filters' },
+    el('div', { class: 'filter' }, el('span', {}, kind === 'rings' ? 'Centre stone' : 'Stones'), shapeGroup),
+    el('div', { class: 'filter' }, el('span', {}, 'Metal'), metalGroup));
+}
+/** What a catalogue card shows: [picture key, scene maker (with its "from" price), view]. */
+function cardPicture(kind, p) {
+  if (kind === 'rings') {
+    const o = ringStart(p);
+    return [`card:ring:${p.id}:${o.shape}:${o.shankMetal}`, () => {
+      const d = buildRing(o);
+      return { scene: ringScene(o, d), facts: { from: `Setting from ${money(settingPrice(priceRing({ ...d.specs, karat: o.karat })))}` } };
+    }, { polar: 60, azimuth: 30, margin: 1.12 }];
+  }
+  if (kind === 'wedding') {
+    const st = weddingStart(p);
+    return [`card:wedding:${p.id}`, () => {
+      const designs = { her: buildBand(st.her), his: buildBand(st.his) };
+      return { scene: pairScene(st, designs, ['her']), facts: { from: `From ${money(priceBand(designs.her.specs).total)}` } };
+    }, { polar: 62, azimuth: 24, margin: 1.0 }];
+  }
+  const o = eternityStart(p);
+  return [`card:eternity:${p.id}:${o.metal}`, () => {
+    const d = buildEternity(o);
+    return { scene: eternityScene(o, d, true), facts: { from: `From ${money(priceEternity(d.specs).total)}` } };
+  }, LYING_VIEW];
+}
+
+// ─── A piece on the bench ───────────────────────────────────────────────────
+function openProduct(kind, id, encoded, review = false) {
+  const key = `${kind}:${id}`;
+  let st = saved.get(key);
+  if (!st) {
+    if (kind === 'rings') st = ringState(id);
+    else if (kind === 'wedding') st = weddingStart(WEDDING_SETTINGS.find((p) => p.id === id));
+    else st = eternityStart(ETERNITY_LOOKS.find((p) => p.id === id));
+    saved.set(key, st);
+  }
+  if (encoded) {
+    // A shared link carries the design after the piece's name.
+    try {
+      const o = JSON.parse(decodeURIComponent(encoded));
+      if (kind === 'wedding') { for (const r of ['her', 'his']) if (o[r]) Object.assign(st[r], o[r]); if (typeof o.linked === 'boolean') st.linked = o.linked; }
+      else Object.assign(st, o);
+    } catch { /* an edited link: keep the setting as it comes */ }
+    history.replaceState(null, '', `#${location.hash.slice(1).split('/')[0]}`);
+  }
+  const name = (kind === 'rings' ? RING_SETTINGS : kind === 'wedding' ? WEDDING_SETTINGS : ETERNITY_LOOKS).find((p) => p.id === id).name;
+  cur = { kind, id, st, name, review, design: null, price: null, designs: null, prices: null, groupOf: {} };
+  renderSteps(kind === 'rings' ? (review ? 3 : 1) : null, kind === 'rings' ? id : null);
+  freshQueue();
+  document.documentElement.classList.add('in-product');
+  $('catalogue').hidden = true;
+  $('product').hidden = false;
+  markNav(kind);
+  document.title = `${name} · Atelier`;
+  $('pname').textContent = review ? 'Review your ring' : name;
+  $('crumb').textContent = review ? '← Diamonds' : `← ${COLLECTIONS[kind].crumb}`;
+  $('crumb').href = review ? '#diamond' : `#${kind}`;
+  $('pair-tabs').hidden = true;
+  document.documentElement.style.setProperty('--tabs', '0px');
+  $('show-wrap').hidden = true;
+  $('breakdown').hidden = true;
+  $('toggle-breakdown').textContent = 'Price breakdown';
+  $('add').textContent = 'Add to bag';
+  $('share').hidden = review;
+  stage.setBackground(BACKGROUNDS[ui.background].css);
+  renderViews();
+  renderSettings();
+  $('scroller').scrollTop = 0;
+  window.scrollTo(0, 0);
+  $('zoom').value = 50;
+  update({ refit: true });
+}
+
+function update({ panel = true, refit = false, rebuild = true } = {}) {
+  if (!cur) return;
+  if (rebuild) BUILD[cur.kind](refit);
+  if (panel) renderPanel();
+  renderBuy();
+}
+
+const BUILD = {
+  rings(refit) {
+    const s = cur.st;
+    cur.design = buildRing(s);
+    stage.setDesign(ringScene(s, cur.design), { refit });
+    cur.price = priceRing({ ...cur.design.specs, karat: s.karat });
+  },
+  wedding(refit) {
+    const st = cur.st;
+    cur.designs = { her: buildBand(st.her), his: buildBand(st.his) };
+    cur.prices = { her: priceBand(cur.designs.her.specs), his: priceBand(cur.designs.his.specs) };
+    const which = st.show === 'both' ? ['her', 'his'] : [st.active];
+    stage.setDesign(pairScene(st, cur.designs, which), { refit });
+    cur.groupOf = Object.fromEntries(which.map((r, i) => [r, i]));
+  },
+  eternity(refit) {
+    const s = cur.st;
+    cur.design = buildEternity(s);
+    stage.setDesign(eternityScene(s, cur.design), { refit });
+    cur.price = priceEternity(cur.design.specs);
+  },
+};
+
+// ─── The menu: everything on one page ──────────────────────────────────────
+const panelEl = $('panel');
+function renderPanel() {
+  const active = document.activeElement;
+  const restore = active && panelEl.contains(active) ? { part: active.closest('.grp')?.dataset.key, value: active.dataset?.value, aria: active.getAttribute('aria-label'), group: active.closest('[role="radiogroup"]')?.getAttribute('aria-label') } : null;
+  const parts = PANELS[cur.kind]();
+  panelEl.replaceChildren(...parts);
+  $('jump').replaceChildren(...parts.map((p) => el('button', { type: 'button', on: { click: () => p.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }) } }, p.querySelector('h2').textContent)));
+  if (restore) {
+    const match = [...panelEl.querySelectorAll('button, input, select')].find((b) => (restore.value != null && b.dataset.value === restore.value && b.closest('[role="radiogroup"]')?.getAttribute('aria-label') === restore.group)
+      || (restore.value == null && restore.aria && b.getAttribute('aria-label') === restore.aria));
+    match?.focus({ preventScroll: true });
+  }
+  if (cur.kind === 'wedding') {
+    for (const t of document.querySelectorAll('.ptab')) t.setAttribute('aria-selected', String(t.dataset.ring === cur.st.active));
+    $('link').setAttribute('aria-pressed', String(cur.st.linked));
+    $('link').innerHTML = icons.linkIcon(cur.st.linked);
+  }
+  spy();
+  optionPictures();
+}
+
+// Which part of the menu is in view: underlined in the jump bar.
+function spy() {
+  const box = (window.innerWidth < 960 ? $('scroller') : null)?.getBoundingClientRect();
+  const top = box ? box.top + 60 : 64 + 120;
+  let current = null;
+  for (const g of panelEl.children) if (g.getBoundingClientRect().top <= top) current = g;
+  current ??= panelEl.firstElementChild;
+  const i = [...panelEl.children].indexOf(current);
+  [...$('jump').children].forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
+}
+addEventListener('scroll', spy, { passive: true });
+$('scroller').addEventListener('scroll', spy, { passive: true });
+
+// Live pictures in the menu: heads and bands (rings), styles (eternity).
+function optionPictures() {
+  const jobs = [];
+  if (cur.kind === 'rings') {
+    const s = cur.st;
+    const sig = [s.shape, s.carat, s.gem, s.headMetal, s.shankMetal, s.accentGem, s.sideShape].join('|');
+    for (const h of Object.keys(HEADS)) jobs.push([`opt:${sig}:head:${h}`, `head:${h}`, () => ({ scene: ringScene({ ...s, head: h, shank: 'classic' }), facts: {} }), 'head']);
+    for (const k of Object.keys(SHANKS)) jobs.push([`opt:${sig}:shank:${k}`, `shank:${k}`, () => ({ scene: ringScene({ ...s, shank: k }), facts: {} }), 'shank']);
+  } else if (cur.kind === 'eternity') {
+    const s = cur.st;
+    const sig = [s.shape, s.stoneSize, s.metal, s.settingMetal, s.stoneColour, s.stoneColour2, s.orientation, s.pattern, s.shape2, s.coverage].join('|');
+    for (const k of Object.keys(ETERNITY_STYLES)) jobs.push([`opt:${sig}:style:${k}`, `style:${k}`, () => ({ scene: eternityScene({ ...s, style: k, engraving: '' }, undefined, true), facts: {} }), LYING_VIEW]);
+  }
+  const me = cur;
+  for (const [key, slot, make, view] of jobs) {
+    const art = panelEl.querySelector(`[data-pic="${slot}"]`);
+    if (pictures.has(key)) { if (art) art.innerHTML = `<img alt="" src="${pictures.get(key)}">`; continue; }
+    picture(key, make, view, 64, (url) => { if (cur !== me) return; const a = panelEl.querySelector(`[data-pic="${slot}"]`); if (a) a.innerHTML = `<img alt="" src="${url}">`; });
+  }
+}
+const picArt = (slot, icon) => `<span data-pic="${slot}" style="display:contents">${icon}</span>`;
+
+const PANELS = {
+  rings() {
+    const s = cur.st, d = cur.design;
+    const setR = (key, value) => {
+      if (s[key] === value) return;
+      s[key] = value;
+      // A new band metal brings the head with it, unless the head was given a metal of its own.
+      if (key === 'shankMetal' && !s.headChosen) s.headMetal = value;
+      if (key === 'headMetal') s.headChosen = value !== s.shankMetal;
+      update();
+    };
+    if (cur.review) return reviewParts(setR);
+    const dm = ringFlow.setting === cur.id ? ringFlow.diamond : null;
+    const out = [
+      part('stone', 'Stone shape', SHAPES[s.shape].label,
+        tiles(Object.entries(SHAPES), s.shape, (v) => {
+          // A diamond of another shape no longer fits: it is chosen again.
+          if (dm && dm.shape !== v) { ringFlow.diamond = null; s.carat = 1; s.gem = 'diamond'; renderSteps(1, cur.id); }
+          setR('shape', v);
+        }, (v) => shapeIcon(v), 'Shape'),
+        el('p', { class: 'note' }, dm ? `Shown with your diamond: ${diamondTitle(dm)}.` : `Shown with a 1 ct ${SHAPES[s.shape].label.toLowerCase()} diamond. You choose the diamond next.`)),
+    ];
+    const setting = [sub('Head', HEADS[s.head].label, tiles(Object.entries(HEADS), s.head, (v) => setR('head', v), (v) => picArt(`head:${v}`, HEAD_ICONS[v]), 'Head', true))];
+    if (s.head === 'three-stone') {
+      const sides = d.specs.sides;
+      setting.push(
+        sub('Side stones', SIDE_SHAPES[s.sideShape].label, tiles(Object.entries(SIDE_SHAPES), s.sideShape, (v) => setR('sideShape', v), (v) => shapeIcon(v), 'Side stones')),
+        sub('Side stone size', sides ? `${sides.length.toFixed(1)} × ${sides.width.toFixed(1)} mm · ${sides.carats.toFixed(2)} ct each` : null,
+          range({ min: 1.5, max: sides?.maxWidth ?? 5, step: 0.1, value: sides?.width ?? 3, label: 'Side stone size', show: (v) => `${v.toFixed(1)} mm wide`, ends: ['Smaller', 'Larger'], onInput: (v) => { s.sideSize = v; liveBuild(); }, onChange: () => update() })),
+        sub('Side stone angle', null,
+          range({ min: 0, max: 60, step: 1, value: sides?.angle ?? 15, label: 'Side stone angle', show: (v) => (v === 0 ? 'Flat (0°)' : `${v}°`), ends: ['Flat', 'Steep'], onInput: (v) => { s.sideAngle = v; liveBuild(); }, onChange: () => update() })));
+    }
+    if (d.specs.accents.count) setting.push(sub('Accent stones', `${d.specs.accents.count} · ${d.specs.accents.carats.toFixed(2)} ct`, gemSwatches(['diamond', 'lab', 'sapphire', 'ruby', 'emerald', 'pinkdiamond', 'yellowsapphire', 'tanzanite'], s.accentGem, (v) => setR('accentGem', v), 'Accent stones')));
+    out.push(part('setting', 'Setting', HEADS[s.head].label, ...setting));
+    out.push(part('band', 'Band', SHANKS[s.shank].label, tiles(Object.entries(SHANKS), s.shank, (v) => setR('shank', v), (v) => picArt(`shank:${v}`, SHANK_ICONS[v]), 'Band', true)));
+    out.push(part('metal', 'Metal', s.headMetal === s.shankMetal ? METALS[s.shankMetal].label : `${METALS[s.shankMetal].label} and ${METALS[s.headMetal].label.toLowerCase()}`,
+      sub('Band', METALS[s.shankMetal].label, metalSwatches(RING_METALS, s.shankMetal, (v) => setR('shankMetal', v), 'Band metal')),
+      sub('Head', METALS[s.headMetal].label, metalSwatches(RING_METALS, s.headMetal, (v) => setR('headMetal', v), 'Head metal')),
+      sub('Gold', null, pills([['14k', { label: '14 karat' }], ['18k', { label: '18 karat' }]], s.karat, (v) => setR('karat', v), 'Gold purity'), el('p', { class: 'note' }, 'Platinum is always 950.'))));
+    return out;
+  },
+
+  eternity() {
+    const s = cur.st, d = cur.design, sp = d.specs;
+    const setE = (key, value) => { if (s[key] === value) return; s[key] = value; update(); };
+    const each = sp.stones.main ? (sp.stones.byGem?.filter((g) => g.kind === 'main').reduce((c, g) => c + g.carats, 0) ?? sp.stones.carats) / sp.stones.main : 0;
+    const out = [part('style', 'Setting style', ETERNITY_STYLES[s.style].label,
+      tiles(Object.entries(ETERNITY_STYLES), s.style, (v) => setE('style', v), (v) => picArt(`style:${v}`, shapeIcon(s.shape, 22)), 'Setting style', true),
+      el('p', { class: 'note' }, ETERNITY_STYLES[s.style].note))];
+    const stones = [
+      sub('Shape', ETERNITY_SHAPES[s.shape].label, tiles(Object.entries(ETERNITY_SHAPES), s.shape, (v) => setE('shape', v), (v) => shapeIcon(v), 'Stone shape')),
+      sub('Stone size', `${sp.stones.main} × ${each.toFixed(3)} ct`,
+        measure({ value: s.stoneSize, min: STONE_SIZE.min, max: STONE_SIZE.max, label: 'Stone size', name: () => `${sp.stones.count} stones · ${sp.stones.carats.toFixed(2)} ct in all`, ticks: [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
+          onLive: (v) => { s.stoneSize = v; liveBuild(); }, onSet: (v) => { s.stoneSize = v; update(); } })),
+    ];
+    if (sp.orientation) stones.push(sub('Facing', ORIENTATIONS[s.orientation].label, pills(Object.entries(ORIENTATIONS), s.orientation, (v) => setE('orientation', v), 'Facing'),
+      el('p', { class: 'note' }, 'North–south: a long stone’s length runs across the finger. East–west: along the band.')));
+    if (POINTED.has(s.shape)) stones.push(sub('Points', DIRECTIONS[s.direction].label, pills(Object.entries(DIRECTIONS), s.direction, (v) => setE('direction', v), 'Points')));
+    stones.push(
+      sub('How far round', COVERAGES[s.coverage].label, tiles(Object.entries(COVERAGES), s.coverage, (v) => setE('coverage', v), (v, c) => icons.spanIcon(c.f), 'How far round')),
+      sub('Pattern', PATTERNS[s.pattern].label, pills(Object.entries(PATTERNS), s.pattern, (v) => setE('pattern', v), 'Pattern')),
+      sub(s.pattern === 'two-colour' ? 'First colour' : 'Colour', GEMS[s.stoneColour].label, gemSwatches(Object.keys(GEMS), s.stoneColour, (v) => setE('stoneColour', v), 'Stone colour')));
+    if (s.pattern === 'two-colour') stones.push(sub('Second colour', GEMS[s.stoneColour2].label, gemSwatches(Object.keys(GEMS), s.stoneColour2, (v) => setE('stoneColour2', v), 'Second colour')));
+    if (s.pattern === 'two-shapes') stones.push(sub('Second shape', ETERNITY_SHAPES[s.shape2].label, tiles(Object.entries(ETERNITY_SHAPES), s.shape2, (v) => setE('shape2', v), (v) => shapeIcon(v), 'Second shape'),
+      el('p', { class: 'note' }, 'Sized to reach as far across the band as the first shape.')));
+    out.push(part('stones', 'Stones', `${sp.stones.count} · ${sp.stones.carats.toFixed(2)} ct`, ...stones));
+    const details = [];
+    if (PRONGED.has(s.style)) details.push(sub('Prong tips', PRONG_TIPS[s.prongTip].label, pills(Object.entries(PRONG_TIPS), s.prongTip, (v) => setE('prongTip', v), 'Prong tips')));
+    if (!['channel', 'bezel', 'half-bezel'].includes(s.style)) details.push(sub('Prongs and beads', PRONG_WEIGHTS[s.prongWeight].label, pills(Object.entries(PRONG_WEIGHTS), s.prongWeight, (v) => setE('prongWeight', v), 'Prongs and beads')));
+    details.push(sub('Height', HEIGHTS[s.height].label, pills(Object.entries(HEIGHTS), s.height, (v) => setE('height', v), 'Height')));
+    if (MILGRAIN.has(s.style)) details.push(el('label', { class: 'toggle' }, el('input', { type: 'checkbox', checked: s.milgrain, on: { change: (e) => setE('milgrain', e.target.checked) } }), 'Milgrain beading along the edges'));
+    out.push(part('setting', 'Setting details', `${sp.width.toFixed(1)} mm wide · ${sp.thickness.toFixed(1)} mm high`, ...details));
+    out.push(part('metal', 'Metal', `${sp.grams.toFixed(1)} g`,
+      sub('Band', METALS[s.metal].label, metalSwatches(Object.keys(METALS), s.metal, (v) => setE('metal', v), 'Band metal')),
+      sub('Prongs and setting', s.settingMetal === 'match' ? 'As the band' : METALS[s.settingMetal].label, metalSwatches(['match', ...Object.keys(METALS)], s.settingMetal, (v) => setE('settingMetal', v), 'Setting metal')),
+      sub('Gold', null, pills([['14k', { label: '14 karat' }], ['18k', { label: '18 karat' }]], s.karat, (v) => setE('karat', v), 'Gold purity')),
+      sub('Band finish', BASE_FINISHES[s.finish].label, pills(Object.entries(BASE_FINISHES), s.finish, (v) => setE('finish', v), 'Band finish'))));
+    out.push(part('size', 'Ring size', `EU ${s.size}`,
+      el('select', { 'aria-label': 'Ring size', on: { change: (e) => setE('size', Number(e.target.value)) } }, ...EU_SIZES.map((v) => new Option(sizeLabelEU(v), v, false, v === s.size))),
+      el('p', { class: 'note' }, s.coverage === 'full' ? 'Stones go all the way round, so an eternity band cannot be resized later: the number of stones follows the size.' : 'The plain part of the band can be resized later, a size or so either way.'),
+      sp.engravable ? null : el('p', { class: 'note' }, 'This setting is open underneath all the way round, so there is no solid inside to engrave. Set the stones ¾ or ½ of the way round for a plain part to engrave.')));
+    if (sp.engravable) out.push(inscriptionPart(s, () => eternityView('inside'), (k, v) => setE(k, v)));
+    return out;
+  },
+
+  wedding() {
+    const st = cur.st, r = st[st.active], d = cur.designs[st.active].specs;
+    const setW = (key, value) => {
+      r[key] = value;
+      if (key === 'width' && r.autoThickness) r.thickness = autoThickness(value);
+      if (st.linked && !PERSONAL.has(key)) st[other()][key] = value;
+      if (key === 'sections') st.section = Math.min(st.section, value - 1);
+      update();
+    };
+    const liveW = (key) => (v) => { r[key] = v; if (key === 'width' && r.autoThickness) r.thickness = autoThickness(v); if (st.linked && !PERSONAL.has(key)) st[other()][key] = v; liveBuild(); };
+    const out = [];
+    // Size, width and thickness.
+    out.push(part('fit', 'Size and width', `EU ${r.size} · ${r.width.toFixed(1)} mm`,
+      sub('Ring size', null, el('select', { 'aria-label': 'Ring size', on: { change: (e) => setW('size', Number(e.target.value)) } }, ...EU_SIZES.map((v) => new Option(sizeLabelEU(v), v, false, v === r.size)))),
+      sub('Width', null, measure({ value: r.width, min: 2, max: 10, label: 'Width', name: widthName, ticks: [2, 3, 4, 5, 6, 7, 8, 9, 10], onLive: liveW('width'), onSet: (v) => setW('width', v) })),
+      sub('Thickness', `${d.thickness.toFixed(2)} mm`,
+        el('label', { class: 'toggle' }, el('input', { type: 'checkbox', checked: r.autoThickness, on: { change: (e) => setW('autoThickness', e.target.checked) } }), 'Match thickness to width'),
+        r.autoThickness ? null : range({ min: 1.2, max: 3, step: 0.05, value: d.thickness, label: 'Thickness in millimetres', show: (v) => `${v.toFixed(2)} mm`, ends: ['Fine', 'Sturdy'], onInput: liveW('thickness'), onChange: () => update() }))));
+    // Profile and outline.
+    out.push(part('shape', 'Shape', `${PROFILES[r.profile].label} · ${BAND_SHAPES[r.shape].label}`,
+      el('div', { class: 'preview', html: `${profileSvg(r.profile, d.width, d.thickness, true)}<div>${PROFILES[r.profile].label} · ${d.width.toFixed(1)} × ${d.thickness.toFixed(2)} mm</div>` }),
+      sub('Profile', null, tiles(Object.entries(PROFILES), r.profile, (v) => setW('profile', v), (v) => profileSvg(v), 'Profile')),
+      sub('Outline', BAND_SHAPES[r.shape].label, tiles(Object.entries(BAND_SHAPES), r.shape, (v) => setW('shape', v), (v) => icons.outlineIcon(v), 'Outline'))));
+    // Metals, sections and finishes.
+    const i = Math.min(st.section, r.sections - 1);
+    const [metalKey, finishKey] = SECTION_KEYS[i];
+    const colours = () => Array.from({ length: r.sections }, (_, k) => METALS[r[SECTION_KEYS[k][0]]].swatch);
+    const metal = [
+      sub('Gold purity', null, pills([['14k', { label: '14 karat' }], ['18k', { label: '18 karat' }]], r.karat, (v) => setW('karat', v), 'Gold purity'), el('p', { class: 'note' }, 'Platinum is always 950.')),
+      sub('Sections', r.sections === 1 ? 'One metal' : `${r.sections} sections`, tiles([1, 2, 3, 4, 5].map((n) => [n, { label: n === 1 ? 'One' : String(n) }]), r.sections, (v) => setW('sections', v), (v) => icons.sectionsIcon(Array.from({ length: v }, (_, k) => METALS[r[SECTION_KEYS[k][0]]].swatch), r.proportion), 'Sections')),
+    ];
+    if (r.sections > 1) metal.push(sub('Proportion', PROPORTIONS[r.proportion].label, tiles(Object.entries(PROPORTIONS), r.proportion, (v) => setW('proportion', v), (v) => icons.sectionsIcon(colours(), v), 'Proportion')));
+    metal.push(sub(r.sections > 1 ? 'Colour and finish of each section' : 'Colour and finish', `${METALS[r[metalKey]].label} · ${FINISHES[r[finishKey]].label}`,
+      r.sections > 1 ? radios('chips', Array.from({ length: r.sections }, (_, k) => [k, { label: `Section ${k + 1}` }]), i, (v) => { st.section = v; update({ rebuild: false }); },
+        (v, c) => el('button', { class: 'chip' }, el('i', { style: `background:${METALS[r[SECTION_KEYS[v][0]]].swatch}` }), c.label), 'Section') : null,
+      metalSwatches(Object.keys(METALS), r[metalKey], (v) => setW(metalKey, v), 'Metal'),
+      el('div', { style: 'height:14px' }),
+      tiles(Object.entries(FINISHES), r[finishKey], (v) => setW(finishKey, v), (v) => icons.finishIcon(v), 'Finish')));
+    if (r.sections > 1) metal.push(sub('Where sections meet', JOINS[r.join].label, tiles(Object.entries(JOINS), r.join, (v) => setW('join', v), (v) => icons.joinIcon(v), 'Where sections meet')));
+    out.push(part('metal', 'Metal and finish', r.sections === 1 ? METALS[r.metal].label : `${r.sections} sections`, ...metal));
+    // Edges, lines, inside.
+    out.push(part('details', 'Details', `${EDGES[r.edge].label} edges`,
+      sub('Edges', EDGES[r.edge].label, tiles(Object.entries(EDGES), r.edge, (v) => setW('edge', v), (v) => icons.edgeIcon(v), 'Edges')),
+      r.edge !== 'none' ? sub('On', EDGE_SIDES[r.edgeSide].label, tiles(Object.entries(EDGE_SIDES), r.edgeSide, (v) => setW('edgeSide', v), (v) => icons.edgeSideIcon(v), 'Edges on')) : null,
+      sub('Lines round the band', GROOVES[r.grooves].label, tiles(Object.entries(GROOVES), r.grooves, (v) => setW('grooves', v), (v) => icons.groovesIcon(v), 'Lines round the band')),
+      sub('Inside', r.lining ? `Lined in ${METALS[r.liningMetal].label.toLowerCase()}` : r.insidePolished ? 'Polished' : 'As the outside',
+        el('label', { class: 'toggle' }, el('input', { type: 'checkbox', checked: r.insidePolished, on: { change: (e) => setW('insidePolished', e.target.checked) } }), 'Polish the inside'),
+        el('label', { class: 'toggle' }, el('input', { type: 'checkbox', checked: r.lining, on: { change: (e) => setW('lining', e.target.checked) } }), 'Line the inside with another metal'),
+        r.lining ? el('div', { style: 'margin-top:12px' }, metalSwatches(Object.keys(METALS), r.liningMetal, (v) => setW('liningMetal', v), 'Lining metal')) : null)));
+    out.push(part('stones', 'Stones', ARRANGEMENTS[r.arrangement].label, ...weddingStones(r, setW, liveW)));
+    out.push(inscriptionPart(r, () => focusRing(st.active, 'inside'), (k, v) => setW(k, v), true));
+    return out;
+  },
+};
+
+/** The review: the setting and the diamond chosen, the total, size and engraving. */
+function reviewParts(setR) {
+  const s = cur.st, dm = ringFlow.diamond, sp = settingPrice(cur.price);
+  const metal = s.headMetal === s.shankMetal ? metalLabelOf(s.shankMetal, s.karat) : `${metalLabelOf(s.shankMetal, s.karat)} and ${METALS[s.headMetal].label.toLowerCase()}`;
+  return [
+    part('ring', 'Your ring', null,
+      el('div', { class: 'line-item' }, el('div', {}, el('b', {}, cur.name), el('span', {}, `${metal} · ${HEADS[s.head].label} head · ${SHANKS[s.shank].label} band`), el('a', { href: `#ring-${cur.id}` }, 'Change')), el('span', { class: 'amt' }, money(sp))),
+      el('div', { class: 'line-item' }, el('div', {}, el('b', {}, diamondTitle(dm)), el('span', {}, `${dm.colour} colour · ${dm.clarity}${dm.cut !== '—' ? ` · ${dm.cut} cut` : ''}`), el('span', {}, dm.cert), el('a', { href: '#diamond' }, 'Change')), el('span', { class: 'amt' }, money(dm.price))),
+      el('div', { class: 'total-row' }, el('span', {}, 'Total'), el('strong', {}, money(sp + dm.price)))),
+    part('size', 'Ring size and engraving', `US ${s.size}`,
+      sub('Ring size', null, el('select', { 'aria-label': 'Ring size', on: { change: (e) => setR('size', Number(e.target.value)) } }, ...RING_SIZES.map((v) => new Option(`US ${v} · ${usToDiameter(v).toFixed(1)} mm across`, v, false, v === s.size)))),
+      sub('Engraving (optional)', null, el('input', { type: 'text', maxlength: 40, value: s.ringEngraving ?? '', placeholder: 'Up to 40 characters', 'aria-label': 'Engraving', on: { input: (e) => { s.ringEngraving = e.target.value; } } })),
+      el('p', { class: 'note' }, 'Made to order. Usually ready in about three weeks.')),
+  ];
+}
+const metalLabelOf = (m, karat) => (m === 'platinum' ? 'Platinum' : `${karat} ${METALS[m].label.toLowerCase()}`);
+
+function weddingStones(r, setW, liveW) {
+  const s = cur.designs[cur.st.active].specs.stones;
+  const out = [tiles(Object.entries(ARRANGEMENTS), r.arrangement, (v) => setW('arrangement', v), (v) => icons.arrangementIcon(v), 'Arrangement')];
+  if (r.arrangement === 'none') return out;
+  const angle = () => sub('Round the ring', null, range({ min: -180, max: 180, step: 1, value: r.stoneAngle, label: 'Placement round the ring in degrees', show: (v) => (v === 0 ? 'On top' : `${v > 0 ? '+' : ''}${v}°`), ends: ['−180°', 'Top', '+180°'], onInput: liveW('stoneAngle'), onChange: () => update() }));
+  const across = () => sub('Across the band', null, range({ min: -1, max: 1, step: 0.05, value: r.stonePosition, label: 'Position across the band', show: (v) => (Math.abs(v) < 0.15 ? 'Centred' : v < 0 ? 'Towards the left edge' : 'Towards the right edge'), ends: ['Left edge', 'Centre', 'Right edge'], onInput: liveW('stonePosition'), onChange: () => update() }));
+  const beads = r.arrangement === 'scatter' && r.scatterType === 'beads';
+  if (!beads) out.push(sub('Stone colour', GEMS[r.stoneColour].label, gemSwatches(STONE_COLOURS, r.stoneColour, (v) => setW('stoneColour', v), 'Stone colour')));
+  out.push(sub(beads ? 'Bead size' : 'Stone size', `${r.stoneSize.toFixed(2)} mm${beads ? '' : ` · ${s.count} × ${s.count ? (s.carats / s.count).toFixed(3) : 0} ct = ${s.carats.toFixed(2)} ct`}`,
+    range({ min: 0.8, max: 3.5, step: 0.05, value: r.stoneSize, label: 'Stone size in millimetres', show: (v) => `${v.toFixed(2)} mm`, ends: ['Fine', 'Bold'], onInput: liveW('stoneSize'), onChange: () => update() })));
+  if (r.arrangement === 'along') {
+    out.push(sub('Setting', SET_STYLES[r.setStyle].label, tiles(Object.entries(SET_STYLES), r.setStyle, (v) => setW('setStyle', v), (v) => icons.setStyleIcon(v), 'Setting')));
+    out.push(sub('How far round', SPANS[r.span].label, tiles(Object.entries(SPANS), r.span, (v) => setW('span', v), (v, x) => icons.spanIcon(x.f), 'How far round')));
+    out.push(sub('Spacing', SPACINGS[r.spacing].label, tiles(Object.entries(SPACINGS), r.spacing, (v) => setW('spacing', v), (v) => icons.spacingIcon(v), 'Spacing')));
+    out.push(across());
+    if (r.span !== 'full') out.push(angle());
+  } else if (r.arrangement === 'across') {
+    out.push(sub('Stones in the row', String(r.stoneCount), pills([1, 2, 3, 4, 5, 6, 7].map((n) => [n, { label: String(n) }]), r.stoneCount, (v) => setW('stoneCount', v), 'Stones in the row')));
+    out.push(sub('Direction', TILTS[r.tilt].label, tiles(Object.entries(TILTS), r.tilt, (v) => setW('tilt', v), (v) => icons.tiltIcon(v), 'Direction')));
+    out.push(sub('Spacing', SPACINGS[r.spacing].label, tiles(Object.entries(SPACINGS), r.spacing, (v) => setW('spacing', v), (v) => icons.spacingIcon(v), 'Spacing')));
+    out.push(angle());
+  } else if (r.arrangement === 'scatter') {
+    const spec = cur.designs[cur.st.active].specs;
+    out.push(sub('Pattern', SCATTER_PATTERNS[r.scatterPattern].label, tiles(Object.entries(SCATTER_PATTERNS), r.scatterPattern, (v) => setW('scatterPattern', v), (v) => icons.scatterIcon(scatterLayout(v, 7, 1.3, 4, 16), 16, 4), 'Pattern')));
+    out.push(sub('Stones', SCATTER_TYPES[r.scatterType].label, pills(Object.entries(SCATTER_TYPES), r.scatterType, (v) => setW('scatterType', v), 'Stones or beads')));
+    out.push(sub('In each group', `${r.scatterCount}`, range({ min: 3, max: 15, step: 1, value: r.scatterCount, label: 'Stones in each group', show: (v) => `${v} stones`, ends: ['Few', 'Many'], onInput: liveW('scatterCount'), onChange: () => update() })));
+    out.push(sub('Groups round the ring', String(r.scatterRepeat), pills(Array.from({ length: 8 }, (_, k) => [k + 1, { label: String(k + 1) }]), r.scatterRepeat, (v) => setW('scatterRepeat', v), 'Groups round the ring'),
+      el('p', { class: 'note' }, `Each group is about ${((Math.PI * (euToDiameter(r.size) + 2 * spec.thickness)) / Math.max(1, r.scatterRepeat) * 0.82).toFixed(0)} mm long on this ${spec.width.toFixed(1)} mm band.`)));
+    out.push(angle());
+  } else {
+    if (r.arrangement === 'tension') out.push(sub('Direction', TILTS[r.tilt].label, tiles(Object.entries(TILTS), r.tilt, (v) => setW('tilt', v), (v) => icons.tiltIcon(v), 'Direction')));
+    out.push(across());
+    out.push(angle());
+  }
+  return out;
+}
+
+const SYMBOLS = ['♥', '♡', '∞', '★', '✦', '✧', '☾', '☀', '♪', '✿', '❀', '☘', '⚓', '✝', '♛', '✉', '☯', '➳'];
+/** The inscription inside a band, its lettering, size and place, and (wedding bands) a hidden stone. */
+function inscriptionPart(o, showInside, setK, hiddenStone = false) {
+  engravingFontReady(o.font).then((ok) => { if (ok && cur) update({ panel: false }); });
+  let typing = null;
+  const count = el('small', {}, `${o.engraving.length}/30`);
+  const input = el('input', { type: 'text', maxlength: 30, value: o.engraving, placeholder: 'For example: Always yours · 14.06.2027', 'aria-label': 'Engraving text',
+    on: {
+      focus: showInside,
+      input: (e) => { o.engraving = e.target.value; if (cur.kind === 'wedding' && cur.st.linked) { /* each ring keeps its own words */ } count.textContent = `${e.target.value.length}/30`; clearTimeout(typing); typing = setTimeout(() => update({ panel: false }), 350); },
+      change: () => update(),
+    } });
+  const symbols = el('div', { class: 'symbols', role: 'group', 'aria-label': 'Add a symbol' }, ...SYMBOLS.map((sym) => el('button', { type: 'button', class: 'sym', 'aria-label': `Add ${sym}`, on: { click: () => {
+    if (o.engraving.length >= 30) return;
+    const at = input.selectionStart ?? o.engraving.length;
+    o.engraving = o.engraving.slice(0, at) + sym + o.engraving.slice(at);
+    showInside();
+    update();
+  } } }, sym)));
+  const fonts = radios('fonts', Object.entries(ENGRAVING_FONTS), o.font, (v) => { setK('font', v); engravingFontReady(v).then(() => update({ panel: false })); },
+    (v, f) => el('button', { class: 'font' }, el('span', { class: 'sample', style: `font:${f.css.replace('{px}', 19)}` }, o.engraving.trim().slice(0, 12) || 'Forever'), el('small', {}, f.label)), 'Lettering');
+  return part('words', 'Inscription', o.engraving.trim() ? `“${o.engraving.trim()}”` : 'None yet',
+    el('div', { class: 'textrow' }, input, count), symbols, el('p', { class: 'note' }, 'Engraved inside the band. The view turns to show it.'),
+    sub('Lettering', ENGRAVING_FONTS[o.font].label, fonts),
+    sub('Letter size', ENGRAVING_SIZES[o.engravingSize].label, pills(Object.entries(ENGRAVING_SIZES), o.engravingSize, (v) => setK('engravingSize', v), 'Letter size')),
+    sub('Where inside', null, range({ min: -180, max: 180, step: 5, value: o.engravingAngle, label: 'Where the inscription sits inside, in degrees', show: (v) => (v === 0 ? 'Under the top' : `${v > 0 ? '+' : ''}${v}°`), ends: ['−180°', 'Centre', '+180°'], onInput: (v) => { o.engravingAngle = v; liveBuild(); }, onChange: () => update() })),
+    hiddenStone ? sub('Hidden stone', o.innerStone === 'none' ? 'None' : GEMS[o.innerStone].label, gemSwatches(INNER_STONES, o.innerStone, (v) => setK('innerStone', v), 'Hidden stone'), el('p', { class: 'note' }, 'A small stone set inside the band, beside the inscription: only the wearer knows.')) : null);
+}
+
+function profileSvg(kind, w = 4, t = autoThickness(4), big = false) {
+  const pts = profilePoints(kind, w, t);
+  const maxW = big ? 110 : 52, maxH = big ? 54 : 26;
+  const k = Math.min(maxW / w, maxH / (t * 1.25));
+  const ox = (big ? 120 : 56) / 2, oy = (big ? 64 : 30) / 2 + (t * k) / 2;
+  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(ox + x * k).toFixed(1)} ${(oy - y * k).toFixed(1)}`).join('') + 'Z';
+  return `<svg viewBox="0 0 ${big ? 120 : 56} ${big ? 64 : 30}" width="${big ? 120 : 52}" height="${big ? 64 : 28}" aria-hidden="true"><path d="${d}" fill="#f3e6e2" stroke="#161314" stroke-width="1" stroke-linejoin="round"/></svg>`;
+}
+
+// ─── Price, and the bag ─────────────────────────────────────────────────────
+const RINGS = { her: "Women's", his: "Men's" };
+const other = () => (cur.st.active === 'her' ? 'his' : 'her');
+function renderBuy() {
+  const bd = $('breakdown');
+  const line = (l) => el('div', {}, el('span', {}, l.label), el('span', {}, money(l.amount)));
+  if (cur.kind === 'rings') {
+    const s = cur.st, sp = cur.design.specs, setPrice = settingPrice(cur.price);
+    const lines = cur.price.lines.filter((l) => l.key !== 'centre');
+    const metals = s.headMetal === s.shankMetal ? METALS[s.shankMetal].label.toLowerCase() : `${METALS[s.shankMetal].label.toLowerCase()} and ${METALS[s.headMetal].label.toLowerCase()}`;
+    if (cur.review) {
+      const dm = ringFlow.diamond;
+      $('price').textContent = money(setPrice + dm.price);
+      $('spec').textContent = `Setting ${money(setPrice)} · Diamond ${money(dm.price)}`;
+      $('pline').textContent = `${cur.name} in ${metals} with a ${diamondTitle(dm).toLowerCase()} diamond.`;
+      $('add').textContent = 'Add to bag';
+      bd.replaceChildren(...lines.map(line), line({ label: `Diamond: ${diamondTitle(dm)}, ${dm.colour} ${dm.clarity}`, amount: dm.price }));
+    } else {
+      $('price').textContent = money(setPrice);
+      $('spec').textContent = 'Setting price. The centre diamond is chosen next.';
+      $('pline').textContent = `${HEADS[s.head].label} head on a ${SHANKS[s.shank].label.toLowerCase()} band, in ${metals}.`;
+      $('add').textContent = 'Choose a diamond';
+      bd.replaceChildren(...lines.map(line), el('p', { class: 'note' }, `Metal weight and accent carats are worked out from your design (${sp.metal.grams.toFixed(1)} g of metal).`));
+    }
+  } else if (cur.kind === 'eternity') {
+    const s = cur.st, sp = cur.design.specs;
+    $('price').textContent = money(cur.price.total);
+    $('spec').textContent = `${sp.stones.count} stones · ${sp.stones.carats.toFixed(2)} ct · ${sp.grams.toFixed(1)} g`;
+    $('pline').textContent = `${sp.stones.main} ${s.stoneSize.toFixed(1)} mm ${ETERNITY_SHAPES[s.shape].label.toLowerCase()}${s.pattern === 'two-shapes' ? ` and ${ETERNITY_SHAPES[s.shape2].label.toLowerCase()}` : ''} stones, ${ETERNITY_STYLES[s.style].label.toLowerCase()}, ${COVERAGES[s.coverage].label.toLowerCase()}, in ${METALS[s.metal].label.toLowerCase()}.`;
+    bd.replaceChildren(...cur.price.lines.map(line), el('p', { class: 'note' }, 'Stone count, carats and metal weight follow your size and stone size.'));
+  } else {
+    const st = cur.st, p = cur.prices;
+    const r = st[st.active], spec = cur.designs[st.active].specs;
+    $('price').textContent = money(p[st.active].total);
+    $('spec').textContent = `${r.width.toFixed(1)} mm wide · EU ${r.size} · ${spec.grams.toFixed(1)} g`;
+    $('add').textContent = 'Add to bag';
+    $('pline').textContent = `A ${r.width.toFixed(1)} mm ${PROFILES[r.profile].label.toLowerCase()} band${r.sections > 1 ? ` in ${r.sections} sections` : ` in ${METALS[r.metal].label.toLowerCase()}`}.`;
+    bd.replaceChildren(...p[st.active].lines.map(line));
+  }
+}
+$('toggle-breakdown').addEventListener('click', () => {
+  const bd = $('breakdown');
+  bd.hidden = !bd.hidden;
+  $('toggle-breakdown').setAttribute('aria-expanded', String(!bd.hidden));
+  $('toggle-breakdown').textContent = bd.hidden ? 'Price breakdown' : 'Hide breakdown';
+});
+
+const bag = [];
+function renderBag() {
+  const count = bag.length;
+  $('bagcount').textContent = String(count);
+  $('bagcount').classList.toggle('zero', count === 0);
+  $('bag-list').replaceChildren(...(count ? bag.map((item, i) => el('li', {},
+    item.picture ? el('img', { alt: '', src: item.picture }) : el('span'),
+    el('div', {}, el('b', {}, item.name), el('span', {}, item.detail), el('button', { class: 'textlink', type: 'button', on: { click: () => { bag.splice(i, 1); renderBag(); } } }, 'Remove')),
+    el('span', { class: 'amt' }, money(item.price)))) : [el('li', { class: 'empty', style: 'display:block' }, 'Nothing here yet. Open a ring or a band and add it once it is just right.')]));
+  $('bag-total').textContent = money(bag.reduce((t, x) => t + x.price, 0));
+}
+function openBag(open) {
+  $('bag').hidden = !open; $('scrim').hidden = !open;
+  if (open) $('bag-close').focus(); else $('bagbtn').focus();
+}
+$('bagbtn').addEventListener('click', () => openBag(true));
+$('bag-close').addEventListener('click', () => openBag(false));
+$('scrim').addEventListener('click', () => openBag(false));
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('bag').hidden) openBag(false); });
+$('checkout').addEventListener('click', () => { $('checkout-note').textContent = bag.length ? 'This is a sample shop, so nothing was placed or charged. In a real store this goes to checkout.' : 'Your bag is empty.'; });
+
+$('add').addEventListener('click', async () => {
+  const me = cur;
+  let item, detail;
+  if (cur.kind === 'rings' && !cur.review) {
+    // Step 1 done: on to the diamonds.
+    ringFlow.setting = cur.id;
+    if (ringFlow.diamond && ringFlow.diamond.shape !== cur.st.shape) ringFlow.diamond = null;
+    location.hash = '#diamond';
+    return;
+  }
+  if (cur.kind === 'rings') {
+    const dm = ringFlow.diamond, total = settingPrice(cur.price) + dm.price;
+    item = { name: `${cur.name} with a ${dm.carat.toFixed(2)} ct ${SHAPES[dm.shape].label.toLowerCase()}`, detail: `${$('pline').textContent} US ${cur.st.size}${cur.st.ringEngraving ? `, engraved “${cur.st.ringEngraving}”` : ''}.`, price: total };
+    detail = { type: 'ring-builder:add-to-cart', design: { ...cur.st }, diamond: dm, specs: cur.design.specs, price: { ...cur.price, total } };
+  } else if (cur.kind === 'eternity') {
+    item = { name: `${cur.name} eternity band`, detail: `${$('pline').textContent} EU ${cur.st.size}.`, price: cur.price.total };
+    detail = { type: 'eternity-builder:add-to-cart', design: { ...cur.st }, specs: cur.design.specs, price: cur.price };
+  } else {
+    const st = cur.st, rings = [st.active];
+    item = { name: `${cur.name} wedding band`, detail: `EU ${st[st.active].size}, ${st[st.active].width.toFixed(1)} mm wide`, price: cur.prices[st.active].total };
+    detail = { type: 'band-builder:add-to-cart', rings, her: { design: st.her, specs: cur.designs.her.specs, price: cur.prices.her }, his: { design: st.his, specs: cur.designs.his.specs, price: cur.prices.his } };
+  }
+  // A picture of the piece as designed, for the bag.
+  try { item.picture = await stage.thumbnail(cur.kind === 'rings' ? ringScene(me.st, me.design) : cur.kind === 'eternity' ? eternityScene(me.st, me.design, true) : pairScene(me.st, me.designs, detail.rings), cur.kind === 'eternity' ? LYING_VIEW : 'overview', 64); } catch { /* no picture */ }
+  bag.push(item);
+  renderBag();
+  window.dispatchEvent(new CustomEvent(detail.type, { detail }));
+  // Framed in a store's page (?embed), the store adds it to its own cart.
+  if (new URLSearchParams(location.search).has('embed') && window.parent !== window) window.parent.postMessage(detail, '*');
+  toast(`${item.name} is in your bag`);
+});
+window.addEventListener('message', (e) => { if (e.source === window.parent && e.data?.type === 'builder:cart-result') toast(String(e.data.message || '')); });
+
+$('share').addEventListener('click', async () => {
+  const id = location.hash.slice(1).split('/')[0];
+  const design = cur.kind === 'wedding' ? { her: cur.st.her, his: cur.st.his, linked: cur.st.linked } : Object.fromEntries(Object.entries(cur.st).filter(([k]) => k !== 'headChosen'));
+  const url = `${location.href.split('#')[0]}#${id}/${encodeURIComponent(JSON.stringify(design))}`;
+  try { await navigator.clipboard.writeText(url); toast('Link copied: it opens this exact design'); }
+  catch { toast('Copying is not allowed here'); }
+});
+
+// ─── The stage's controls ───────────────────────────────────────────────────
+const ui = { background: 'white', spin: true };
+function renderViews() {
+  const views = cur.kind === 'rings' ? [['head', 'Head'], ['top', 'Top'], ['side', 'Side'], ['front', 'Front']]
+    : cur.kind === 'eternity' ? [['overview', 'Whole band'], ['stones', 'Stones'], ['top', 'From above'], ['inside', 'Inside']]
+      : [['overview', 'Whole band'], ['inside', 'Inside']];
+  $('views').replaceChildren(...views.map(([v, label]) => el('button', { type: 'button', on: { click: () => {
+    $('zoom').value = 50;
+    if (cur.kind === 'rings') stage.focus(v);
+    else if (cur.kind === 'eternity') eternityView(v);
+    else if (v === 'overview') stage.focus('overview');
+    else if (v === 'inside') focusRing(cur.st.active, 'inside');
+    else { cur.st.active = v; update({ rebuild: cur.st.show !== 'both' }); focusRing(v); }
+  } } }, label)));
+}
+function eternityView(name) {
+  const f = cur.design.frame, R = f.radius;
+  if (name === 'stones') stage.look({ target: [0, 2 * R - 0.4, 0], polar: 52, azimuth: 28, distance: R * 1.3 });
+  else if (name === 'top') stage.look({ target: [0, 2 * R - 0.4, 0], polar: 8, azimuth: 0, distance: R * 1.8, rotateAfter: false });
+  else if (name === 'inside') stage.look({ target: [0, R - f.inner * 0.62, 0], polar: 36, azimuth: 0, distance: f.inner * 3.3 });
+  else stage.focus('overview');
+}
+function focusRing(r, view = 'ring') {
+  const i = cur.groupOf[r];
+  if (i == null) { stage.focus('overview'); return; }
+  const box = stage.groupBounds(i);
+  const c = box.getCenter(box.min.clone());
+  const yaw = cur.st.show === 'both' ? (r === 'her' ? 28 : -38) : 0;
+  if (view === 'inside') {
+    const R = euToDiameter(cur.st[r].size) / 2;
+    stage.look({ target: [c.x, c.y - R * 0.62, c.z], polar: 36, azimuth: yaw, distance: R * 3.3 });
+  } else stage.look({ target: c, box, polar: 72, azimuth: yaw + 18, margin: 0.8 });
+}
+function renderSettings() {
+  $('show').replaceChildren(pills([['both', { label: 'Both rings' }], ['one', { label: 'This ring' }]], cur?.st.show ?? 'both', (v) => { cur.st.show = v; renderSettings(); update({ refit: true }); }, 'Rings shown'));
+  $('backgrounds').replaceChildren(pills(Object.entries(BACKGROUNDS), ui.background, (v) => { ui.background = v; stage.setBackground(BACKGROUNDS[v].css); renderSettings(); }, 'Background'));
+}
+$('gear').addEventListener('click', () => { const s = $('settings'); s.hidden = !s.hidden; $('gear').setAttribute('aria-expanded', String(!s.hidden)); });
+$('spin').addEventListener('change', (e) => { ui.spin = e.target.checked; stage.setAutoRotate(ui.spin); });
+$('reset').addEventListener('click', () => { $('zoom').value = 50; stage.fit(); });
+$('zoom').addEventListener('input', (e) => stage.zoomTo(Number(e.target.value) / 100));
+for (const t of document.querySelectorAll('.ptab')) t.addEventListener('click', () => {
+  cur.st.active = t.dataset.ring;
+  update({ rebuild: cur.st.show !== 'both' });
+  focusRing(cur.st.active);
+});
+$('link').addEventListener('click', () => {
+  const st = cur.st;
+  st.linked = !st.linked;
+  // Linking copies the shared choices of the ring being designed onto the other one.
+  if (st.linked) for (const k of Object.keys(DEFAULT_BAND)) if (!PERSONAL.has(k)) st[other()][k] = st[st.active][k];
+  update();
+  toast(st.linked ? 'Both rings now share their look' : 'Each ring is now designed on its own');
+});
+
+// ─── Start ──────────────────────────────────────────────────────────────────
+let stage;
+try {
+  stage = new Stage($('stage'), { background: '#ffffff', rotateSpeed: 2.6, touchScroll: false, studio: 'soft' });
+} catch (e) {
+  $('loading').textContent = 'This browser cannot show 3D. Try a recent Chrome, Safari or Firefox.';
+  $('catalogue').replaceChildren(el('section', { class: 'tray gutter' }, el('div', { class: 'tray-head' }, el('div', {}, el('h1', {}, 'Atelier'), el('p', {}, 'This browser cannot draw 3D, so the shop cannot show its pieces. Try a recent Chrome, Safari or Firefox.')))));
+  throw e;
+}
+renderBag();
+addEventListener('hashchange', route);
+route();
+requestAnimationFrame(() => requestAnimationFrame(() => { $('loading').hidden = true; }));
+setTimeout(() => stage.warm([...Object.keys(SHAPES), 'round-accent', 'princess-accent'], ['diamond']), 2500);
+
+window.shop = { stage, get current() { return cur; }, update, bag, filters };
+</script>

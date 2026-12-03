@@ -96,11 +96,12 @@ async function designFor(spec) {
 const studioMode = params.has('studio');
 let stage;
 try {
-  // The 360° (lying down) turns once in about 13 seconds; the 3D view turns gently until touched.
-  // In a shop's frame, every drag turns the ring (touch-action: none): the page scrolls outside it.
+  // The 360° (lying down) turns once in about 16 seconds; the 3D view turns gently, and picks up
+  // turning again a moment after it is let go. In a shop's frame, every drag turns the ring
+  // (touch-action: none): the page scrolls outside it.
   stage = new Stage(document.getElementById('stage'), {
     background: params.get('background') || '#ffffff', autoRotate: params.get('rotate') === '1',
-    rotateSpeed: params.get('pose') === 'flat' ? 4.5 : 2.6, adaptive: !params.has('render') && !studioMode,
+    rotateSpeed: params.get('pose') === 'flat' ? 3.6 : 2.6, adaptive: !params.has('render') && !studioMode,
     studio: 'soft', touchScroll: false,
   });
   // Rendering media or photos: frames are made on request only, at a fixed resolution.

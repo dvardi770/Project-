@@ -274,6 +274,71 @@ function featherTexture() {
 }
 
 /**
+ * The soft studio for metal, as a jewellery photographer lights polished gold: a bright top, a
+ * white table, a darker horizon between them and long soft lights round the ring. Every light is
+ * computed per direction with smooth falloff (no textures), so reflections flow in clean
+ * gradients, with no blotches or lines, and polished metal shows bright highlights beside deep
+ * reflections: rich gold rather than flat colour.
+ */
+export const PHOTO_STUDIO = {
+  // The horizon is the studio's walls: lit enough that a ring's sides and profile, which face
+  // them, read as bright metal (not black), yet darker than the lights, for contrast.
+  top: 1.5, horizon: 0.3, floor: 0.8, edge: 0.55,
+  // direction, half size across and along (sine of the angle), brightness: long, narrow soft
+  // lights, as photographers use for polished metal, so every curve carries a clean highlight.
+  lights: [
+    [[0, 1, 0.08], [0.45, 0.45], 3.2],
+    [[-1, 0.25, 0.45], [0.11, 0.65], 7],
+    [[1, 0.2, -0.3], [0.11, 0.65], 6.5],
+    [[0.25, 0.35, 1], [0.5, 0.11], 5],
+    [[0, 0.22, -1], [0.65, 0.08], 4],
+    [[-0.8, -0.15, -0.9], [0.3, 0.08], 2.5],
+    [[0.9, -0.1, 0.6], [0.09, 0.4], 3],
+  ],
+  size: 1024,
+};
+function photoStudio(renderer, o = PHOTO_STUDIO) {
+  o = { ...PHOTO_STUDIO, ...o };
+  const n = 8;
+  const dirs = [], sizes = [], power = [];
+  for (let i = 0; i < n; i++) {
+    const l = o.lights[i];
+    dirs.push(l ? new THREE.Vector3(...l[0]).normalize() : new THREE.Vector3(0, 1, 0));
+    sizes.push(l ? new THREE.Vector2(...l[1]) : new THREE.Vector2(1, 1));
+    power.push(l ? l[2] : 0);
+  }
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, defines: { EDGE: o.edge.toFixed(3) },
+    uniforms: { top: { value: o.top }, horizon: { value: o.horizon }, ground: { value: o.floor }, dirs: { value: dirs }, sizes: { value: sizes }, power: { value: power } },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float top; uniform float horizon; uniform float ground; uniform vec3 dirs[${n}]; uniform vec2 sizes[${n}]; uniform float power[${n}];
+      varying vec3 vDir;
+      void main() {
+        vec3 v = normalize(vDir);
+        float y = v.y;
+        float c = y > 0.0 ? mix(horizon, top, smoothstep(0.0, 0.85, y)) : mix(horizon, ground, smoothstep(0.0, 0.6, -y));
+        for (int i = 0; i < ${n}; i++) {
+          vec3 d = dirs[i];
+          float k = dot(v, d);
+          if (power[i] <= 0.0 || k <= 0.0) continue;
+          vec3 t = abs(d.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), d));
+          vec3 u = cross(d, t);
+          float r = length(vec2(dot(v, t) / sizes[i].x, dot(v, u) / sizes[i].y));
+          c += power[i] * (1.0 - smoothstep(EDGE, 1.0, r));
+        }
+        gl_FragColor = vec4(vec3(c), 1.0);
+      }`,
+  });
+  const scene = new THREE.Scene();
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(60, 128, 64), material);
+  scene.add(sphere);
+  const rt = new THREE.WebGLCubeRenderTarget(o.size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  new THREE.CubeCamera(0.5, 200, rt).update(renderer, scene);
+  sphere.geometry.dispose(); material.dispose();
+  return rt;
+}
+
+/**
  * The studio as seen in reflections. soft: softboxes with feathered edges, so polished bands
  * show smooth gradients rather than hard light stripes.
  */
@@ -308,9 +373,10 @@ function studioMaps(renderer, { soft = false } = {}) {
   ];
   const sparks = [[22, 34, 26], [-26, 28, -14], [6, 40, -22], [-18, 22, 34], [34, 18, 6], [-34, 12, -30]].map(([x, y, z]) => box(2.2, 0, x, y, z, true));
   // More small lights for the stones only, spread round the sky on a golden-angle spiral: each
-  // one a point of sparkle, and through the stone's dispersion a fleck of fire.
-  const glints = Array.from({ length: 22 }, (_, i) => {
-    const y = 0.92 - (i / 21) * 0.95, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+  // one a point of sparkle, and through the stone's dispersion a fleck of fire. Kept moderate,
+  // so a stone at rest sparkles without being covered in pinpoints.
+  const glints = Array.from({ length: 16 }, (_, i) => {
+    const y = 0.92 - (i / 15) * 0.95, r = Math.sqrt(1 - y * y), a = i * 2.39996;
     return box(1.3, 0, 52 * r * Math.cos(a), 52 * y, 52 * r * Math.sin(a), true);
   });
   const flags = [[-44, -16], [44, 18], [18, -44], [-14, 46]].map(([x, z]) => box(9, 62, x, 6, z));
@@ -325,11 +391,11 @@ function studioMaps(renderer, { soft = false } = {}) {
     return rt;
   };
   const metalCube = soft
-    ? make({ top: 1.25, mid: 0.42, low: 0.6, keys: [3.2, 5.6, 5.0, 2.8, 4.0, 2.8], spark: 5, flag: 0.04, size: 512 })
+    ? photoStudio(renderer)
     : make({ top: 1.3, mid: 0.58, low: 0.72, keys: [2.8, 5.2, 4.4, 2.2, 3.6, 2.4], spark: 7, flag: 0.2, size: 512 });
   // The stones' studio is darker than the metal's, with bright lights and many small ones: dark
   // facets beside bright ones (a diamond's contrast), sparkle, and fire from the small lights.
-  const stoneCube = make({ top: 0.9, mid: 0.07, low: 0.012, keys: [3.8, 8.5, 7.0, 2.8, 5.0, 3.4], spark: 20, glint: 18, flag: 0.0, size: 512 });
+  const stoneCube = make({ top: 0.9, mid: 0.08, low: 0.03, keys: [3.6, 7.8, 6.6, 2.7, 4.7, 3.2], spark: 14, glint: 10, flag: 0.0, size: 512 });
   const pmrem = new THREE.PMREMGenerator(renderer);
   const metal = pmrem.fromCubemap(metalCube.texture).texture;
   pmrem.dispose();
@@ -362,7 +428,8 @@ function normalTexture(size, height, strength) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.NoColorSpace;
-  t.anisotropy = 4;
+  // Brush lines seen at a glancing angle: full anisotropic filtering, so they never turn into moiré.
+  t.anisotropy = 16;
   return t;
 }
 
@@ -488,11 +555,11 @@ export class Stage {
 
     this.buildTargets();
     this.post = {
-      bright: new Pass(brightFragment, { tColor: { value: null }, threshold: { value: 5.5 } }),
+      bright: new Pass(brightFragment, { tColor: { value: null }, threshold: { value: 7.0 } }),
       blur: new Pass(blurFragment, { tColor: { value: null }, step: { value: new THREE.Vector2() } }),
       average: new Pass(averageFragment, { tFrame: { value: null }, tSum: { value: null }, weight: { value: 1 } }),
       compose: new Pass(composeFragment, {
-        tColor: { value: null }, tGlow: { value: null }, glow: { value: 0.18 }, exposure: { value: 1.0 },
+        tColor: { value: null }, tGlow: { value: null }, glow: { value: 0.09 }, exposure: { value: 1.0 },
         background: { value: new THREE.Color(this.options.background) },
       }),
     };
@@ -563,8 +630,8 @@ export class Stage {
       metalness: 1, roughness: f.roughness, envMap: this.maps.metal, envMapIntensity: 1,
     });
     m.color.setRGB(...(this.options.metalTones?.[metal] ?? METALS[metal].f0), THREE.LinearSRGBColorSpace);
-    // A soft studio: polish keeps a little more bloom in its reflections, as on a real band.
-    if (this.options.studio === 'soft' && finish === 'polished') m.roughness = 0.07;
+    // A soft studio: a mirror polish, so the studio's lights read as crisp highlights.
+    if (this.options.studio === 'soft' && finish === 'polished') m.roughness = 0.045;
     // Brushed and matte metal scatter the studio's light: a touch less bright than polish.
     if (['satin', 'crossbrush', 'matte', 'sand'].includes(finish)) m.envMapIntensity = 0.8;
     let map = finishMap(finish);
@@ -578,7 +645,8 @@ export class Stage {
       m.map = extra.map; m.roughnessMap = extra.roughnessMap; m.roughness = 1;
     }
     // Crevices (under the basket, between prongs and halo stones, inside the band) see less of
-    // the studio: the baked occlusion dims their reflections, as in a photograph.
+    // the studio: the baked occlusion dims their reflections, as in a photograph. Never below 30%:
+    // metal deep in a channel or a gallery still catches light bouncing off its walls.
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.aoUniforms);
       shader.vertexShader = shader.vertexShader
@@ -589,7 +657,7 @@ export class Stage {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float aoAmount;\nvarying float vAo;')
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-          { float occ = mix(1.0, clamp(vAo * 1.12, 0.0, 1.0), aoAmount);
+          { float occ = mix(1.0, clamp(vAo * 1.12, 0.3, 1.0), aoAmount);
             reflectedLight.indirectDiffuse *= occ;
             float dotNVo = saturate(dot(geometryNormal, geometryViewDir));
             reflectedLight.indirectSpecular *= computeSpecularOcclusion(dotNVo, occ, material.roughness); }`);
@@ -614,8 +682,8 @@ export class Stage {
         envMap: { value: this.maps.stones },
         ior: { value: g.ior },
         // A camera blends a small stone's few pixels, so its fire looks softer. A centre stone's
-        // is shown a little stronger than nature's, as jewellery photographs show it.
-        dispersion: { value: g.dispersion * (accent ? 0.45 : 1.35) },
+        // fire is nature's: stronger reads as rainbow flecks all over a stone at rest.
+        dispersion: { value: g.dispersion * (accent ? 0.35 : 1.0) },
         absorption: { value: new THREE.Vector3(...g.absorption) },
         brightness: { value: accent ? 1.25 : 1.0 },
         bounces: { value: (accent ? 4 : 7) + (c.mirror ? 3 : 0) },
@@ -845,7 +913,10 @@ export class Stage {
     for (const m of built.meshes) box.expandByObject(m);
     const hb = frame?.headBox;
     const headBox = hb ? new THREE.Box3(new THREE.Vector3(...hb.min), new THREE.Vector3(...hb.max)) : box;
-    const [polar, azimuth, fitBox, margin] = { head: [64, 24, headBox, 0.84], shank: [62, 40, box, 1.12], top: [14, 0, headBox, 0.84] }[view] ?? [70, 32, box, 0.92];
+    // A named view, or { polar, azimuth, margin, head } for a view of the caller's own.
+    const [polar, azimuth, fitBox, margin] = view && typeof view === 'object'
+      ? [view.polar ?? 70, view.azimuth ?? 32, view.head ? headBox : box, view.margin ?? 0.92]
+      : { head: [64, 24, headBox, 0.84], shank: [62, 40, box, 1.12], top: [14, 0, headBox, 0.84] }[view] ?? [70, 32, box, 0.92];
     const target = fitBox.getCenter(new THREE.Vector3());
     const dist = this.distanceToFit(fitBox, target, polar, azimuth, margin, t.camera);
     t.camera.position.setFromSpherical(new THREE.Spherical(dist, (polar * Math.PI) / 180, (azimuth * Math.PI) / 180)).add(target);
@@ -954,7 +1025,7 @@ export class Stage {
       from: fromS, to: new THREE.Spherical(to.radius, to.phi, fromS.theta + dTheta),
     };
     this.controls.autoRotate = false;
-    this.resumeAfterTween = this.wantsRotate && rotateAfter;
+    this.resumeAfterTween = this.wantsRotate;
     this.wake();
   }
 
@@ -1113,7 +1184,8 @@ export class Stage {
       animating = true;
     }
     // Turning resumes a few seconds after the shopper lets go.
-    if (!this.tween && !this.interacting && this.wantsRotate && !this.controls.autoRotate && now - this.lastInput > 4500) this.controls.autoRotate = true;
+    // Turning by itself picks up again soon after the shopper lets go, and after every move of the view.
+    if (!this.tween && !this.interacting && this.wantsRotate && !this.controls.autoRotate && now - this.lastInput > 1500) this.controls.autoRotate = true;
     // The occlusion bake runs a few directions per frame; its fade-in changes the picture.
     if (this.ao?.job && this.stepOcclusion(now)) this.wake();
     this.moved = false;
@@ -1163,7 +1235,7 @@ export class Stage {
     this.camera.setViewOffset(pw, ph, jx, jy, pw, ph);
     const avg = this.post.average;
     for (let channel = 0; channel < 3; channel++) {
-      this.setGemMode(channel, (halton(n * 3 + channel + 1, 5) - 0.5) * 0.012);
+      this.setGemMode(channel, (halton(n * 3 + channel + 1, 5) - 0.5) * 0.006);
       r.setClearColor(0x000000, 0);
       r.setRenderTarget(this.stillRT);
       r.clear();

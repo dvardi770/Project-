@@ -4,7 +4,7 @@
 
 Two live 3D builders in which every part is made from measurements, so any combination fits and
 nothing needs a CAD file per variant: an **engagement ring builder** and a **wedding band builder**
-for a pair of rings.
+(one band, every option on one scrolling page).
 
 - **Gem cuts** (`engine/cuts.mjs`) are made the way a cutter specifies them: each facet is a plane
   (its direction round the stone and its slope), and the stone is the space inside all of them. Round,

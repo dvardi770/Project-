@@ -53,6 +53,10 @@ export const HEAD_ICONS = {
   bezel: svg('<path d="M10 16L14 12H26L30 16L20 27Z"/><path d="M7 14H33V19H7Z"/><path d="M12 19L16 34H24L28 19"/>'),
   'secret-bezel': svg(STONE + prongs([[15, 9], [25, 31]]) + '<path d="M10 19H30" stroke-width="2.2"/><path d="M13 34H27"/>'),
   'three-stone': svg('<path d="M12 18L15 15H25L28 18L20 28Z"/><path d="M3 21L5 19H10L12 21L7.5 27Z"/><path d="M28 21L30 19H35L37 21L32.5 27Z"/><path d="M15 34C15 28 13 24 13 16M25 34C25 28 27 24 27 16"/><path d="M13 34H27"/>'),
+  compass: svg(STONE + '<path d="M20 34V22M9 17C9 24 13 30 13 34M31 17C31 24 27 30 27 34"/><circle cx="20" cy="11" r="1.4"/>' + '<path d="M13 34H27"/>'),
+  'double-prong': svg(STONE + prongs([[14, 8], [16, 10.5], [24, 29.5], [26, 32]]) + '<path d="M13 34H27"/>'),
+  'claw-prong': svg(STONE + '<path d="M15 34C15 26 9 22 10 12L12.5 13.5M25 34C25 26 31 22 30 12L27.5 13.5"/>' + '<path d="M13 34H27"/>'),
+  'double-halo': svg(STONE + prongs([[15, 10], [25, 30]]) + dots([[5, 17], [35, 17]], 1.8) + dots([[1.5, 18.5], [38.5, 18.5]], 1.4) + '<path d="M13 34H27"/>'),
   tulip: svg(STONE + prongs([[15, 9], [25, 31]]) + '<path d="M10 17C12 30 18 30 20 22C22 30 28 30 30 17"/><path d="M13 34H27"/>'),
 };
 
@@ -74,6 +78,11 @@ export const SHANK_ICONS = {
   classic: svg(RING(2.2) + HEAD),
   'classic-round': svg(RING(2.6) + HEAD),
   petite: svg(RING(1.1) + HEAD),
+  tapered: svg(`<path d="M6 23A14 9 0 0 0 34 23" stroke-width="1"/><path d="M6 23A14 9 0 0 1 34 23" stroke-width="2.6"/>` + HEAD),
+  'knife-edge': svg(RING(2.2) + '<ellipse cx="20" cy="23" rx="14" ry="9" stroke-width="0.5" stroke="var(--icon-bg, #fff)"/>' + HEAD),
+  bold: svg(RING(3.6) + HEAD),
+  'tapered-pave': svg(`<path d="M6 23A14 9 0 0 0 34 23" stroke-width="1"/><path d="M6 23A14 9 0 0 1 34 23" stroke-width="2.6"/>` + paveDots(9, 0.7) + HEAD),
+  'half-pave': svg(RING(1.3) + along(5, Math.PI * 0.3, Math.PI * 0.7, 0, (x, y) => `<circle cx="${f(x)}" cy="${f(y)}" r="0.75" fill="currentColor" stroke="none"/>`) + HEAD),
   twist: svg(`<ellipse cx="20" cy="23" rx="14" ry="9" stroke-width="0.8"/>` + along(14, 0, Math.PI * 2 - 0.3, 0, (x, y, t) => `<path d="M${f(x - 1)} ${f(y - 1.2)}L${f(x + 1)} ${f(y + 1.2)}" stroke-width="1.1"/>`) + HEAD),
   braided: svg(`<ellipse cx="20" cy="23" rx="14.5" ry="9.4" stroke-width="0.7"/><ellipse cx="20" cy="23" rx="13.5" ry="8.6" stroke-width="0.7"/>` + along(18, 0, Math.PI * 2 - 0.3, 0, (x, y) => `<path d="M${f(x - 1)} ${f(y - 1)}L${f(x + 1)} ${f(y + 1)}M${f(x + 1)} ${f(y - 1)}L${f(x - 1)} ${f(y + 1)}" stroke-width="0.7"/>`) + HEAD),
   fluted: svg(RING(2.4) + along(15, Math.PI * 0.1, Math.PI * 0.9, 0, (x, y) => `<path d="M${f(x)} ${f(y - 1.2)}V${f(y + 1.2)}" stroke-width="0.6" stroke="var(--icon-bg, #fff)"/>`) + HEAD),

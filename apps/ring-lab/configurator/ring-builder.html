@@ -43,7 +43,6 @@
   .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px 6px; }
   .choice { border: 0; background: none; padding: 6px 2px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; border-radius: 10px; color: var(--ink); }
   .choice .art { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 12px; border: 1px solid transparent; color: var(--muted); }
-  .choice .art img { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; }
   .choice span { font-size: 11.5px; line-height: 1.2; text-align: center; color: var(--muted); max-width: 72px; }
   .choice:hover .art { background: var(--chip); }
   .choice[aria-checked="true"] .art { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
@@ -261,8 +260,6 @@ function renderOptions() {
           art.className = 'art';
           if (o.swatch) art.innerHTML = `<div class="dot" style="background:${o.swatch}"></div>`;
           else art.innerHTML = o.icon;
-          const thumb = thumbs.get(`${sec.key}:${o.value}`);
-          if (thumb) art.innerHTML = `<img alt="" src="${thumb}">`;
           b.append(art);
         }
         const label = document.createElement('span');
@@ -320,7 +317,6 @@ function update({ options = true } = {}) {
   if (options) renderOptions();
   renderPrice();
   history.replaceState(null, '', `${location.pathname}${location.search}#${new URLSearchParams(Object.entries(state).map(([k, v]) => [k, String(v)]))}`);
-  scheduleThumbs();
 }
 
 function renderPrice() {
@@ -391,47 +387,6 @@ rotateBtn.addEventListener('click', () => {
 });
 document.getElementById('reset').addEventListener('click', () => stage.focus('overview'));
 for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => stage.focus(b.dataset.view));
-
-// ─── Live thumbnails for heads and shanks (rendered by the same engine, after the first frame) ──
-const thumbs = new Map();
-let thumbTimer = null;
-function scheduleThumbs() {
-  clearTimeout(thumbTimer);
-  thumbTimer = setTimeout(makeThumbs, 900);
-}
-// Thumbnails are drawn only once the head or shank choices are on screen (or nearly).
-const thumbsInView = () => ['head', 'shank'].some((k) => {
-  const box = optionsEl.querySelector(`[aria-labelledby="h-${k}"]`)?.getBoundingClientRect();
-  return box && box.bottom > -200 && box.top < innerHeight + 200;
-});
-let thumbsWaiting = false;
-const recheckThumbs = () => { if (thumbsWaiting && thumbsInView()) { thumbsWaiting = false; makeThumbs(); } };
-addEventListener('scroll', recheckThumbs, { passive: true });
-document.querySelector('.panel').addEventListener('scroll', recheckThumbs, { passive: true });
-async function makeThumbs() {
-  if (!stage.thumbnail) return;
-  if (!thumbsInView()) { thumbsWaiting = true; return; }
-  const key = `${state.shape}|${state.carat}|${state.gem}|${state.headMetal}|${state.shankMetal}|${state.accentGem}`;
-  if (makeThumbs.key === key) return;
-  makeThumbs.key = key;
-  const jobs = [
-    ...Object.keys(HEADS).map((h) => ({ id: `head:${h}`, o: { ...state, head: h, shank: 'classic' }, view: 'head' })),
-    ...Object.keys(SHANKS).map((s) => ({ id: `shank:${s}`, o: { ...state, shank: s }, view: 'shank' })),
-  ];
-  for (const job of jobs) {
-    if (makeThumbs.key !== key) return;
-    await new Promise((r) => (window.requestIdleCallback ?? setTimeout)(r));
-    const d = buildRing(job.o);
-    const url = await stage.thumbnail({
-      groups: [{ parts: [{ geometry: d.metal.shank, metal: job.o.shankMetal }, { geometry: d.metal.head, metal: job.o.headMetal }], stones: d.stones }],
-      frame: d.frame,
-    }, job.view, 96);
-    thumbs.set(job.id, url);
-    const [secKey, value] = job.id.split(':');
-    const art = optionsEl.querySelector(`[aria-labelledby="h-${secKey}"] [data-value="${CSS.escape(value)}"] .art`);
-    if (art) art.innerHTML = `<img alt="" src="${url}">`;
-  }
-}
 
 // ─── Start ──
 let stage;

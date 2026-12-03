@@ -740,7 +740,13 @@ describe.skipIf(!url)('storefront API', () => {
       const page = await app.inject({ method: 'GET', url: '/builder/ring-builder.html' });
       expect(page.statusCode).toBe(200);
       expect(page.body).toMatch(/^<!doctype html>/);
-      expect((await app.inject({ method: 'GET', url: '/builder/engine/ring.mjs' })).headers['content-type']).toMatch(/javascript/);
+      const ring = await app.inject({ method: 'GET', url: '/builder/engine/ring.mjs' });
+      expect(ring.headers['content-type']).toMatch(/javascript/);
+      // Checked on every visit, so a deploy reaches everyone at once; unchanged files are a 304.
+      expect(ring.headers['cache-control']).toBe('no-cache');
+      expect(page.headers['cache-control']).toBe('no-cache');
+      const again = await app.inject({ method: 'GET', url: '/builder/engine/ring.mjs', headers: { 'if-none-match': String(ring.headers.etag) } });
+      expect(again.statusCode).toBe(304);
       // The viewer draws settings with a live design: their photos, 360° and 3D.
       expect((await app.inject({ method: 'GET', url: '/builder/viewer.html' })).statusCode).toBe(200);
       expect((await app.inject({ method: 'GET', url: '/builder/README.md' })).statusCode).toBe(404);

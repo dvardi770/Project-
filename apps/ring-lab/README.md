@@ -85,7 +85,7 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
     builder turns to the inside for the inscription. Engraving is drawn into relief, colour and
     roughness maps on the band's inside.
 - **Pages**: `ring-builder.html` and `band-builder.html`, mobile first (on phones the 3D is pinned
-  at the top and only the menu scrolls), with live thumbnails of heads and shanks, a price breakdown,
+  at the top and only the menu scrolls), with drawn icons for every head and shank, a price breakdown,
   total carats and grams, share links, `?embed`, `?stats` (frames per second), and add-to-cart events
   for the store page. `engine/pricing.mjs` holds the sample price list.
 

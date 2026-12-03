@@ -207,59 +207,53 @@ console.log('band builder');
   const { p, errors } = await open('band-builder.html');
   await p.evaluate(() => window.bandBuilder.stage.setAutoRotate(false));
 
-  await test('draws both bands on the stage', async () => {
+  await test('draws one band on the stage, with no women\'s / men\'s bar and no steps', async () => {
     const share = await drawnShare(p, 'bandBuilder');
-    assert.ok(share > 0.03 && share < 0.6, `bands cover ${(share * 100).toFixed(1)}% of the stage`);
+    assert.ok(share > 0.03 && share < 0.6, `the band covers ${(share * 100).toFixed(1)}% of the stage`);
+    assert.equal(await p.locator('.tabs, .steps, [role="tab"]').count(), 0);
   });
 
-  await test('linked rings share design choices but not sizes', async () => {
+  await test('every option is on one page: form, metal, stones and inscription', async () => {
+    for (const name of ['Form & fit', 'Metal & finish', 'Stones', 'Inscription']) await p.getByRole('heading', { name, exact: true }).waitFor();
     await p.getByRole('radio', { name: 'Dome' }).click();
-    assert.equal(await p.evaluate(() => window.bandBuilder.state.his.profile), 'dome');
-    await p.getByRole('tab', { name: "Men's", exact: true }).click();
-    await p.getByLabel('Ring size').selectOption('64');
-    assert.equal(await p.evaluate(() => window.bandBuilder.state.her.size), 52);
-    await p.getByRole('button', { name: 'Design both rings together' }).click();
-    assert.equal(await p.evaluate(() => window.bandBuilder.state.linked), false);
-    await p.getByRole('radio', { name: 'Flat', exact: true }).click();
     assert.equal(await p.evaluate(() => window.bandBuilder.state.her.profile), 'dome');
-    assert.equal(await p.evaluate(() => window.bandBuilder.state.his.profile), 'flat');
+    await p.getByLabel('Ring size').selectOption('56');
+    assert.equal(await p.evaluate(() => window.bandBuilder.state.her.size), 56);
   });
 
   await test('width moves in steps of 0.1 mm', async () => {
-    const before = await p.evaluate(() => window.bandBuilder.state.his.width);
+    const before = await p.evaluate(() => window.bandBuilder.state.her.width);
     await p.getByRole('button', { name: 'Wider by 0.1 mm' }).click();
     await p.getByRole('button', { name: 'Wider by 0.1 mm' }).click();
     await p.getByRole('button', { name: 'Narrower by 0.1 mm' }).click();
-    assert.equal(await p.evaluate(() => window.bandBuilder.state.his.width), Math.round((before + 0.1) * 10) / 10);
+    assert.equal(await p.evaluate(() => window.bandBuilder.state.her.width), Math.round((before + 0.1) * 10) / 10);
   });
 
-  await test('steps lead to the inscription, which is priced', async () => {
-    await p.getByRole('button', { name: 'Next: Metal & finish' }).click();
+  await test('metal, stones and the inscription change the band, and are priced', async () => {
     await p.getByRole('radio', { name: 'Hammered' }).first().click();
-    await p.getByRole('radio', { name: '3', exact: true }).click();
-    assert.equal(await p.evaluate(() => window.bandBuilder.designs.his.specs.sections), 3);
+    await p.getByRole('radio', { name: '3', exact: true }).first().click();
+    assert.equal(await p.evaluate(() => window.bandBuilder.designs.her.specs.sections), 3);
     await p.getByRole('radio', { name: 'Milgrain' }).click();
-    assert.equal(await p.evaluate(() => window.bandBuilder.state.his.edge), 'milgrain');
-    await p.getByRole('button', { name: 'Next: Stones' }).click();
+    assert.equal(await p.evaluate(() => window.bandBuilder.state.her.edge), 'milgrain');
     await p.getByRole('radio', { name: 'Row along' }).click();
     await p.getByRole('radio', { name: 'Channel' }).click();
     await p.getByRole('radio', { name: 'All round' }).click();
-    assert.ok(await p.evaluate(() => window.bandBuilder.designs.his.specs.stones.count) > 20);
-    await p.getByRole('button', { name: 'Next: Inscription' }).click();
+    assert.ok(await p.evaluate(() => window.bandBuilder.designs.her.specs.stones.count) > 20);
     await p.getByLabel('Engraving text').fill('Always');
-    await p.waitForFunction(() => window.bandBuilder.designs.his.specs.engraving === 'Always');
-    assert.ok(await p.evaluate(() => window.bandBuilder.prices.his.lines.some((l) => l.key === 'engraving')));
-    const total = await p.evaluate(() => window.bandBuilder.prices.her.total + window.bandBuilder.prices.his.total);
+    await p.waitForFunction(() => window.bandBuilder.designs.her.specs.engraving === 'Always');
+    assert.ok(await p.evaluate(() => window.bandBuilder.prices.her.lines.some((l) => l.key === 'engraving')));
+    const total = await p.evaluate(() => window.bandBuilder.prices.her.total);
     assert.equal((await p.locator('#total').textContent()).replace(/\D/g, ''), String(total));
   });
 
-  await test('add to cart hands over both rings', async () => {
+  await test('add to cart hands over the one band', async () => {
     const detail = await p.evaluate(() => new Promise((resolve) => {
       window.addEventListener('band-builder:add-to-cart', (e) => resolve(e.detail), { once: true });
       document.getElementById('next').click();
     }));
-    assert.equal(detail.his.design.engraving, 'Always');
-    assert.ok(detail.her.specs.grams > 1 && detail.his.specs.grams > 1);
+    assert.deepEqual(detail.rings, ['her']);
+    assert.equal(detail.her.design.engraving, 'Always');
+    assert.ok(detail.her.specs.grams > 1);
   });
 
   if (shots) await p.screenshot({ path: join(shots, 'band-builder.png') });
@@ -282,14 +276,12 @@ console.log('band builder on a phone');
 console.log('band builder on a phone, framed in a store page');
 {
   const { p, errors } = await open('band-builder.html?embed', { width: 375, height: 667, touch: true });
-  await test("the Women's / Men's bar sits right under the 3D, at the top of the menu", async () => {
+  await test('the menu starts right under the 3D', async () => {
     const at = await p.evaluate(() => ({
       stage: document.querySelector('.stage-wrap').getBoundingClientRect().bottom,
-      tabs: document.querySelector('.tabs').getBoundingClientRect(),
       menu: document.querySelector('.scroller').getBoundingClientRect().top,
     }));
-    assert.ok(Math.abs(at.tabs.top - at.stage) <= 1, `bar at ${at.tabs.top}, 3D ends at ${at.stage}`);
-    assert.ok(Math.abs(at.tabs.bottom - at.menu) <= 1, `bar ends at ${at.tabs.bottom}, menu starts at ${at.menu}`);
+    assert.ok(Math.abs(at.menu - at.stage) <= 1, `menu starts at ${at.menu}, 3D ends at ${at.stage}`);
   });
   await test('no errors on the page', async () => assert.deepEqual(errors, []));
   await p.close();

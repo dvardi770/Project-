@@ -16,10 +16,14 @@ const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export const HEADS = {
-  'four-prong':   { label: '4 Prong', prongs: 4 },
-  'six-prong':    { label: '6 Prong', prongs: 6 },
   halo:           { label: 'Halo', prongs: 4, halo: true },
+  'six-prong':    { label: '6 Prong', prongs: 6 },
+  compass:        { label: 'Compass', prongs: 4, compass: true },
+  'four-prong':   { label: '4 Prong', prongs: 4 },
+  'double-prong': { label: 'Double Prong', prongs: 4, pairs: true },
+  'claw-prong':   { label: 'Claw', prongs: 4, claw: true },
   'hidden-halo':  { label: 'Hidden Halo', prongs: 4, hidden: true },
+  'double-halo':  { label: 'Double Halo', prongs: 4, halo: true, double: true },
   'secret-halo':  { label: 'Secret Hidden Halo', prongs: 4, hidden: true, secret: true },
   bezel:          { label: 'Bezel', prongs: 0, bezel: 'full' },
   'secret-bezel': { label: 'Secret Bezel', prongs: 4, bezel: 'secret' },
@@ -29,22 +33,27 @@ export const HEADS = {
 
 // w: band width (along the finger) and t: thickness, each [at the bottom, at the head].
 export const SHANKS = {
-  classic:           { label: 'Classic', w: [2.0, 2.1], t: [1.75, 1.6] },
+  pave:              { label: 'Pavé', w: [1.9, 2.0], t: [1.75, 1.65], pave: { rows: 1, d: 1.25, end: 108 } },
   'classic-round':   { label: 'Classic Round', w: [2.0, 2.0], t: [2.0, 2.0], round: true },
+  tapered:           { label: 'Tapered', w: [1.6, 2.6], t: [1.6, 1.75] },
   petite:            { label: 'Petite', w: [1.5, 1.6], t: [1.5, 1.45] },
-  twist:             { label: 'Twist', strands: 2, twists: 9, strand: 0.68 },
-  braided:           { label: 'Braided', strands: 3, twists: 17, strand: 0.56 },
-  fluted:            { label: 'Fluted', w: [2.3, 2.3], t: [1.8, 1.7], flutes: 64 },
+  'knife-edge':      { label: 'Knife Edge', w: [2.1, 2.2], t: [1.95, 1.85], knife: true },
+  classic:           { label: 'Classic', w: [2.0, 2.1], t: [1.75, 1.6] },
+  bold:              { label: 'Bold', w: [3.0, 3.0], t: [1.9, 1.8] },
+  'tapered-pave':    { label: 'Tapered Pavé', w: [1.7, 2.5], t: [1.7, 1.7], pave: { rows: 1, d: 1.1, end: 100 } },
+  'half-pave':       { label: 'Petite Pavé', w: [1.6, 1.7], t: [1.55, 1.5], pave: { rows: 1, d: 1.0, end: 70 } },
+  'french-pave':     { label: 'French Pavé', w: [1.9, 2.0], t: [1.75, 1.65], pave: { rows: 1, d: 1.25, end: 108 }, notch: 'v' },
+  'u-pave':          { label: 'U-Pavé', w: [1.9, 2.0], t: [1.75, 1.65], pave: { rows: 1, d: 1.25, end: 108 }, notch: 'u' },
   cathedral:         { label: 'Cathedral', w: [2.0, 2.2], t: [1.75, 1.6], cathedral: true },
   'cathedral-pave':  { label: 'Cathedral Pavé', w: [2.0, 2.2], t: [1.75, 1.6], cathedral: true, pave: { rows: 1, d: 1.15, end: 95 } },
-  pave:              { label: 'Pavé', w: [1.9, 2.0], t: [1.75, 1.65], pave: { rows: 1, d: 1.25, end: 108 } },
   'pave-edge':       { label: 'Pavé Edge', w: [2.5, 2.6], t: [1.75, 1.65], pave: { rows: 2, d: 0.85, end: 100 } },
   'knife-edge-pave': { label: 'Knife Edge Pavé', w: [2.2, 2.3], t: [1.95, 1.85], knife: true, pave: { rows: 2, d: 0.85, end: 100 } },
   channel:           { label: 'Channel Set', w: [2.6, 2.7], t: [1.75, 1.65], channel: { d: 1.45, end: 98 } },
-  'french-pave':     { label: 'French Pavé', w: [1.9, 2.0], t: [1.75, 1.65], pave: { rows: 1, d: 1.25, end: 108 }, notch: 'v' },
-  'u-pave':          { label: 'U-Pavé', w: [1.9, 2.0], t: [1.75, 1.65], pave: { rows: 1, d: 1.25, end: 108 }, notch: 'u' },
   'eight-stone':     { label: 'Eight Stone', w: [2.4, 2.6], t: [1.85, 1.75], pave: { rows: 1, d: 1.9, count: 4 } },
   'triple-pave':     { label: 'Triple Pavé', w: [3.2, 3.3], t: [1.75, 1.65], pave: { rows: 3, d: 0.95, end: 92 } },
+  twist:             { label: 'Twist', strands: 2, twists: 9, strand: 0.68 },
+  braided:           { label: 'Braided', strands: 3, twists: 17, strand: 0.56 },
+  fluted:            { label: 'Fluted', w: [2.3, 2.3], t: [1.8, 1.7], flutes: 64 },
 };
 
 export const CARATS = [0.5, 0.75, 1, 1.5, 2, 2.5, 3];
@@ -136,7 +145,15 @@ export function buildRing(input = {}) {
   const outlineLoop = (count, f, out, y) => Array.from({ length: count }, (_, k) => beside((k / count) * 360, f, out, y));
 
   // ── Head ──
-  const prongDegs = head.prongs ? PRONGS[o.shape][head.prongs === 6 ? 6 : 4] : [];
+  let prongDegs = head.prongs ? PRONGS[o.shape][head.prongs === 6 ? 6 : 4] : [];
+  // Compass: prongs north, south, east and west (on pointed shapes they stay at the points).
+  if (head.compass && !['pear', 'marquise', 'heart'].includes(o.shape)) prongDegs = [0, 90, 180, 270];
+  // Double prong: each prong split in two, side by side.
+  const prongK = head.pairs ? 0.78 : 1;
+  if (head.pairs) {
+    const spread = clamp((1.25 * rp) / (Math.min(W, L) / 2) / DEG, 5, 14);
+    prongDegs = prongDegs.flatMap((d) => [d - spread, d + spread]);
+  }
   // Three stone (as the jeweller's CAD has it): the basket's lower ring lies in the band, on the
   // finger's curve, wider than the band; straight prongs rise from it to the girdle; a flat
   // collar joins them halfway down the pavilion. The side baskets grow out of the same ring and
@@ -159,11 +176,15 @@ export function buildRing(input = {}) {
   for (const deg of prongDegs) {
     const tip = beside(deg, 0, 0, 0);
     const { n } = outlineAt(deg);
-    const top = [tip[0] * 0.965 + n[0] * rp * 0.42, yGirdle + crownH * 0.5 + rp * 0.3, tip[2] * 0.965 + n[1] * rp * 0.42];
+    // A claw reaches further over the crown and tapers to a point.
+    const top = head.claw
+      ? [tip[0] * 0.9 + n[0] * rp * 0.2, yGirdle + crownH * 0.62, tip[2] * 0.9 + n[1] * rp * 0.2]
+      : [tip[0] * 0.965 + n[0] * rp * 0.42, yGirdle + crownH * 0.5 + rp * 0.3, tip[2] * 0.965 + n[1] * rp * 0.42];
     const path = head.sides
       ? curve([baseOf(deg), prongLine(deg, yCollar), girdleOf(deg), top], { steps: 7 })
       : curve([baseOf(deg), beside(deg, 0.5, rp * 1.05, yGirdle - depth * 0.5), girdleOf(deg), top], { steps: 7 });
-    wire(headMesh, path, { radius: (t) => rp * (0.92 + 0.12 * Math.sin(Math.PI * Math.min(t * 1.4, 1)) - 0.06 * t), sides: 20 });
+    const taper = (t) => (head.claw && t > 0.8 ? 1 - ((t - 0.8) / 0.2) * 0.65 : 1);
+    wire(headMesh, path, { radius: (t) => prongK * taper(t) * rp * (0.92 + 0.12 * Math.sin(Math.PI * Math.min(t * 1.4, 1)) - 0.06 * t), sides: 20 });
   }
   if (head.sides) {
     wire(headMesh, collarLoop(96), { radius: collarHalf, section: [Math.min(1, (rp * 0.45) / collarHalf), 1], up: [0, 1, 0], closed: true, sides: 20, power: 4 });
@@ -216,6 +237,15 @@ export function buildRing(input = {}) {
     placeLoopStones(placed.points, dh, 6, stones.accent, path);
     loop(headMesh, evenly(path, 240).points, superellipse(0.02 * dh, -0.44 * dh, 0.5 * dh, 0.36 * dh, 3, 28));
     loopBeads(headMesh, placed.points, dh, yH + 0.1 * dh, placed.gapAfter, path);
+    if (head.double) {
+      // A second ring of small stones round the first, a little lower.
+      const offset2 = offset + dh * 0.98 + 0.06, yH2 = yH - 0.12;
+      const path2 = outlineLoop(720, 0, offset2, yH2);
+      const outer = stonesBetween(path2, [], dh, 0, 0.08);
+      placeLoopStones(outer.points, dh, 6, stones.accent, path2);
+      loop(headMesh, evenly(path2, 240).points, superellipse(0.02 * dh, -0.44 * dh, 0.5 * dh, 0.36 * dh, 3, 28));
+      loopBeads(headMesh, outer.points, dh, yH2 + 0.1 * dh, outer.gapAfter, path2);
+    }
   }
   if (head.hidden) {
     // Small stones tucked under the girdle, facing outwards: seen from the side.
@@ -243,7 +273,7 @@ export function buildRing(input = {}) {
   // prongs, and at the outer end a plate standing on the band with a bar over a baguette's end,
   // or prongs that stand on the band. Under the stone the gallery stays open.
   // The side stone's length runs along the band; its +z end faces the centre stone.
-  const headReach = head.halo ? clamp(0.15 * Math.min(W, L), 0.9, 1.5) * 1.15 + 0.15 : rp * 2.2;
+  const headReach = head.halo ? clamp(0.15 * Math.min(W, L), 0.9, 1.5) * (head.double ? 2.2 : 1.15) + 0.15 : rp * 2.2;
   let sideReach = 0, sideFoot = 0, sideRail = null, sideInfo = null, bandGap = 0, bridge = null;
   const sideKey = SIDE_SHAPES[o.sideShape] ? o.sideShape : 'round';
   if (head.sides) {
@@ -417,7 +447,7 @@ export function buildRing(input = {}) {
   }
 
   // ── Shank ──
-  const headHalf = Math.max(0.36 * W + rp * 1.6, head.halo ? 0.2 * W : 0, sideFoot) + 0.25;   // head's footprint on the band (along x)
+  const headHalf = Math.max(0.36 * W + rp * 1.6, head.halo ? (head.double ? 0.32 : 0.2) * W : 0, sideFoot) + 0.25;   // head's footprint on the band (along x)
   const phiHead = Math.asin(clamp(headHalf / (R + tTop), 0, 0.95));
   const channel = shank.channel ? channelPlaces(R, shank, phiHead) : null;
   if (shank.strands) strandsShank(shankMesh, R, shank, bandGap);

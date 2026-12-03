@@ -35,8 +35,8 @@ export const PRICE_LIST = {
     slanted: 90, 'double-row': 120, 'three-row': 200, french: 80, channel: 70, fishtail: 90, bar: 70, 'half-bezel': 100,
   },
   // Extra work for some heads and shanks.
-  heads: { halo: 220, 'hidden-halo': 160, 'secret-halo': 240, bezel: 90, 'secret-bezel': 110, tulip: 120 },
-  shanks: { twist: 90, braided: 140, fluted: 80, cathedral: 60, 'cathedral-pave': 90, channel: 120, 'french-pave': 110, 'u-pave': 110, 'knife-edge-pave': 80 },
+  heads: { halo: 220, 'double-halo': 380, 'hidden-halo': 160, 'secret-halo': 240, bezel: 90, 'secret-bezel': 110, tulip: 120, 'double-prong': 60, 'claw-prong': 40, compass: 30 },
+  shanks: { twist: 90, braided: 140, fluted: 80, cathedral: 60, 'cathedral-pave': 90, channel: 120, 'french-pave': 110, 'u-pave': 110, 'knife-edge-pave': 80, 'knife-edge': 40, 'tapered-pave': 90, 'half-pave': 60 },
 };
 
 const round = (x) => Math.round(x);

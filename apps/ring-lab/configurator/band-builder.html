@@ -1,6 +1,6 @@
 <title>Band Builder</title>
 <meta name="color-scheme" content="only light">
-<meta name="description" content="Design a pair of wedding bands in live 3D: profile, width, shape, metals, finishes, diamonds and engraving.">
+<meta name="description" content="Design a wedding band in live 3D: profile, width, shape, metals, finishes, diamonds and engraving.">
 <style>
   :root {
     --bg: #ffffff; --ink: #1d1c1a; --muted: #6f6a64; --faint: #a39d96; --line: #e9e5df; --chip: #f6f4f1;
@@ -15,7 +15,7 @@
   body { font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
   button, input, select { font: inherit; color: inherit; }
   .app > * { min-width: 0; }
-  .app { --stage-h: clamp(180px, 34vh, 440px); min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto auto; }
+  .app { --stage-h: clamp(180px, 34vh, 440px); min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; }
   .bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: env(safe-area-inset-top, 0px); z-index: 7; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
   .brand small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; letter-spacing: .04em; }
@@ -87,7 +87,9 @@
   .toggle input { width: 40px; height: 22px; accent-color: var(--accent); }
   select, input[type="text"] { width: 100%; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); padding: 0 12px; }
   .note { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
-  .buy { position: sticky; bottom: 58px; z-index: 6; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 16px; }
+  .part { font: 400 24px/1.2 Georgia, "Times New Roman", serif; margin: 22px 0 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .part:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .buy { position: sticky; bottom: 0; z-index: 6; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 16px; }
   .pair { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
   .pair small { display: block; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
   .pair strong { font: 400 24px/1.1 Georgia, "Times New Roman", serif; }
@@ -119,7 +121,7 @@
      and the steps stay at the bottom. The page itself never scrolls. */
   @media (max-width: 959px) {
     html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-    .app { --stage-h: clamp(200px, 34vh, 420px); box-sizing: border-box; height: 100vh; height: 100dvh; min-height: 0; padding-top: env(safe-area-inset-top, 0px); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+    .app { --stage-h: clamp(200px, 34vh, 420px); box-sizing: border-box; height: 100vh; height: 100dvh; min-height: 0; padding-top: env(safe-area-inset-top, 0px); grid-template-rows: auto minmax(0, 1fr); }
     @supports (height: 1svh) { .app { --stage-h: clamp(200px, 34svh, 420px); } }
     /* No logo or title: Share becomes the first of the icon buttons on the 3D. */
     .bar { grid-row: 1; grid-column: 1; justify-self: end; align-self: start; position: relative; top: auto; z-index: 8; padding: 10px 10px 0; background: transparent; border-bottom: 0; }
@@ -130,22 +132,16 @@
     .zoom { height: 76px; }
     .settings { top: 12px; }
     .embed .tools { top: 12px; }
-    /* Right under the 3D, framed in a store's page too (where .embed .tabs would push it down). */
-    .tabs, .embed .tabs { grid-row: 2; position: relative; top: auto; }
-    .scroller { display: block; grid-row: 3; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-    .buy { position: relative; bottom: auto; border-top: 0; padding-bottom: 16px; }
-    .steps { grid-row: 4; position: relative; }
+    .scroller { display: block; grid-row: 2; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    .buy { position: sticky; bottom: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   }
   @media (min-width: 960px) {
-    .app { grid-template-columns: minmax(0, 1fr) 460px; grid-template-rows: auto auto 1fr auto auto; }
+    .app { grid-template-columns: minmax(0, 1fr) 460px; grid-template-rows: auto 1fr auto; }
     .bar { grid-column: 1 / -1; }
-    .stage-wrap { grid-column: 1; grid-row: 2 / 6; height: calc(100vh - 61px); height: calc(100dvh - 61px); border-right: 1px solid var(--line); }
+    .stage-wrap { grid-column: 1; grid-row: 2 / 4; height: calc(100vh - 61px); height: calc(100dvh - 61px); border-right: 1px solid var(--line); }
     .embed .stage-wrap { height: 100vh; height: 100dvh; }
-    .tabs { grid-column: 2; grid-row: 2; top: 61px; }
-    .embed .tabs { top: 0; }
-    .panel { grid-column: 2; grid-row: 3; }
-    .buy { grid-column: 2; grid-row: 4; }
-    .steps { grid-column: 2; grid-row: 5; }
+    .panel { grid-column: 2; grid-row: 2; }
+    .buy { grid-column: 2; grid-row: 3; }
   }
   @media (prefers-reduced-motion: reduce) { .loading, .toast { transition: none; } }
 </style>
@@ -154,7 +150,7 @@
   <header class="bar">
     <div class="brand">
       <svg width="34" height="24" viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="17" cy="16" r="11"/><circle cx="31" cy="16" r="11"/></svg>
-      <div>Band Builder<small>Wedding bands, made for two</small></div>
+      <div>Band Builder<small>Your wedding band, made to measure</small></div>
     </div>
     <button class="round-btn" id="share" type="button" aria-label="Share this design">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>
@@ -173,8 +169,6 @@
       <input class="zoom" id="zoom" type="range" min="0" max="100" value="50" aria-label="Zoom">
     </div>
     <div class="settings" id="settings" hidden>
-      <h3>Show</h3>
-      <div class="row" role="radiogroup" aria-label="Rings shown" id="show"></div>
       <h3>Background</h3>
       <div class="row" role="radiogroup" aria-label="Background" id="backgrounds"></div>
       <label class="toggle"><input type="checkbox" id="spin" checked> Turn automatically</label>
@@ -182,25 +176,18 @@
     <div class="loading" id="loading">Preparing your bands…</div>
   </section>
 
-  <nav class="tabs" role="tablist" aria-label="Which ring">
-    <button class="tab" role="tab" id="tab-her" aria-selected="true" data-ring="her">Women's</button>
-    <button class="link" id="link" type="button" aria-pressed="true" title="Design both rings together" aria-label="Design both rings together"></button>
-    <button class="tab" role="tab" id="tab-his" aria-selected="false" data-ring="his">Men's</button>
-  </nav>
-
   <div class="scroller" id="scroller">
-  <main class="panel" id="panel" role="tabpanel" aria-live="polite"></main>
+  <main class="panel" id="panel"></main>
 
   <footer class="buy">
     <div class="pair">
-      <div><small>The pair</small><strong id="total">—</strong><span id="each"></span></div>
+      <div><small>Your band</small><strong id="total">—</strong><span id="each"></span></div>
       <button class="textlink" id="toggle-breakdown" type="button" aria-expanded="false" aria-controls="breakdown">Price breakdown</button>
     </div>
     <div class="breakdown" id="breakdown" hidden></div>
-    <button class="primary" id="next" type="button">Continue</button>
+    <button class="primary" id="next" type="button">Add to cart</button>
   </footer>
   </div>
-  <nav class="steps" aria-label="Steps" id="steps"></nav>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -232,7 +219,8 @@ const PERSONAL = new Set(['size', 'width', 'thickness', 'autoThickness', 'arrang
   'stonePosition', 'stoneAngle', 'stoneColour', 'scatterPattern', 'scatterRepeat', 'scatterCount', 'scatterType',
   'engraving', 'font', 'engravingSize', 'engravingAngle', 'innerStone']);
 const state = {
-  active: 'her', linked: true, step: 1, show: 'both', background: 'white', section: 0,
+  // One band is designed and shown (state.her); older links may still carry a second (his).
+  active: 'her', linked: false, show: 'one', background: 'white', section: 0,
   her: { ...DEFAULT_BAND, width: 3.5, size: 52, sections: 2, metal: 'yellow', metal2: 'white', finish: 'polished', finish2: 'satin', arrangement: 'along', setStyle: 'pave', span: 'half', stoneSize: 1.1, stonePosition: -0.45 },
   his: { ...DEFAULT_BAND, width: 5.5, size: 60, sections: 2, metal: 'yellow', metal2: 'white', finish: 'polished', finish2: 'satin' },
 };
@@ -256,11 +244,12 @@ const STEP_ICON = {
   3: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M7 5h10l4 5-9 10L3 10z"/><path d="M3 10h18M9 5l3 15 3-15"/></svg>',
   4: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 7l3 3"/></svg>',
 };
-const STEPS = [
-  { n: 1, label: 'Form & fit', render: stepForm },
-  { n: 2, label: 'Metal & finish', render: stepMetal },
-  { n: 3, label: 'Stones', render: stepStones },
-  { n: 4, label: 'Inscription', render: stepInscription },
+// Every part of the band on one page, one after another.
+const PARTS = [
+  { label: 'Form & fit', render: stepForm },
+  { label: 'Metal & finish', render: stepMetal },
+  { label: 'Stones', render: stepStones },
+  { label: 'Inscription', render: stepInscription },
 ];
 const BACKGROUNDS = { white: { label: 'White', css: '#ffffff' }, ivory: { label: 'Ivory', css: '#f4efe7' }, grey: { label: 'Grey', css: '#e7e7e6' } };
 
@@ -479,9 +468,9 @@ function stepStones() {
 const SYMBOLS = ['♥', '♡', '∞', '★', '✦', '✧', '☾', '☀', '♪', '✿', '❀', '☘', '⚓', '✝', '♛', '✉', '☯', '➳'];
 function stepInscription() {
   const r = ring();
-  engravingFontReady(r.font).then((ok) => { if (ok && state.step === 4) update({ panel: false }); });
+  engravingFontReady(r.font).then((ok) => { if (ok && r.engraving.trim()) update({ panel: false }); });
   const input = el('input', { type: 'text', maxlength: 30, value: r.engraving, placeholder: 'For example: Always yours · 14.06.2027', 'aria-label': 'Engraving text',
-    on: { input: (e) => { ring().engraving = e.target.value; count.textContent = `${e.target.value.length}/30`; scheduleBuild(350, { panel: false }); } } });
+    on: { focus: () => focusRing(state.active, 'inside'), input: (e) => { ring().engraving = e.target.value; count.textContent = `${e.target.value.length}/30`; scheduleBuild(350, { panel: false }); } } });
   const count = el('small', {}, `${r.engraving.length}/30`);
   const symbols = el('div', { class: 'symbols', role: 'group', 'aria-label': 'Add a symbol' }, ...SYMBOLS.map((sym) => el('button', { type: 'button', class: 'sym', 'aria-label': `Add ${sym}`, on: { click: () => {
     if (r.engraving.length >= 30) return;
@@ -492,7 +481,7 @@ function stepInscription() {
   const fonts = radios('fonts', Object.entries(ENGRAVING_FONTS), r.font, (v) => { set('font', v); engravingFontReady(v).then(() => update({ panel: false })); },
     (v, f) => el('button', { class: 'font' }, el('span', { class: 'sample', style: `font:${f.css.replace('{px}', 19)}` }, r.engraving.trim().slice(0, 12) || 'Forever'), el('small', {}, f.label)));
   return [
-    card('Inscription', null, el('div', { class: 'textrow' }, input, count), symbols, el('p', { class: 'note' }, 'Engraved inside the band. The view turns to show it.')),
+    card('Words inside', null, el('div', { class: 'textrow' }, input, count), symbols, el('p', { class: 'note' }, 'Engraved inside the band. The view turns to show it.')),
     card('Lettering', ENGRAVING_FONTS[r.font].label, fonts),
     card('Letter size', ENGRAVING_SIZES[r.engravingSize].label, pills(Object.entries(ENGRAVING_SIZES), r.engravingSize, 'engravingSize')),
     card('Where inside', null, slider({ min: -180, max: 180, step: 5, value: r.engravingAngle, label: 'Where the inscription sits inside, in degrees', key: 'engravingAngle', show: (v) => (Number(v) === 0 ? 'Under the top' : `${Number(v) > 0 ? '+' : ''}${v}°`), ends: ['−180°', 'Centre', '+180°'] })),
@@ -501,34 +490,21 @@ function stepInscription() {
 }
 
 function renderPanel() {
-  const step = STEPS[state.step - 1];
   const focusValue = document.activeElement?.closest?.('.panel') ? document.activeElement : null;
   const restore = focusValue ? { group: focusValue.closest('[role="radiogroup"]')?.getAttribute('aria-labelledby') && focusValue.closest('.card')?.querySelector('h2 span')?.textContent, value: focusValue.dataset?.value, aria: focusValue.getAttribute('aria-label') } : null;
-  panel.replaceChildren(...step.render());
+  panel.replaceChildren(...PARTS.flatMap((p) => [el('h2', { class: 'part' }, p.label), ...p.render()]));
   if (restore) {
     const match = [...panel.querySelectorAll('button, input, select')].find((b) => (restore.aria && b.getAttribute('aria-label') === restore.aria)
       || (restore.value != null && b.dataset.value === restore.value && b.closest('.card')?.querySelector('h2 span')?.textContent === restore.group));
     match?.focus({ preventScroll: true });
   }
-  for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t.dataset.ring === state.active));
-  const link = document.getElementById('link');
-  link.setAttribute('aria-pressed', String(state.linked));
-  link.innerHTML = icons.linkIcon(state.linked);
-  const steps = document.getElementById('steps');
-  steps.replaceChildren(...STEPS.map((s) => el('button', { class: 'step', type: 'button', 'aria-current': s.n === state.step ? 'step' : false, on: { click: () => goStep(s.n) } }, el('i', { html: STEP_ICON[s.n] }), s.label)));
-  const next = STEPS[state.step];
-  document.getElementById('next').textContent = next ? `Next: ${next.label}` : 'Add the pair to cart';
 }
 
 function renderPrice() {
-  const total = prices.her.total + prices.his.total;
-  document.getElementById('total').textContent = money(total);
-  document.getElementById('each').textContent = `${RINGS.her} ${money(prices.her.total)} · ${RINGS.his} ${money(prices.his.total)}`;
-  const bd = document.getElementById('breakdown');
-  bd.replaceChildren(...['her', 'his'].flatMap((r) => [
-    el('b', {}, `${RINGS[r]} ring · ${designs[r].specs.grams.toFixed(1)} g`),
-    ...prices[r].lines.map((l) => el('div', {}, el('span', {}, l.label), el('span', {}, money(l.amount)))),
-  ]));
+  const d = designs[state.active].specs, p = prices[state.active];
+  document.getElementById('total').textContent = money(p.total);
+  document.getElementById('each').textContent = `${d.width.toFixed(1)} mm · EU ${ring().size} · ${d.grams.toFixed(1)} g`;
+  document.getElementById('breakdown').replaceChildren(...p.lines.map((l) => el('div', {}, el('span', {}, l.label), el('span', {}, money(l.amount)))));
 }
 
 let buildTimer = null;
@@ -551,42 +527,15 @@ function focusRing(r, view = 'ring') {
   }
 }
 
-function goStep(n) {
-  state.step = n;
-  update({ rebuild: false });
-  if (n === 4) focusRing(state.active, 'inside');
-  else if (n === 3) focusRing(state.active);
-  else stage.focus('overview');
-}
-
-for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => {
-  state.active = t.dataset.ring;
-  update({ rebuild: state.show !== 'both' });
-  focusRing(state.active, state.step === 4 ? 'inside' : 'ring');
-});
-document.getElementById('link').addEventListener('click', () => {
-  state.linked = !state.linked;
-  // Linking copies the shared choices of the ring being designed onto the other one.
-  if (state.linked) { const other = state.active === 'her' ? 'his' : 'her'; for (const k of Object.keys(DEFAULT_BAND)) if (!PERSONAL.has(k)) state[other][k] = ring()[k]; }
-  update();
-  toast(state.linked ? 'Both rings share their look' : 'Each ring is designed on its own');
-});
 document.getElementById('next').addEventListener('click', () => {
-  if (state.step < 4) {
-    goStep(state.step + 1);
-    // Back to the top of the menu: on phones it scrolls by itself, on wider screens the page does.
-    document.getElementById('scroller').scrollTo({ top: 0, behavior: 'smooth' });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return;
-  }
-  // Which rings to buy: the pair, or only the one shown.
-  const rings = state.show === 'both' ? ['her', 'his'] : [state.active];
-  const detail = { type: 'band-builder:add-to-cart', rings, her: { design: state.her, specs: designs.her.specs, price: prices.her }, his: { design: state.his, specs: designs.his.specs, price: prices.his } };
+  // One band: sent as the store's cart expects a band builder design (rings lists the one shown).
+  const rings = [state.active];
+  const detail = { type: 'band-builder:add-to-cart', rings, [state.active]: { design: state[state.active], specs: designs[state.active].specs, price: prices[state.active] } };
   window.dispatchEvent(new CustomEvent('band-builder:add-to-cart', { detail }));
   if (window.parent !== window) {
     window.parent.postMessage(detail, '*');
     toast('Adding to your cart…');
-  } else toast(rings.length > 1 ? 'Your pair is in the cart' : 'Your ring is in the cart');
+  } else toast('Your band is in the cart');
 });
 
 // In a store page (the WordPress plugin's frame), the store adds the design to its cart and says
@@ -604,7 +553,7 @@ toggle.addEventListener('click', () => {
 });
 document.getElementById('share').addEventListener('click', async () => {
   try {
-    if (navigator.share) await navigator.share({ title: 'Our wedding bands', url: location.href });
+    if (navigator.share) await navigator.share({ title: 'My wedding band', url: location.href });
     else { await navigator.clipboard.writeText(location.href); toast('Link copied'); }
   } catch { /* closed */ }
 });
@@ -615,7 +564,6 @@ function toast(text) { toastEl.textContent = text; toastEl.classList.add('show')
 const gear = document.getElementById('gear'), settings = document.getElementById('settings');
 gear.addEventListener('click', () => { settings.hidden = !settings.hidden; gear.setAttribute('aria-expanded', String(!settings.hidden)); });
 function renderSettings() {
-  document.getElementById('show').replaceChildren(radios('pills', [['both', { label: 'Both rings' }], ['one', { label: 'This ring' }]], state.show, (v) => { state.show = v; renderSettings(); update(); stage.fit(); }, (v, i) => el('button', { class: 'pill' }, i.label)));
   document.getElementById('backgrounds').replaceChildren(radios('pills', Object.entries(BACKGROUNDS), state.background, (v) => { state.background = v; stage.setBackground(BACKGROUNDS[v].css); renderSettings(); }, (v, b) => el('button', { class: 'pill' }, b.label)));
 }
 document.getElementById('spin').addEventListener('change', (e) => stage.setAutoRotate(e.target.checked));
@@ -647,7 +595,7 @@ window.bandBuilder = {
   stage, state,
   get designs() { return designs; },
   get prices() { return prices; },
-  set(ringName, o) { Object.assign(state[ringName], o); update(); },
-  goStep, focusRing,
+  set(o) { Object.assign(state[state.active], o); update(); },
+  focusRing,
 };
 </script>

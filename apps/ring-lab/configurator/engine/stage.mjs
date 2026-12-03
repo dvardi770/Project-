@@ -959,7 +959,7 @@ export class Stage {
       from: fromS, to: new THREE.Spherical(to.radius, to.phi, fromS.theta + dTheta),
     };
     this.controls.autoRotate = false;
-    this.resumeAfterTween = this.wantsRotate && rotateAfter;
+    this.resumeAfterTween = this.wantsRotate;
     this.wake();
   }
 
@@ -1118,7 +1118,8 @@ export class Stage {
       animating = true;
     }
     // Turning resumes a few seconds after the shopper lets go.
-    if (!this.tween && !this.interacting && this.wantsRotate && !this.controls.autoRotate && now - this.lastInput > 4500) this.controls.autoRotate = true;
+    // Turning by itself picks up again soon after the shopper lets go, and after every move of the view.
+    if (!this.tween && !this.interacting && this.wantsRotate && !this.controls.autoRotate && now - this.lastInput > 1500) this.controls.autoRotate = true;
     // The occlusion bake runs a few directions per frame; its fade-in changes the picture.
     if (this.ao?.job && this.stepOcclusion(now)) this.wake();
     this.moved = false;

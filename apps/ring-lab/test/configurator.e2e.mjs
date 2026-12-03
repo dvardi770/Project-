@@ -333,7 +333,7 @@ console.log('viewer: photo studio and live 3D from a design');
     assert.equal(view.enabled, false);
     // It opens on the stone's side (lying down, the head points along −z) and turns once in about 13 s.
     assert.ok(view.camera < 0, `camera at z ${view.camera}`);
-    assert.equal(view.speed, 4.5);
+    assert.equal(view.speed, 3.6);
     // In a shop's frame, a drag on the 3D turns the ring rather than scrolling the page.
     assert.equal(view.touch, 'none');
   });

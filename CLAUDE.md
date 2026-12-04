@@ -6,6 +6,14 @@ B2B SaaS that connects retail jewelers' storefronts (Shopify, WooCommerce, Wix) 
 feeds (Nivoda; RapNet adapter present but unused) through an embeddable ring builder. See `README.md`
 for the layout, purchase flow and store setup.
 
+**Business model (the owner's own words: "I'm not a retail. I'm a wholesale").** The owner is a
+wholesaler and maker, not a store. Their customers are jewelry stores, which put the builders, designs
+and diamond feed in front of *their* shoppers through the API. Each store sets its own retail markup;
+the owner earns the monthly plan, the per-sale fee and, for pieces they make, the making price
+(metal by weight at the day's price + their markup). Engine-made pieces are made by the owner's
+model maker from the order's maker pack, so the engine's grams are the basis of the owner's
+wholesale price. Meloré is only a practice store. Explain things in plain, non-technical words.
+
 - TypeScript pnpm workspace, Node 20+. Packages export their TypeScript source directly (run with `tsx`).
 - `packages/db` — Prisma 6 schema and migrations (PostgreSQL). Partial indexes and check constraints
   live in hand-written migrations because the schema language cannot express them.

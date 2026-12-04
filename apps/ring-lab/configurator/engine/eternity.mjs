@@ -18,6 +18,7 @@
 import { cut, caratsOf } from './cuts.mjs';
 import { Mesh, grid, solid, band as sweep, bead, wire, curve, matrix, vec } from './geometry.mjs';
 import { GEMS, gramsOf, metalLabel, euToDiameter } from './materials.mjs';
+import { overlapCorrection, shellsOf, stoneShell } from './weight.mjs';
 
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 const round = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d;
@@ -399,14 +400,28 @@ export function buildEternity(input = {}) {
       ring.push([(r0 + r1) / 2 + (cu * (r1 - r0)) / 2, su * ht]);
     }
     const point = (i, k) => vec.add(at(phi, ring[k][0], i === 0 ? z0 : z1), vec.scale(T, ring[k][1]));
+    // Every face must look outwards, sides and ends alike, or the bar's metal is miscounted.
+    const facing = (a, b, c) => vec.cross(vec.sub(b, a), vec.sub(c, a));
     solid(S, () => {
+      const first = S.i.length, firstVertex = S.count;
       grid(S, 2, N, point, { wrapCols: true });
-      for (const [i, sign] of [[0, -1], [1, 1]]) {
-        const c = at(phi, (r0 + r1) / 2, i === 0 ? z0 : z1);
+      // Sides: away from the bar's own axis.
+      const [a, b, c] = [S.i[first], S.i[first + 1], S.i[first + 2]].map((v) => [S.p[v * 3], S.p[v * 3 + 1], S.p[v * 3 + 2]]);
+      const centre = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+      const out = vec.sub(centre, at(phi, (r0 + r1) / 2, centre[2]));
+      if (vec.dot(facing(a, b, c), out) < 0) {
+        for (let k = first; k < S.i.length; k += 3) { const t = S.i[k + 1]; S.i[k + 1] = S.i[k + 2]; S.i[k + 2] = t; }
+        for (let k = firstVertex * 3; k < S.n.length; k++) S.n[k] = -S.n[k];
+      }
+      for (const i of [0, 1]) {
+        // Ends: away from the other end.
+        const sign = Math.sign(i === 0 ? z0 - z1 : z1 - z0) || (i === 0 ? -1 : 1);
+        const c0 = at(phi, (r0 + r1) / 2, i === 0 ? z0 : z1);
         const nrm = [0, 0, sign];
-        const ci = S.vertex(c, nrm);
+        const ci = S.vertex(c0, nrm);
         const ids = ring.map((_, k) => S.vertex(point(i, k), nrm));
-        for (let k = 0; k < N; k++) { if (sign > 0) S.tri(ci, ids[k], ids[(k + 1) % N]); else S.tri(ci, ids[(k + 1) % N], ids[k]); }
+        const forward = vec.dot(facing(c0, point(i, 0), point(i, 1)), nrm) > 0;
+        for (let k = 0; k < N; k++) { if (forward) S.tri(ci, ids[k], ids[(k + 1) % N]); else S.tri(ci, ids[(k + 1) % N], ids[k]); }
       }
     });
   };
@@ -733,8 +748,11 @@ export function buildEternity(input = {}) {
   }
 
   // ── Weights, carats, specs ──
-  const metalVolume = { [o.metal]: baseVolume };
-  metalVolume[settingMetal] = (metalVolume[settingMetal] ?? 0) + S.volume;
+  // Metal counted once where settings overlap the band (the band keeps it) or each other, and
+  // none in the stones' seats.
+  const over = overlapCorrection([...shellsOf([zones.base, zones.inner], 'base'), ...shellsOf(S, 'setting')], stoneShell([...groups.values()]));
+  const metalVolume = { [o.metal]: Math.max(0, baseVolume - (over.base ?? 0)) };
+  metalVolume[settingMetal] = (metalVolume[settingMetal] ?? 0) + Math.max(0, S.volume - (over.setting ?? 0));
   const metals = Object.entries(metalVolume).filter(([, v]) => v > 0).map(([metal, v]) => ({ metal, label: metalLabel(metal, o.karat), grams: round(gramsOf(v, metal, o.karat)) }));
   const stones = [...groups.values()];
   const caratsOfGroup = (g) => g.matrices.reduce((c, m) => c + caratsOf(g.cut, Math.hypot(m[0], m[1], m[2]), GEMS[g.gem]?.density ?? GEMS.diamond.density), 0);

@@ -10,6 +10,7 @@
 import { cut, caratsOf, widthForCarats, SHAPES, SIDE_SHAPES } from './cuts.mjs';
 import { Mesh, band, wire, bead, loop, curve, superellipse, evenly, matrix, vec } from './geometry.mjs';
 import { GEMS, METALS, gramsOf, metalLabel, usToDiameter } from './materials.mjs';
+import { overlapCorrection, shellsOf, stoneShell } from './weight.mjs';
 
 const DEG = Math.PI / 180;
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
@@ -467,7 +468,15 @@ export function buildRing(input = {}) {
   const gem = GEMS[o.gem], accentGem = GEMS[o.accentGem];
   const accentCarats = sumCarats(stones.accent, 'round-accent', accentGem.density) + sumCarats(stones.channel, 'princess-accent', accentGem.density) + sumCarats(stones.side, sideKey, accentGem.density);
   const centreCarats = caratsOf(o.shape, W, gem.density);
-  const headVolume = headMesh.volume, shankVolume = shankMesh.volume;
+  const stoneGroups = [
+    { cut: o.shape, gem: o.gem, role: 'centre', matrices: stones.centre },
+    { cut: 'round-accent', gem: o.accentGem, role: 'accent', matrices: stones.accent },
+    { cut: 'princess-accent', gem: o.accentGem, role: 'accent', matrices: stones.channel },
+    { cut: sideKey, gem: o.accentGem, role: 'centre', matrices: stones.side },
+  ].filter((s) => s.matrices.length);
+  // Metal counted once where pieces overlap (the band keeps it), none in the stones' seats.
+  const over = overlapCorrection([...shellsOf(shankMesh, 'shank'), ...shellsOf(headMesh, 'head')], stoneShell(stoneGroups));
+  const headVolume = Math.max(0, headMesh.volume - over.head), shankVolume = Math.max(0, shankMesh.volume - over.shank);
   const specs = {
     centre: { shape: o.shape, label: SHAPES[o.shape].label, size: o.carat, carats: round(centreCarats, 2), mm: [round(L, 2), round(W, 2)], gem: o.gem },
     accents: { count: stones.accent.length + stones.channel.length + stones.side.length, carats: round(accentCarats, 2), gem: o.accentGem },
@@ -484,12 +493,7 @@ export function buildRing(input = {}) {
   return {
     options: o,
     metal: { head: headMesh.finish(), shank: shankMesh.finish() },
-    stones: [
-      { cut: o.shape, gem: o.gem, role: 'centre', matrices: stones.centre },
-      { cut: 'round-accent', gem: o.accentGem, role: 'accent', matrices: stones.accent },
-      { cut: 'princess-accent', gem: o.accentGem, role: 'accent', matrices: stones.channel },
-      { cut: sideKey, gem: o.accentGem, role: 'centre', matrices: stones.side },
-    ].filter((s) => s.matrices.length),
+    stones: stoneGroups,
     specs,
     frame: {
       // The ring stands on the bottom of its band; the head is the interesting part.

@@ -12,6 +12,7 @@
 import { cut, caratsOf } from './cuts.mjs';
 import { Mesh, grid, bead, wire, matrix, vec } from './geometry.mjs';
 import { GEMS, gramsOf, metalLabel, euToDiameter } from './materials.mjs';
+import { overlapCorrection, shellsOf, stoneShell } from './weight.mjs';
 
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 const smoothstep = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -636,13 +637,14 @@ export function buildBand(input = {}) {
     const width = o.shape === 'wavy' ? hw * (1 + 0.05 * Math.sin(7 * phi)) : hw;
     const dphi = (2 * Math.PI) / steps;
     if (o.lining) {
-      // A layer 0.35 mm thick on the inside in the lining metal, the rest in the sections.
-      const all = areaOf(loop, width, tt);
-      const lining = all.area * Math.min(0.35 / tt, 0.5) * 1.05;
-      addVolume('lining', lining * R * dphi);
+      // A layer about 0.35 mm thick on the inside in the lining metal, the rest in the sections:
+      // each section gives up that share of its cross-section, at the lining's own radius.
+      const share = Math.min(0.35 / tt, 0.5), rLining = R + (share * tt) / 2;
       for (const [lo, hi, zone] of zones) {
         const { area, centroid } = areaOf(clipS(loop, lo, hi), width, tt);
-        addVolume(zone, area * (1 - lining / all.area) * (R + centroid) * dphi);
+        const lining = area * share * rLining * dphi;
+        addVolume('lining', lining);
+        addVolume(zone, area * (R + centroid) * dphi - lining);
       }
     } else {
       for (const [lo, hi, zone] of zones) {
@@ -651,10 +653,20 @@ export function buildBand(input = {}) {
       }
     }
   }
+  const bodyVolumes = new Map(volumes);
   for (const [zone, m] of extras) addVolume(zone, m.volume);
   // Metal cut away: the channel's groove and the tension slot.
   if (groove) addVolume(zoneAt(s0), -(row.size + 0.04) * groove.depth * Rt * row.cover);
   if (slot) addVolume(zoneAt(s0), -(2 * slot.half) * slot.depth * w * 0.9);
+  // Metal counted once where details overlap the band (the band keeps it), and none in the
+  // stones' seats. The band's own share is spread over its sections by their size.
+  const over = overlapCorrection(
+    [...shellsOf([...meshes.values()], 'body'), ...[...extras].flatMap(([zone, m]) => shellsOf(m, `extra:${zone}`))],
+    stoneShell([...groups.values()]),
+  );
+  for (const [zone] of extras) addVolume(zone, -(over[`extra:${zone}`] ?? 0));
+  const bodyTotal = [...bodyVolumes.values()].reduce((a, v) => a + v, 0);
+  if (bodyTotal > 0) for (const [zone, v] of bodyVolumes) addVolume(zone, -(over.body ?? 0) * (v / bodyTotal));
 
   const metalOfZone = (zone) => (zone === 'lining' ? o.liningMetal : sectionMetal(zone));
   // One line per metal, in order across the band.

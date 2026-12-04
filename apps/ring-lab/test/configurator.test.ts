@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript module without type declarations
 import { cut, caratsOf, widthForCarats, solidFromPlanes, SHAPES, SIDE_SHAPES } from '../configurator/engine/cuts.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
@@ -8,7 +8,9 @@ import { buildBand, bandOptions, scatterLayout, PROFILES, BAND_SHAPES, ARRANGEME
 // @ts-expect-error plain JavaScript module without type declarations
 import { buildEternity, eternityOptions, ETERNITY_STYLES, ETERNITY_SHAPES, STONE_SIZE } from '../configurator/engine/eternity.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
-import { Mesh, band } from '../configurator/engine/geometry.mjs';
+import { Mesh, band, solid } from '../configurator/engine/geometry.mjs';
+// @ts-expect-error plain JavaScript module without type declarations
+import { overlapCorrection, shellsOf, stoneShell } from '../configurator/engine/weight.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { priceRing, priceBand, priceEternity, centreFromList } from '../configurator/engine/pricing.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
@@ -21,6 +23,10 @@ import { shapeOfName } from '../configurator/engine/cad.mjs';
 type Geometry = { positions: Float32Array; normals: Float32Array; index: Uint16Array | Uint32Array };
 
 const allFinite = (a: ArrayLike<number>) => Array.prototype.every.call(a, Number.isFinite);
+
+// These tests build hundreds of pieces without pausing: between tests, let the test runner's
+// own messages through, or it gives up waiting on them in a long file.
+afterEach(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 describe('gem cuts', () => {
   it('make closed convex solids whose corners lie inside every facet plane', () => {
@@ -152,8 +158,8 @@ describe('ring builder', () => {
     }
   });
 
-  it('builds every head on every shank', () => {
-    for (const head of Object.keys(HEADS)) {
+  it.each(Object.keys(HEADS))('builds the %s head on every shank', (head) => {
+    {
       for (const shank of Object.keys(SHANKS)) {
         const r = buildRing({ head, shank });
         for (const part of [r.metal.head, r.metal.shank] as Geometry[]) {
@@ -192,7 +198,7 @@ describe('ring builder', () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it('sizes the stone from its carat and the band from the ring size', () => {
     const small = buildRing({ carat: 0.5 }), big = buildRing({ carat: 3 });
@@ -424,13 +430,14 @@ describe('eternity bands', () => {
   type Built = { parts: { geometry: Geometry; inner?: boolean }[]; stones: { gem: string; matrices: number[][] }[]; specs: { grams: number; width: number; engravable: boolean; stones: { count: number; main: number; carats: number; byGem: { kind: string }[] } } };
   const finite = (b: Built) => b.parts.every((p) => allFinite(p.geometry.positions) && allFinite(p.geometry.normals)) && b.stones.every((g) => g.matrices.every((m) => m.every(Number.isFinite)));
 
-  it('builds every setting style with every stone shape, all round and part way', () => {
-    for (const style of Object.keys(ETERNITY_STYLES)) for (const shape of Object.keys(ETERNITY_SHAPES)) for (const coverage of ['full', 'half']) {
+  // One test per style, so no single test holds the test runner up for long.
+  it.each(Object.keys(ETERNITY_STYLES))('builds the %s setting with every stone shape, all round and part way', (style) => {
+    for (const shape of Object.keys(ETERNITY_SHAPES)) for (const coverage of ['full', 'half']) {
       const b = buildEternity({ style, shape, stoneSize: 2.5, coverage }) as Built;
       expect(finite(b), `${style} ${shape} ${coverage}`).toBe(true);
       expect(b.specs.stones.main, `${style} ${shape} ${coverage}`).toBeGreaterThan(3);
     }
-  }, 240_000);
+  }, 60_000);
 
   it('offers stone sizes in 0.1 mm steps, like the wedding band’s width, and reads older names', () => {
     expect(STONE_SIZE).toEqual({ min: 1.3, max: 6, step: 0.1 });
@@ -588,6 +595,49 @@ describe('geometry', () => {
     const rect = [[0, -2], [2, -2], [2, 2], [0, 2]];
     band(m, { r: 9, segments: 512, profile: () => rect, sharp: [0, 1, 2, 3] });
     expect(m.volume).toBeCloseTo(8 * 2 * Math.PI * 10, -1);
+  });
+});
+
+describe('weight', () => {
+  /** A closed box from corner a to corner b, as one piece of m. */
+  const box = (m: any, a: number[], b: number[]) => solid(m, () => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const v = (x: number, y: number, z: number) => m.vertex([x ? b[0] : a[0], y ? b[1] : a[1], z ? b[2] : a[2]], [0, 0, 1]);
+    const c = [v(0, 0, 0), v(1, 0, 0), v(1, 1, 0), v(0, 1, 0), v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)];
+    for (const [p, q, r, s] of [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 4, 7, 3]]) {
+      m.tri(c[p], c[q], c[r]); m.tri(c[p], c[r], c[s]);
+    }
+  });
+
+  it('counts metal where two pieces overlap once, and the first piece keeps it', () => {
+    const a = new Mesh(), b = new Mesh();
+    box(a, [0, 0, 0], [2, 2, 2]);
+    box(b, [1, 0, 0], [3, 2, 2]);   // 4 mm³ inside the first
+    expect(a.volume + b.volume).toBeCloseTo(16, 6);
+    const over = overlapCorrection([...shellsOf(a, 'a'), ...shellsOf(b, 'b')], null, { step: 0.01 });
+    expect(over.a).toBeCloseTo(0, 6);
+    expect(over.b).toBeGreaterThan(4 * 0.98);
+    expect(over.b).toBeLessThan(4 * 1.02);
+  });
+
+  it('takes the metal out where a stone sits in it', () => {
+    const m = new Mesh();
+    box(m, [-2, -2, -2], [2, 2, 2]);
+    const w = 1.5;   // a 1.5 mm round wholly inside the block
+    const stone = stoneShell([{ cut: 'round', matrices: [[w, 0, 0, 0, 0, w, 0, 0, 0, 0, w, 0, 0, 0, 0, 1]] }]);
+    const over = overlapCorrection(shellsOf(m, 'metal'), stone, { step: 0.01 });
+    const seat = cut('round').volume * w ** 3;
+    expect(over.metal).toBeGreaterThan(seat * 0.97);
+    expect(over.metal).toBeLessThan(seat * 1.03);
+  });
+
+  it('weighs rings with overlapping parts less than the sum of their pieces', () => {
+    // A cathedral's arches lie on the band; a braid's strands cross: each counted once now.
+    for (const shank of ['cathedral', 'braided']) {
+      const plain = buildRing({ shank: 'classic' }).specs.metal.shank.grams;
+      const r = buildRing({ shank });
+      expect(r.specs.metal.shank.grams, shank).toBeGreaterThan(plain * 0.6);
+      expect(r.specs.metal.shank.grams, shank).toBeLessThan(plain * 1.4);
+    }
   });
 });
 

@@ -12,6 +12,8 @@ import { Mesh, band, solid } from '../configurator/engine/geometry.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { overlapCorrection, shellsOf, stoneShell } from '../configurator/engine/weight.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
+import { binaryStl, makerSheet, metalGeometries, stoneGeometry } from '../configurator/engine/maker.mjs';
+// @ts-expect-error plain JavaScript module without type declarations
 import { priceRing, priceBand, priceEternity, centreFromList } from '../configurator/engine/pricing.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { usToDiameter, euToDiameter } from '../configurator/engine/materials.mjs';
@@ -638,6 +640,69 @@ describe('weight', () => {
       expect(r.specs.metal.shank.grams, shank).toBeGreaterThan(plain * 0.6);
       expect(r.specs.metal.shank.grams, shank).toBeLessThan(plain * 1.4);
     }
+  });
+});
+
+describe('maker pack', () => {
+  /** Triangles of a binary STL, and the volume they enclose (mm³; positive when they face out). */
+  const readStl = (bytes: Uint8Array) => {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const count = view.getUint32(80, true);
+    let volume = 0;
+    for (let k = 0; k < count; k++) {
+      const v = (i: number) => view.getFloat32(84 + k * 50 + 12 + i * 4, true);
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(v);
+      volume += (ax! * (by! * cz! - bz! * cy!) - ay! * (bx! * cz! - bz! * cx!) + az! * (bx! * cy! - by! * cx!)) / 6;
+    }
+    return { count, volume, size: bytes.length };
+  };
+
+  it('writes binary STL: a header, a count, 50 bytes a triangle, facing out', () => {
+    const stl = readStl(binaryStl([{ positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]) }], 'one'));
+    expect(stl).toMatchObject({ count: 1, size: 84 + 50 });
+    const view = new DataView(binaryStl([{ positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]) }]).buffer);
+    expect([view.getFloat32(84, true), view.getFloat32(88, true), view.getFloat32(92, true)]).toEqual([0, 0, 1]);
+  });
+
+  it('the metal STL is the model that was weighed; the stones face out wherever they sit', () => {
+    const built = buildRing({ head: 'halo', shank: 'pave', shape: 'oval', carat: 1.5, headMetal: 'yellow', shankMetal: 'yellow', karat: '14k' });
+    const geometries = metalGeometries(built);
+    const metal = readStl(binaryStl(geometries));
+    expect(metal.count).toBe(geometries.reduce((n: number, g: Geometry) => n + g.index.length / 3, 0));
+    // The parts as drawn, before shared metal and stone seats are taken out of the weight.
+    const grams = (built.specs.metal.head.grams + built.specs.metal.shank.grams);
+    expect(metal.volume).toBeGreaterThan(0);
+    expect((metal.volume / 1000) * 13.1).toBeGreaterThan(grams);
+    expect((metal.volume / 1000) * 13.1).toBeLessThan(grams * 1.15);
+
+    const stones = readStl(binaryStl([stoneGeometry(built)]));
+    let expected = 0;
+    for (const g of built.stones) {
+      for (const m of g.matrices) {
+        const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
+        expected += cut(g.cut).volume * Math.abs(det);
+      }
+    }
+    expect(stones.volume).toBeCloseTo(expected, 0);
+  });
+
+  it('writes a measurement sheet for rings, bands and eternity bands', () => {
+    const ring = buildRing({ head: 'four-prong', shank: 'classic', size: 7 });
+    const sheet = makerSheet('ring', ring);
+    expect(sheet.title).toBe(`${HEADS['four-prong'].label} ring, ${SHANKS.classic.label} band`);
+    const rows = Object.fromEntries(sheet.sections.flatMap((s: { rows: [string, string][] }) => s.rows));
+    expect(rows['Ring size']).toBe(`US 7 (inside ${usToDiameter(7).toFixed(2)} mm across)`);
+    expect(rows.Prongs).toMatch(/^4, 0\.\d\d mm across$/);
+    expect(sheet.sections.at(-1).rows.at(-1)).toEqual(['Total', `${ring.specs.metal.grams.toFixed(2)} g`]);
+
+    const band = makerSheet('band', buildBand({ finish: 'satin' }));
+    expect(band.sections[0].rows).toContainEqual(['Finish', 'Satin brush']);
+
+    const eternity = buildEternity({});
+    const e = makerSheet('eternity', eternity);
+    const stones = e.sections.find((s: { title: string }) => s.title === 'Stones').rows;
+    expect(stones.map((r: string[]) => r[0])).toEqual(['Stones', 'Total']);
+    expect(e.sections.find((s: { title: string }) => s.title.startsWith('Metal')).rows.at(-1)[1]).toBe(`${eternity.specs.grams.toFixed(2)} g`);
   });
 });
 

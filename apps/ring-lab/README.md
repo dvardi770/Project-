@@ -45,6 +45,14 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
   only where pieces share space. Checked against a full ray count of every ring head and shank,
   band option and eternity style: within 0.6%. That is the weight of the engine's own model; a
   casting made from it weighs what its maker's CAD and finishing make it.
+- **Weight sheet** (`src/weightSheet.mjs`, `pnpm --filter @jewelry/ring-lab weights [-- --json out.json]`):
+  builds every head on every band, every head by stone shape and carat, every band by ring size,
+  every wedding-band profile by width and every eternity setting by stone size (about 1,600 pieces,
+  a minute), and gives their metal as mm³ so it reads as grams in any alloy. For setting making prices.
+- **Maker pack** (`engine/maker.mjs`): what a model maker needs to make a piece the engines designed:
+  `binaryStl` of the metal (each closed piece its own shell, millimetres, finger along z) and of the
+  stones in their seats, and `makerSheet`: size, band widths and thicknesses, head, prongs, height,
+  stones by size and grams per part. The dashboard's Workshop serves both for each foundry order.
 - **Bands** (`engine/band.mjs`):
   - Form: ten profiles (including concave and stepped), width 2–10 mm in 0.1 mm steps, thickness
     matched to width or set, eight outlines (soft square, cushion, octagon, hexagon, oval, twist,

@@ -9,7 +9,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { prisma, type Tenant } from '@jewelry/db';
-import { sessionSecret } from './env';
+import { foundryKey, sessionSecret } from './env';
 
 const COOKIE = 'jb_session';
 const MAX_AGE_SECONDS = 12 * 60 * 60;
@@ -59,7 +59,42 @@ export async function signIn(secretKey: string): Promise<boolean> {
 }
 
 export async function signOut(): Promise<void> {
-  (await cookies()).delete(COOKIE);
+  const jar = await cookies();
+  jar.delete(COOKIE);
+  jar.delete(FOUNDRY_COOKIE);
+}
+
+// ── The Workshop: the platform owner's foundry pages ──
+
+const FOUNDRY_COOKIE = 'jb_foundry';
+const FOUNDRY = 'foundry';
+
+/** Exchange the platform owner's foundry key for a Workshop session. False if it is not that key. */
+export async function signInFoundry(given: string): Promise<boolean> {
+  const key = foundryKey();
+  if (!key) return false;
+  const a = createHash('sha256').update(given.trim()).digest(), b = createHash('sha256').update(key).digest();
+  if (!timingSafeEqual(a, b)) return false;
+  (await cookies()).set(FOUNDRY_COOKIE, encodeSession(FOUNDRY), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: MAX_AGE_SECONDS,
+  });
+  return true;
+}
+
+/** Whether the platform owner is signed in to the Workshop. */
+export async function isFoundry(): Promise<boolean> {
+  // The cookie is read first, always: that also keeps the Workshop's pages from being built ahead.
+  const token = (await cookies()).get(FOUNDRY_COOKIE)?.value;
+  return !!foundryKey() && decodeSession(token) === FOUNDRY;
+}
+
+/** For the Workshop's pages and actions. */
+export async function requireFoundry(): Promise<void> {
+  if (!(await isFoundry())) redirect('/login');
 }
 
 /** The signed-in tenant, or null. */

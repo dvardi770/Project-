@@ -37,6 +37,7 @@ diamond feeds (Nivoda, RapNet) through an embeddable ring builder.
 │   │   │   ├── login/              # sign in with the account's secret key
 │   │   │   ├── markup-settings/    # markup by carat tier and stone origin
 │   │   │   ├── fulfillment/        # order history, "Fulfill Casting via Platform Foundry"
+│   │   │   ├── foundry/            # the Workshop (platform owner only): pieces to make, maker packs, weights
 │   │   │   ├── billing/            # subscription status, subscribe, manage
 │   │   │   ├── designs/            # design library: upload ring and band .3dm files, duplicate checks
 │   │   │   └── api/                # billing (subscribe, portal, webhooks), designs (check, upload, download)
@@ -44,6 +45,8 @@ diamond feeds (Nivoda, RapNet) through an embeddable ring builder.
 │   │   │   ├── billing.ts          # Shopify Billing API + Stripe Subscriptions
 │   │   │   ├── markup.ts           # matrix <-> MarkupRule rows
 │   │   │   ├── fulfillment.ts      # order list, release to the foundry
+│   │   │   ├── foundry.ts          # the Workshop: every store's foundry orders, weight check and report
+│   │   │   ├── maker.ts            # maker packs: an order's design rebuilt by the engine, sheet and STL
 │   │   │   ├── cad.ts              # reads .3dm and STL files: size, metal, stones; ring, band or neither
 │   │   │   ├── zip.ts              # unpacks .zip archives of design files (no dependency)
 │   │   │   ├── cad-storage.ts      # where design files are kept: a folder or an S3-compatible bucket
@@ -224,6 +227,26 @@ See `apps/dashboard/.env.example`. A merchant signs in with their account's secr
   production step. Orders on hold show the reason and cannot be sent until that is resolved.
 - **Billing** shows the subscription and starts or manages it.
 - **Designs** is the store's library of ring and band CAD files (Rhino / MatrixGold `.3dm`). See below.
+
+### The Workshop (the platform owner only)
+
+The platform owner signs in with `FOUNDRY_KEY` (24+ random characters) in the same sign-in box and
+lands on the Workshop (`/foundry`), which stores never see:
+
+- **Pieces to make**: every order any store sent to the platform's foundry (`PLATFORM_FOUNDRY_NAME`),
+  with its store, metal, size, the grams its making price was worked out from and its status.
+- **Maker pack** for each piece drawn by the engine (builder designs, and catalogue settings drawn from a
+  design, rebuilt with the order's own stone, metal and size): a printable measurement sheet (size,
+  band widths and thicknesses, head, prongs, height, every stone by size, grams per part) and the
+  engine's exact model as binary STL, metal and stones (`/api/foundry/<order>/metal.stl`,
+  `stones.stl`). Library rings offer their own CAD file instead. Made by `apps/ring-lab/configurator/
+  engine/maker.mjs` from `BUILDER_DIR`. Stores never get the files, so designs stay with the platform.
+- **Weight check**: the model maker's CAD grams and the casting's grams are written down per order
+  (`CastingOrder.cadGrams`, `castGrams`, `weighedAt`); the front page shows the average difference from
+  the priced grams, overall and by style, to tell whether the making markup needs to rise.
+
+The engine's grams for every piece, with a making-price calculator, come from
+`pnpm --filter @jewelry/ring-lab weights` (see the ring lab's README).
 
 ### Design library
 

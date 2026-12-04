@@ -14,6 +14,7 @@
     "convert": "node src/convert.mjs",
     "fit-check": "node src/fitCheck.mjs",
     "catalogue": "node src/renderCatalogue.mjs",
+    "weights": "node src/weightSheet.mjs",
     "test:e2e": "node test/configurator.e2e.mjs"
   },
   "dependencies": {

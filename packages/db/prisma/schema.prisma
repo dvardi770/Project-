@@ -662,6 +662,12 @@ model CastingOrder {
   // the jeweller sends the order to the platform's foundry. Null when no metal price was known.
   manufacturingQuote Json?
 
+  // Weights the platform's foundry records for a piece it makes (the maker pack's weight check):
+  // the model maker's CAD and the finished casting, against the grams the piece was priced at.
+  cadGrams  Decimal?  @db.Decimal(8, 2)
+  castGrams Decimal?  @db.Decimal(8, 2)
+  weighedAt DateTime? @db.Timestamptz(3)
+
   // Storefront order reference
   externalOrderId    String
   externalLineItemId String?

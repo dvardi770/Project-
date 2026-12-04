@@ -31,6 +31,7 @@ const require = createRequire(import.meta.url);
 const PORT = 3111;
 const APP = `http://localhost:${PORT}`;
 const SECRET_KEY = 'sk_test_dashboard_e2e_key';
+const FOUNDRY_KEY = 'e2e-foundry-key-e2e-foundry-key';
 const WHSEC = 'whsec_e2e';
 
 // ── Seed ──
@@ -137,6 +138,7 @@ const next = spawn(process.execPath, [require.resolve('next/dist/bin/next'), 'st
     STRIPE_WEBHOOK_SECRET: WHSEC,
     STRIPE_API_BASE: `http://localhost:${stripePort}`,
     BILLING_PRICE_USD: '99.00',
+    FOUNDRY_KEY,
     CAD_STORAGE: 'disk',
     CAD_LIBRARY_DIR: mkdtempSync(join(tmpdir(), 'e2e-cad-')),
   },
@@ -402,6 +404,74 @@ try {
   await page.goto(`${APP}/markup-settings`);
   await page.waitForURL(`${APP}/login`);
   step('signing out ends the session');
+
+  // ── The Workshop (the platform owner) ──
+  // A ring from the 3D ring builder, sent to the platform's foundry, priced at 2.60 g.
+  const foundry = await db.castingVendor.findUniqueOrThrow({ where: { name: 'Platform Foundry' } });
+  const custom = await db.castingOrder.create({
+    data: {
+      tenantId: tenant.id, jobBagNumber: 'JB-261201-000009', status: 'IN_PRODUCTION', currentStage: 'CAD_PREP', externalOrderId: '509',
+      vendorId: foundry.id, ringSize: '6', castingCost: '0', stoneCost: '0', retailTotal: '3100.00', centerStoneSnapshot: {},
+      customDesign: {
+        kind: 'ring', title: 'Custom ring: 1.00 ct Round Halo in 14k White gold',
+        design: { head: 'halo', shank: 'pave', shape: 'round', carat: 1, size: 6, headMetal: 'white', shankMetal: 'white', karat: '14k' },
+        specs: { head: 'halo', metal: { head: { label: '14k White gold' }, shank: { label: '14k White gold' } } },
+      },
+      manufacturingQuote: {
+        price: '250.00', currency: 'USD', metalValue: '192.31', markupPercent: 30, quotedAt: '2026-12-01T00:00:00.000Z',
+        parts: [{ metal: 'GOLD', grams: 2.6, purity: 0.585, usdPerOunce: 2400, pricedAt: '2026-12-01T00:00:00.000Z' }],
+      },
+    },
+  });
+
+  await page.goto(`${APP}/foundry`);
+  await page.waitForURL(`${APP}/login`);
+  await page.getByLabel('Secret API key').fill(FOUNDRY_KEY);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL(`${APP}/foundry`);
+  await page.getByRole('heading', { name: 'Pieces to make' }).waitFor();
+  const customRow = page.getByRole('row', { name: /JB-261201-000009/ });
+  assert.match(await customRow.innerText(), /Example Jewelers[\s\S]*Custom ring: 1\.00 ct Round Halo[\s\S]*14k White gold, size 6[\s\S]*Maker pack[\s\S]*2\.60 g[\s\S]*\$250\.00[\s\S]*Not yet/);
+  assert.match(await page.getByRole('row', { name: /JB-261113-000001/ }).innerText(), /5\.63 g/);
+  await shot('workshop');
+  step('the foundry key opens the Workshop: every store’s pieces sent to the foundry, with the grams they were priced at');
+
+  await customRow.getByRole('link', { name: 'Maker pack →' }).click();
+  await page.waitForURL(`${APP}/foundry/${custom.id}`);
+  await page.getByRole('heading', { name: /JB-261201-000009: Halo ring, Pavé band/ }).waitFor();
+  const sheetText = await page.locator('main').innerText();
+  assert.match(sheetText, /Ring size\s+US 6 \(inside 16\.51 mm across\)/);
+  assert.match(sheetText, /Centre\s+Round [\d.]+ mm × [\d.]+ mm, 1\.00 ct white diamond/);
+  assert.match(sheetText, /Total\s+[23]\.\d\d g/);
+  const metalDownload = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download the metal (STL)' }).click();
+  const metalFile = await metalDownload;
+  assert.equal(metalFile.suggestedFilename(), 'JB-261201-000009 metal.stl');
+  const bytes = await (await fetch(`${APP}/api/foundry/${custom.id}/metal.stl`, { headers: { cookie: (await context.cookies()).map((c) => `${c.name}=${c.value}`).join('; ') } })).arrayBuffer();
+  assert.equal(bytes.byteLength, 84 + new DataView(bytes).getUint32(80, true) * 50);
+  await shot('workshop-maker-pack');
+  step('a piece’s maker pack: the measurement sheet, and the engine’s model as STL');
+
+  await page.getByLabel(/Model maker’s CAD/).fill('2.86');
+  await page.getByLabel(/Finished casting/).fill('2,99');
+  await page.getByRole('button', { name: 'Save weights' }).click();
+  await page.getByRole('status').getByText('Saved.').waitFor();
+  await waitForText(page.locator('main'), /CAD\s+2\.86 g \(\+10\.0% against the price\)[\s\S]*Casting\s+2\.99 g \(\+15\.0% against the price\)/);
+  await page.getByRole('link', { name: '← Pieces to make' }).click();
+  await waitForText(page.locator('.card').first(), /All pieces\s+\+10\.0% \(1\)\s+\+15\.0% \(1\)/);
+  await shot('workshop-weights');
+  step('the weight check: CAD and casting weights against the priced weight');
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.waitForURL(`${APP}/login`);
+  await page.getByLabel('Secret API key').fill(SECRET_KEY);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL(`${APP}/fulfillment`);
+  await page.goto(`${APP}/foundry/${custom.id}`);
+  await page.waitForURL(`${APP}/fulfillment`);
+  const asStore = await fetch(`${APP}/api/foundry/${custom.id}/metal.stl`, { headers: { cookie: (await context.cookies()).map((c) => `${c.name}=${c.value}`).join('; ') } });
+  assert.equal(asStore.status, 401);
+  step('stores cannot open the Workshop or download a design’s model');
 
   assert.deepEqual(pageErrors, [], 'no uncaught page errors');
   console.log(`${passed} passed`);

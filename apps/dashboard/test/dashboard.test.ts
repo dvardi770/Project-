@@ -23,12 +23,30 @@ import {
 import { fulfillViaFoundry, listOrders } from '../src/lib/fulfillment';
 import { foundryOrder, listFoundryOrders, recordWeights, weightReport } from '../src/lib/foundry';
 import { engineDesign, makerSheet, makerStl } from '../src/lib/maker';
+import { foundryKey, foundryKeyState } from '../src/lib/env';
 import { DEFAULT_MATRIX, previewPrice, rulesToMatrix, saveMatrix } from '../src/lib/markup';
 
 const url = process.env.TEST_DATABASE_URL;
 const KEY = parseEncryptionKey('ef'.repeat(32));
 const WHSEC = 'whsec_test_secret';
 const APP_SECRET = 'shopify-app-secret';
+
+describe('Workshop key', () => {
+  it('is switched on only by a FOUNDRY_KEY of 24 characters or more', () => {
+    const before = process.env.FOUNDRY_KEY;
+    try {
+      delete process.env.FOUNDRY_KEY;
+      expect([foundryKeyState(), foundryKey()]).toEqual(['unset', null]);
+      process.env.FOUNDRY_KEY = 'my-short-password';
+      expect([foundryKeyState(), foundryKey()]).toEqual(['too-short', null]);
+      process.env.FOUNDRY_KEY = '  blue-anchor-velvet-sunrise-42  ';
+      expect([foundryKeyState(), foundryKey()]).toEqual(['set', 'blue-anchor-velvet-sunrise-42']);
+    } finally {
+      if (before === undefined) delete process.env.FOUNDRY_KEY;
+      else process.env.FOUNDRY_KEY = before;
+    }
+  });
+});
 
 describe.skipIf(!url)('dashboard', () => {
   let db: PrismaClient;

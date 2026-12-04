@@ -23,6 +23,13 @@ export function foundryName(): string {
   return process.env.PLATFORM_FOUNDRY_NAME?.trim() || 'Platform Foundry';
 }
 
+/** Whether the Workshop's key is set on this dashboard: unset, too short (the Workshop stays off), or set. */
+export function foundryKeyState(): 'unset' | 'too-short' | 'set' {
+  const key = process.env.FOUNDRY_KEY?.trim();
+  return !key ? 'unset' : key.length < FOUNDRY_KEY_MIN ? 'too-short' : 'set';
+}
+export const FOUNDRY_KEY_MIN = 24;
+
 /**
  * The platform owner's key for the Workshop (the foundry's own pages: every store's orders sent
  * to the platform's foundry, maker packs, weights). Unset, or shorter than 24 characters: the
@@ -30,14 +37,12 @@ export function foundryName(): string {
  */
 let warnedShortKey = false;
 export function foundryKey(): string | null {
-  const key = process.env.FOUNDRY_KEY?.trim();
-  if (!key) return null;
-  if (key.length < 24) {
-    if (!warnedShortKey) console.error('FOUNDRY_KEY must be at least 24 characters: the Workshop is switched off');
+  const state = foundryKeyState();
+  if (state === 'too-short' && !warnedShortKey) {
+    console.error(`FOUNDRY_KEY must be at least ${FOUNDRY_KEY_MIN} characters: the Workshop is switched off`);
     warnedShortKey = true;
-    return null;
   }
-  return key;
+  return state === 'set' ? process.env.FOUNDRY_KEY!.trim() : null;
 }
 
 function percent(name: string, fallback: number): number {

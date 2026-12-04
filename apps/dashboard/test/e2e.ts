@@ -426,6 +426,9 @@ try {
 
   await page.goto(`${APP}/foundry`);
   await page.waitForURL(`${APP}/login`);
+  await page.getByLabel('Secret API key').fill('not-the-workshop-key-at-all');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await waitForText(page.locator('.login .notice.error'), /^That key was not recognised\.$/);
   await page.getByLabel('Secret API key').fill(FOUNDRY_KEY);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL(`${APP}/foundry`);

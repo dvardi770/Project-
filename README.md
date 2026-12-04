@@ -231,7 +231,8 @@ See `apps/dashboard/.env.example`. A merchant signs in with their account's secr
 ### The Workshop (the platform owner only)
 
 The platform owner signs in with `FOUNDRY_KEY` (24+ random characters) in the same sign-in box and
-lands on the Workshop (`/foundry`), which stores never see:
+lands on the Workshop (`/foundry`), which stores never see. A key that is unset or too short leaves
+the Workshop switched off, and the sign-in page says which when a key that is not a store's is typed:
 
 - **Pieces to make**: every order any store sent to the platform's foundry (`PLATFORM_FOUNDRY_NAME`),
   with its store, metal, size, the grams its making price was worked out from and its status.

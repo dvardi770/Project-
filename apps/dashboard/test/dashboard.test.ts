@@ -21,6 +21,8 @@ import {
   type BillingDeps,
 } from '../src/lib/billing';
 import { fulfillViaFoundry, listOrders } from '../src/lib/fulfillment';
+import { foundryOrder, listFoundryOrders, recordWeights, weightReport } from '../src/lib/foundry';
+import { engineDesign, makerSheet, makerStl } from '../src/lib/maker';
 import { DEFAULT_MATRIX, previewPrice, rulesToMatrix, saveMatrix } from '../src/lib/markup';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -505,6 +507,115 @@ describe.skipIf(!url)('dashboard', () => {
       const result = await fulfillViaFoundry(db, shopifyTenant.id, theirs.id, 'Platform Foundry');
       expect(result).toEqual({ ok: false, message: 'Platform Foundry is not accepting orders at the moment.' });
       await db.castingVendor.update({ where: { name: 'Platform Foundry' }, data: { isActive: true } });
+    });
+  });
+
+  // ── Workshop (the platform owner's foundry pages) ───────────────────────────
+
+  describe('Workshop', () => {
+    const quote = (grams: number) => ({
+      price: '200.00', currency: 'USD', metalValue: '150.00', markupPercent: 30, quotedAt: '2026-12-01T00:00:00.000Z',
+      parts: [{ metal: 'GOLD', grams, purity: 0.585, usdPerOunce: 2400, pricedAt: '2026-12-01T00:00:00.000Z' }],
+    });
+    const ringDesign = { head: 'halo', shank: 'pave', shape: 'round', carat: 1, size: 6, headMetal: 'white', shankMetal: 'white', karat: '14k' };
+    let customId: string;
+    let catalogueId: string;
+
+    beforeAll(async () => {
+      const foundry = await db.castingVendor.findUniqueOrThrow({ where: { name: 'Platform Foundry' } });
+      const other = await db.castingVendor.create({ data: { name: 'Another Caster' } });
+      const designed = await db.virtualSetting.create({
+        data: {
+          sku: 'D-2', name: 'Designed Solitaire', style: 'SOLITAIRE', compatibleShapes: ['ROUND', 'OVAL'],
+          centerCaratMin: '0.5', centerCaratMax: '3', cadId: 'ENGINE-D2',
+          design: { head: 'four-prong', shank: 'classic' },
+          variants: { create: { metal: 'YELLOW_GOLD_18K', castingCost: '0' } },
+        },
+        include: { variants: true },
+      });
+      const base = {
+        status: 'IN_PRODUCTION' as const, currentStage: 'CAD_PREP' as const, ringSize: '6', castingCost: '0', stoneCost: '0', retailTotal: '3000',
+        centerStoneSnapshot: { inventory: 'FEED', carat: '1.2', shape: 'OVAL', wholesalePrice: '900.00' },
+      };
+      const custom = await db.castingOrder.create({
+        data: {
+          ...base, tenantId: shopifyTenant.id, jobBagNumber: 'JB-WS-1', externalOrderId: '2001', vendorId: foundry.id,
+          customDesign: { kind: 'ring', design: ringDesign, title: 'Custom ring', specs: { head: 'halo', metal: { head: { label: '14k White gold' }, shank: { label: '14k White gold' } } } },
+          manufacturingQuote: quote(2.5),
+        },
+      });
+      const catalogue = await db.castingOrder.create({
+        data: {
+          ...base, tenantId: stripeTenant.id, jobBagNumber: 'JB-WS-2', externalOrderId: '2002', vendorId: foundry.id,
+          settingVariantId: designed.variants[0]!.id, metal: 'YELLOW_GOLD_18K', cadId: 'ENGINE-D2', manufacturingQuote: quote(3),
+        },
+      });
+      await db.castingOrder.create({
+        data: { ...base, tenantId: stripeTenant.id, jobBagNumber: 'JB-WS-3', externalOrderId: '2003', vendorId: other.id, settingVariantId: variantId, metal: 'WHITE_GOLD_14K', cadId: 'CAD-D' },
+      });
+      customId = custom.id;
+      catalogueId = catalogue.id;
+    });
+
+    it('lists every store’s pieces sent to the platform foundry, and only those', async () => {
+      const rows = await listFoundryOrders(db, 'Platform Foundry');
+      expect(rows.map((r) => r.jobBagNumber).sort()).toEqual(['JB-DASH-1', 'JB-DASH-7', 'JB-WS-1', 'JB-WS-2']);
+      const custom = rows.find((r) => r.id === customId)!;
+      expect(custom).toMatchObject({ storeName: 'Shopify Jeweler', style: 'Halo ring', metal: '14k White gold', pricedGrams: 2.5, makingPrice: '200.00' });
+      expect(custom.engine).toEqual({ kind: 'ring', design: ringDesign });
+      expect(rows.find((r) => r.jobBagNumber === 'JB-DASH-1')!.engine).toBeNull();
+      expect(JSON.stringify(rows)).not.toMatch(/900\.00|wholesale|castingCost|stoneCost/);
+      expect(await foundryOrder(db, 'Another Caster', customId)).toBeNull();
+    });
+
+    it('rebuilds a catalogue design with the order’s own stone, metal and size', async () => {
+      const row = (await foundryOrder(db, 'Platform Foundry', catalogueId))!;
+      expect(row.engine).toEqual({
+        kind: 'ring',
+        design: { head: 'four-prong', shank: 'classic', shape: 'oval', carat: 1.2, size: 6, headMetal: 'yellow', shankMetal: 'yellow', karat: '18k' },
+      });
+      // A library ring (made from its own CAD file) has no engine design.
+      expect(engineDesign({ customDesign: null, ringSize: 6, centerStoneSnapshot: {}, metal: 'WHITE_GOLD_14K', settingDesign: { cad: { version: 1 } } })).toBeNull();
+    });
+
+    it('makes the maker pack: a measurement sheet and the model as STL', async () => {
+      const sheet = await makerSheet('ring', ringDesign);
+      expect(sheet.title).toBe('Halo ring, Pavé band');
+      expect(sheet.sections.map((s) => s.title)).toEqual(['Measurements', 'Stones', expect.stringMatching(/^Metal/)]);
+      expect(sheet.sections[0]!.rows[0]).toEqual(['Ring size', 'US 6 (inside 16.51 mm across)']);
+      expect(sheet.grams).toBeGreaterThan(1.5);
+      expect(sheet.grams).toBeLessThan(4);
+      for (const part of ['metal', 'stones'] as const) {
+        const stl = await makerStl('ring', ringDesign, part, 'JB-WS-1');
+        const triangles = new DataView(stl.buffer, stl.byteOffset).getUint32(80, true);
+        expect(triangles).toBeGreaterThan(100);
+        expect(stl.length).toBe(84 + triangles * 50);
+        expect(new TextDecoder().decode(stl.subarray(0, 16))).toBe(`JB-WS-1 ${part}`.padEnd(16, '\0'));
+      }
+    }, 30_000);
+
+    it('records the CAD and cast weights and reports how far they are from the price', async () => {
+      expect(weightReport(await listFoundryOrders(db, 'Platform Foundry'))).toEqual([]);
+      expect(await recordWeights(db, 'Platform Foundry', customId, { cadGrams: 3, castGrams: null })).toEqual({ ok: true });
+      expect(await recordWeights(db, 'Platform Foundry', catalogueId, { cadGrams: 2.85, castGrams: 3.3 })).toEqual({ ok: true });
+      expect(await recordWeights(db, 'Platform Foundry', customId, { cadGrams: -1, castGrams: null })).toMatchObject({ ok: false });
+      const theirs = await db.castingOrder.findFirstOrThrow({ where: { jobBagNumber: 'JB-WS-3' } });
+      expect(await recordWeights(db, 'Platform Foundry', theirs.id, { cadGrams: 3, castGrams: 3 })).toEqual({ ok: false, message: 'Order not found.' });
+
+      const rows = await listFoundryOrders(db, 'Platform Foundry');
+      expect(rows.find((r) => r.id === customId)).toMatchObject({ cadGrams: 3, castGrams: null });
+      expect(rows.find((r) => r.id === customId)!.weighedAt).toBeInstanceOf(Date);
+      const report = weightReport(rows);
+      expect(report.map((l) => l.label)).toEqual(['All pieces', 'Designed Solitaire', 'Halo ring']);
+      // CAD: +20% and −5% → +7.5% on average; cast: +10% (one piece).
+      expect(report[0]!.cad!.count).toBe(2);
+      expect(report[0]!.cad!.percent).toBeCloseTo(7.5, 6);
+      expect(report[0]!.cast).toEqual({ count: 1, percent: expect.closeTo(10, 6) });
+      expect(report[2]).toEqual({ label: 'Halo ring', cad: { count: 1, percent: expect.closeTo(20, 6) }, cast: null });
+
+      // Clearing both weights clears when it was weighed.
+      await recordWeights(db, 'Platform Foundry', customId, { cadGrams: null, castGrams: null });
+      expect((await foundryOrder(db, 'Platform Foundry', customId))!.weighedAt).toBeNull();
     });
   });
 });

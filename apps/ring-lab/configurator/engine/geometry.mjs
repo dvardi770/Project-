@@ -22,6 +22,8 @@ export class Mesh {
     this.p = []; this.n = []; this.uv = []; this.i = [];
     /** Volume of the closed pieces added so far (mm³), for the metal's weight. */
     this.volume = 0;
+    /** Each closed piece's triangles, as [first index, end index) into i (weight.mjs). */
+    this.pieces = [];
   }
   get count() { return this.p.length / 3; }
   vertex(p, n, uv = [0, 0]) {
@@ -35,7 +37,9 @@ export class Mesh {
   append(m) {
     const base = this.count;
     this.p.push(...m.p); this.n.push(...m.n); this.uv.push(...m.uv);
+    const first = this.i.length;
     for (const k of m.i) this.i.push(k + base);
+    for (const [a, b] of m.pieces) this.pieces.push([a + first, b + first]);
     this.volume += m.volume;
     return this;
   }
@@ -107,6 +111,7 @@ export function solid(m, build) {
   let v = volumeOf(m, firstIndex);
   if (v < 0) { flipPiece(m, firstIndex, firstVertex); v = -v; }
   m.volume += v;
+  m.pieces.push([firstIndex, m.i.length]);
   return v;
 }
 

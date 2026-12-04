@@ -97,6 +97,10 @@ services:
       # This dashboard's own address, e.g. https://ring-builder-dashboard.onrender.com
       - key: DASHBOARD_URL
         sync: false
+      # The platform owner's sign-in for the Workshop (pieces to make, maker packs, weight check):
+      # at least 24 random characters. Leave empty to keep the Workshop switched off.
+      - key: FOUNDRY_KEY
+        sync: false
       # Shown on the Billing page; keep it the same as the API's.
       - key: TRANSACTION_FEE_PERCENT
         value: "3"

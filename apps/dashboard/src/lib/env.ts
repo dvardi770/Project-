@@ -23,6 +23,23 @@ export function foundryName(): string {
   return process.env.PLATFORM_FOUNDRY_NAME?.trim() || 'Platform Foundry';
 }
 
+/**
+ * The platform owner's key for the Workshop (the foundry's own pages: every store's orders sent
+ * to the platform's foundry, maker packs, weights). Unset, or shorter than 24 characters: the
+ * Workshop is switched off (stores still sign in as usual).
+ */
+let warnedShortKey = false;
+export function foundryKey(): string | null {
+  const key = process.env.FOUNDRY_KEY?.trim();
+  if (!key) return null;
+  if (key.length < 24) {
+    if (!warnedShortKey) console.error('FOUNDRY_KEY must be at least 24 characters: the Workshop is switched off');
+    warnedShortKey = true;
+    return null;
+  }
+  return key;
+}
+
 function percent(name: string, fallback: number): number {
   const value = process.env[name] === undefined || process.env[name] === '' ? fallback : Number(process.env[name]);
   if (!Number.isFinite(value) || value < 0 || value > 100) throw new Error(`${name} must be a percentage such as 3`);

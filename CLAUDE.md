@@ -6,6 +6,14 @@ B2B SaaS that connects retail jewelers' storefronts (Shopify, WooCommerce, Wix) 
 feeds (Nivoda; RapNet adapter present but unused) through an embeddable ring builder. See `README.md`
 for the layout, purchase flow and store setup.
 
+**Business model (the owner's own words: "I'm not a retail. I'm a wholesale").** The owner is a
+wholesaler and maker, not a store. Their customers are jewelry stores, which put the builders, designs
+and diamond feed in front of *their* shoppers through the API. Each store sets its own retail markup;
+the owner earns the monthly plan, the per-sale fee and, for pieces they make, the making price
+(metal by weight at the day's price + their markup). Engine-made pieces are made by the owner's
+model maker from the order's maker pack, so the engine's grams are the basis of the owner's
+wholesale price. Meloré is only a practice store. Explain things in plain, non-technical words.
+
 - TypeScript pnpm workspace, Node 20+. Packages export their TypeScript source directly (run with `tsx`).
 - `packages/db` — Prisma 6 schema and migrations (PostgreSQL). Partial indexes and check constraints
   live in hand-written migrations because the schema language cannot express them.
@@ -42,7 +50,9 @@ for the layout, purchase flow and store setup.
   postMessage photo requests; see `apps/widget/src/studio.ts`). The practice store works this way, with no
   media hosted anywhere.
 - `apps/dashboard` — Next.js (App Router) merchant admin: markup matrix, order fulfilment, billing
-  (Shopify Billing API for Shopify stores, Stripe Subscriptions otherwise). Server code reads the
+  (Shopify Billing API for Shopify stores, Stripe Subscriptions otherwise). The owner's Workshop
+  (`/foundry`, signed in with `FOUNDRY_KEY`) lists every store's foundry orders with maker packs
+  (`lib/maker.ts` → `engine/maker.mjs`: sheet + STL) and the weight check; stores never get the STLs. Server code reads the
   database directly through `@jewelry/db`; client components must import `lib/markup-shared.ts`, never
   `lib/markup.ts`, which pulls in Prisma.
 - The dashboard's Designs page is the store's CAD library (`CadFile`): `.3dm`, STL and `.zip` uploads

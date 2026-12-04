@@ -16,44 +16,14 @@
  * price; certificates read "PRACTICE-…".
  */
 import { randomBytes } from 'node:crypto';
-import { prisma as sharedPrisma, Prisma, PrismaClient, type DiamondClarity, type DiamondColor, type DiamondShape, type MetalType, type MountingStyle } from '@jewelry/db';
+import { prisma as sharedPrisma, Prisma, PrismaClient, type DiamondClarity, type DiamondColor, type DiamondShape } from '@jewelry/db';
 import { createConnector, encryptJson, encryptSecret, parseEncryptionKey } from '@jewelry/platforms';
 import { hashApiKey } from '../src/common/tenantAuth';
+import { loadRingEngine, measureRing, practiceRings, RING_METALS, type PracticeRing } from './practice-rings';
 
 export const PRACTICE_SLUG = 'practice';
 const STOCK_PREFIX = 'practice-';
 
-/** The ring builder's demo designs (apps/ring-lab render collection "catalog"), as stocked settings. */
-// Each design is drawn live by the 3D engine (head and shank of apps/ring-lab/configurator/engine/ring.mjs),
-// so the shop shows its photos, 360° and 3D in every metal and with the customer's own diamond.
-const DESIGNS: {
-  id: string; name: string; style: MountingStyle; cost: number; description: string;
-  design: { head: string; shank: string };
-  sideStones?: { position: string; quantity: number; totalCarat: string; sizeMm: string }[];
-}[] = [
-  { id: 'classic-solitaire', name: 'Classic Solitaire', style: 'SOLITAIRE', cost: 340, description: 'Four slim prongs on a plain comfort-fit band.',
-    design: { head: 'four-prong', shank: 'classic' } },
-  { id: 'cathedral-solitaire', name: 'Cathedral Solitaire', style: 'CATHEDRAL', cost: 420, description: 'Shoulders that arch up to the basket, open underneath.',
-    design: { head: 'four-prong', shank: 'cathedral' } },
-  { id: 'modern-bezel', name: 'Modern Bezel', style: 'BEZEL', cost: 380, description: 'A smooth rim of metal round the stone on a petite band.',
-    design: { head: 'bezel', shank: 'petite' } },
-  { id: 'petite-pave', name: 'Petite Pavé', style: 'PAVE', cost: 520, description: 'Six prongs and a row of small diamonds along the band.',
-    design: { head: 'six-prong', shank: 'pave' },
-    sideStones: [{ position: 'band', quantity: 22, totalCarat: '0.16', sizeMm: '1.25' }] },
-  { id: 'round-halo', name: 'Round Halo', style: 'HALO', cost: 640, description: 'A ring of small diamonds tight round the centre stone.',
-    design: { head: 'halo', shank: 'classic' },
-    sideStones: [{ position: 'halo', quantity: 18, totalCarat: '0.14', sizeMm: '1.10' }] },
-  { id: 'hidden-halo-pave', name: 'Hidden Halo Pavé', style: 'HIDDEN_HALO', cost: 690, description: 'Small diamonds tucked under the girdle and along the band.',
-    design: { head: 'hidden-halo', shank: 'pave' },
-    sideStones: [{ position: 'hidden halo', quantity: 20, totalCarat: '0.12', sizeMm: '0.95' }, { position: 'band', quantity: 22, totalCarat: '0.16', sizeMm: '1.25' }] },
-  { id: 'three-stone-trellis', name: 'Three Stone', style: 'THREE_STONE', cost: 760, description: 'A side stone either side of the centre, in one joined setting.',
-    design: { head: 'three-stone', shank: 'classic' },
-    sideStones: [{ position: 'sides', quantity: 2, totalCarat: '0.40', sizeMm: '3.70' }] },
-  { id: 'vintage-milgrain', name: 'Vintage Milgrain', style: 'VINTAGE', cost: 780, description: 'A halo and a beaded band in an heirloom style.',
-    design: { head: 'halo', shank: 'u-pave' },
-    sideStones: [{ position: 'halo', quantity: 18, totalCarat: '0.14', sizeMm: '1.10' }, { position: 'band', quantity: 24, totalCarat: '0.17', sizeMm: '1.20' }] },
-];
-const METALS: [MetalType, number][] = [['WHITE_GOLD_14K', 1], ['YELLOW_GOLD_14K', 1], ['ROSE_GOLD_14K', 1], ['PLATINUM_950', 1.9]];
 const SHAPES_FOR_SETTINGS: DiamondShape[] = ['ROUND', 'OVAL', 'CUSHION', 'PRINCESS', 'EMERALD', 'PEAR', 'RADIANT', 'ASSCHER', 'MARQUISE', 'HEART'];
 
 // Markup to start from: the dashboard's default table, so it shows there and can be changed.
@@ -138,6 +108,8 @@ interface Options {
   newKeys?: boolean;
   reset?: boolean;
   woo?: { consumerKey: string; consumerSecret: string; placeholderProductId: number; webhookSecret?: string };
+  /** 'featured': only the eight featured rings (quicker, for tests). Default: every head on every band. */
+  rings?: 'all' | 'featured';
 }
 
 const log = (...lines: string[]) => console.log(lines.join('\n'));
@@ -205,34 +177,8 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
     await prisma.markupRule.create({ data: { tenantId, target: 'SETTING', name: 'Ring settings', markupPercent: new Prisma.Decimal(100) } });
   }
 
-  // Ring designs, drawn live (photos, 360° and 3D) from their engine design.
-  for (const d of DESIGNS) {
-    const sku = `PRACTICE-${d.id.toUpperCase()}`;
-    const data = {
-      name: d.name, description: d.description, style: d.style, isActive: true,
-      compatibleShapes: SHAPES_FOR_SETTINGS, centerCaratMin: '0.50', centerCaratMax: '3.00',
-      cadId: `practice/${d.id}`, minRingSize: '3', maxRingSize: '11', leadTimeDays: 21, bandWidthMm: '2.00',
-      // Drawn live in the shop; no rendered photos to host.
-      design: { ...d.design, shape: 'round', carat: 1 }, renderKey: null,
-    };
-    const setting = await prisma.virtualSetting.upsert({
-      where: { tenantId_sku: { tenantId, sku } },
-      create: { tenantId, sku, ...data },
-      update: data,
-    });
-    for (const [metal, factor] of METALS) {
-      const castingCost = (d.cost * factor).toFixed(2);
-      await prisma.virtualSettingVariant.upsert({
-        where: { settingId_metal: { settingId: setting.id, metal } },
-        create: { settingId: setting.id, metal, castingCost },
-        update: { castingCost, isActive: true },
-      });
-    }
-    await prisma.settingSideStone.deleteMany({ where: { settingId: setting.id } });
-    for (const s of d.sideStones ?? []) {
-      await prisma.settingSideStone.create({ data: { settingId: setting.id, shape: 'ROUND', colorGrade: 'G-H', clarityGrade: 'VS', ...s } });
-    }
-  }
+  // Engagement rings: every head of the 3D engine on every band, drawn live (photos, 360° and 3D).
+  const rings = await stockRings(prisma, tenantId, { reweigh: !opts.ensure, featuredOnly: opts.rings === 'featured' });
 
   // Sample diamonds (refreshed to the list above; any held or sold in practice are made available again).
   for (const stone of practiceDiamonds()) {
@@ -275,7 +221,7 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
   log(
     '',
     `Practice store ready for ${url} (also works from ${hosts.slice(1).join(', ') || 'no other address'}).`,
-    `  ${DESIGNS.length} ring designs in white, yellow and rose gold and platinum; ${stones} sample diamonds.`,
+    `  ${rings} engagement rings in 14K white, yellow and rose gold and platinum, and ${RING_METALS.filter(([, h]) => h).length} two-tone pairs; ${stones} sample diamonds.`,
     '  Markup to start from: natural diamonds +50/40/30 %, lab-grown +100/90/80 % by size, settings +100 %.',
     '  Your website: open this server\'s own address. Its shop and both 3D builders sell for this store.',
     `  WooCommerce (only for the WordPress plugin): ${tenant.platformCredentialsEnc || opts.woo ? 'connected' : 'not connected'}.`,
@@ -291,6 +237,68 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
   } else if (!opts.ensure) {
     log('', 'Keys were issued before. Run again with --new-keys for fresh ones.');
   }
+}
+
+/**
+ * Puts the practice rings in the shop, each in every metal of RING_METALS, priced from the engine's
+ * grams (practice-rings.ts). Weighing all of them takes the engine a while, so a ring already
+ * stocked in every metal keeps its prices unless `reweigh` (the practice command run by hand does;
+ * `--ensure` at start-up only weighs rings that are new or missing a metal). Practice rings no
+ * longer in the list are taken out of the shop. Returns how many rings are in the shop.
+ */
+async function stockRings(prisma: PrismaClient, tenantId: string, opts: { reweigh: boolean; featuredOnly: boolean }): Promise<number> {
+  const engine = await loadRingEngine();
+  const rings = practiceRings(engine, opts.featuredOnly);
+  const stocked = await prisma.virtualSetting.findMany({
+    where: { tenantId, sku: { startsWith: 'PRACTICE-' } },
+    include: { variants: true },
+  });
+  const bySku = new Map(stocked.map((s) => [s.sku, s]));
+  const plainHeads = new Map();
+  const fields = (r: PracticeRing) => ({
+    name: r.name, description: r.description, style: r.style, isActive: true, cadId: r.cadId,
+    compatibleShapes: SHAPES_FOR_SETTINGS, centerCaratMin: '0.50', centerCaratMax: '3.00',
+    minRingSize: '3', maxRingSize: '11', leadTimeDays: 21, bandWidthMm: r.bandWidthMm,
+    // Drawn live in the shop; no rendered photos to host.
+    design: { ...r.design, shape: 'round', carat: 1 }, renderKey: null,
+  });
+  let weighed = 0;
+  const started = Date.now();
+  for (const r of rings) {
+    const have = bySku.get(r.sku);
+    const data = fields(r);
+    const complete = !!have && RING_METALS.every(([metal, head]) => have.variants.some((v) => v.metal === metal && v.headMetal === head && v.isActive && v.metalWeightGrams));
+    if (have && complete && !opts.reweigh) {
+      const same = have.name === data.name && have.description === data.description && have.style === data.style && have.isActive &&
+        have.cadId === data.cadId && have.bandWidthMm?.toFixed(2) === data.bandWidthMm && JSON.stringify(have.design) === JSON.stringify(data.design) &&
+        have.compatibleShapes.join() === SHAPES_FOR_SETTINGS.join() && have.renderKey === null;
+      if (!same) await prisma.virtualSetting.update({ where: { id: have.id }, data });
+      continue;
+    }
+    if (weighed === 0) console.log(`Weighing ${opts.reweigh ? rings.length : 'new'} practice rings with the 3D engine…`);
+    const m = measureRing(engine, r, plainHeads);
+    weighed++;
+    if (!have) {
+      await prisma.virtualSetting.create({
+        data: { tenantId, sku: r.sku, ...data, variants: { create: m.variants }, sideStones: { create: m.sideStones.map((st) => ({ ...st, colorGrade: 'G-H', clarityGrade: 'VS' })) } },
+      });
+      continue;
+    }
+    await prisma.virtualSetting.update({ where: { id: have.id }, data });
+    for (const v of m.variants) {
+      const old = have.variants.find((x) => x.metal === v.metal && x.headMetal === v.headMetal);
+      if (old) await prisma.virtualSettingVariant.update({ where: { id: old.id }, data: { castingCost: v.castingCost, metalWeightGrams: v.metalWeightGrams, isActive: true } });
+      else await prisma.virtualSettingVariant.create({ data: { settingId: have.id, ...v } });
+    }
+    await prisma.settingSideStone.deleteMany({ where: { settingId: have.id } });
+    await prisma.settingSideStone.createMany({ data: m.sideStones.map((st) => ({ settingId: have.id, ...st, colorGrade: 'G-H', clarityGrade: 'VS' })) });
+  }
+  if (weighed) console.log(`  ${weighed} weighed in ${((Date.now() - started) / 1000).toFixed(0)} s.`);
+  await prisma.virtualSetting.updateMany({
+    where: { tenantId, sku: { startsWith: 'PRACTICE-', notIn: rings.map((r) => r.sku) }, isActive: true },
+    data: { isActive: false },
+  });
+  return rings.length;
 }
 
 async function main(): Promise<void> {

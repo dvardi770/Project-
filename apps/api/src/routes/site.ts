@@ -270,7 +270,7 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
         const stone = snap?.carat ? `${Number(snap.carat).toFixed(2)} ct ${String(snap.shape ?? '').toLowerCase()}` : null;
         const kind = custom?.kind === 'band' ? 'band' : 'ring';
         return {
-          title: custom?.title ?? [o.settingVariant?.setting.name, o.metal ? metalLabel(o.metal) : null, stone].filter(Boolean).join(' · '),
+          title: custom?.title ?? [o.settingVariant?.setting.name, o.metal ? metalLabel(o.metal, o.headMetal) : null, stone].filter(Boolean).join(' · '),
           kind,
           // The workshop's own number, shown only on a practice store, to find the order in the dashboard.
           ...(practice ? { jobBagNumber: o.jobBagNumber } : {}),

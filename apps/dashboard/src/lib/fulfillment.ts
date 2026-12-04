@@ -32,9 +32,13 @@ const titleCase = (s: string) =>
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
 
-export const metalLabel = (metal: string) => {
-  const karat = metal.match(/^(.*)_(\d+K)$/);
-  return karat ? `${karat[2]} ${titleCase(karat[1]!)}` : titleCase(metal);
+/** "14K White Gold"; a two-tone ring reads "14K Yellow Gold (14K White Gold head)". */
+export const metalLabel = (metal: string, headMetal?: string | null): string => {
+  const one = (m: string) => {
+    const karat = m.match(/^(.*)_(\d+K)$/);
+    return karat ? `${karat[2]} ${titleCase(karat[1]!)}` : titleCase(m);
+  };
+  return headMetal && headMetal !== metal ? `${one(metal)} (${one(headMetal)} head)` : one(metal);
 };
 
 export const stageLabel = (stage: string) => titleCase(stage);
@@ -118,7 +122,7 @@ export async function listOrders(db: PrismaClient, tenantId: string, limit = 100
     externalOrderId: o.externalOrderId,
     // A design from the 3D builders has no catalogue setting: it is named and described by its design.
     settingName: o.settingVariant?.setting.name ?? customTitle(o.customDesign),
-    metal: o.metal ? metalLabel(o.metal) : customMetal(o.customDesign),
+    metal: o.metal ? metalLabel(o.metal, o.headMetal) : customMetal(o.customDesign),
     stone: o.customDesign ? customStones(o.customDesign) : describeStone(o.centerStoneSnapshot),
     ringSize: o.ringSize.toString(),
     engraving: o.engraving,

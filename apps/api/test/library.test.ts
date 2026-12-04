@@ -36,7 +36,7 @@ describe.skipIf(!url)('library rings in the shop', () => {
     const log = console.log;
     console.log = () => {};
     try {
-      await practice({ site: 'https://my-shop.example.com' }, db);
+      await practice({ site: 'https://my-shop.example.com', rings: 'featured' }, db);
     } finally {
       console.log = log;
     }

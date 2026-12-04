@@ -6,8 +6,9 @@
 Practice mode runs the whole ring builder on your WordPress site with sample rings and sample
 diamonds, so you can try it as a customer and as a jeweller before offering it to anyone:
 
-- **8 ring designs**: solitaire, cathedral, bezel, pavé, halo, hidden halo, three stone, vintage.
-  Each comes in white, yellow and rose gold and platinum, with photos, a 360° video and live 3D.
+- **273 engagement rings**: every head of the 3D ring builder (halo, prongs, bezel, three stone and
+  more) on every band. Each comes in white, yellow and rose gold and platinum, and in two-tone (the
+  head in another metal than the band), with photos, a 360° video and live 3D in any stone shape and size.
 - **51 sample diamonds**: natural and lab-grown, in ten shapes (heart included), from 0.5 to 3 ct.
 - **A starting markup** that you change in the dashboard.
 - **Real orders through WooCommerce**, paid with "Cash on delivery", so no money moves.

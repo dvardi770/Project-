@@ -252,6 +252,7 @@ export async function ingestPaidOrder(
             ...common,
             settingVariantId: variant.id,
             metal: variant.metal,
+            headMetal: variant.headMetal,
             cadId: variant.setting.cadId,
             centerDiamondId,
             centerMerchantStockId,

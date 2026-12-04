@@ -38,6 +38,8 @@ type SettingQuery = z.infer<typeof querySchema>;
 export interface SettingVariantDto {
   id: string;
   metal: MetalType;
+  /** A two-tone ring's head metal; `metal` is then the band's. */
+  headMetal: MetalType | null;
   metalWeightGrams: number | null;
   video360Url: string | null;
   imageUrls: string[];
@@ -132,10 +134,12 @@ async function listSettings(
         rules,
       );
       if (!priced) continue;
-      const rendered = manifest && renders ? variantMedia(manifest, renders, v.metal) : null;
+      // Rendered photos are single-metal; a two-tone ring is only drawn live.
+      const rendered = manifest && renders && !v.headMetal ? variantMedia(manifest, renders, v.metal) : null;
       variants.push({
         id: v.id,
         metal: v.metal,
+        headMetal: v.headMetal,
         metalWeightGrams: num(v.metalWeightGrams),
         video360Url: v.video360Url ?? s.video360Url ?? rendered?.video360Url ?? null,
         imageUrls: v.imageUrls.length ? v.imageUrls : (rendered?.imageUrls ?? []),
@@ -195,7 +199,7 @@ export async function settingRoutes(app: FastifyInstance, deps: AppDeps): Promis
     const digest = createHash('sha1')
       .update(JSON.stringify({ ...filters, metal: filters.metal?.slice().sort(), shape: filters.shape?.slice().sort(), style: filters.style?.slice().sort(), rendersBase, viewerUrl }))
       .digest('hex');
-    const cacheKey = `settings:v2:${tenantId}:${matrix.version}:${digest}`;
+    const cacheKey = `settings:v3:${tenantId}:${matrix.version}:${digest}`;
 
     let all = await deps.cache.get<SettingDto[]>(cacheKey);
     reply.header('x-cache', all ? 'HIT' : 'MISS');

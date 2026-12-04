@@ -419,6 +419,9 @@ model VirtualSettingVariant {
   id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   settingId        String    @db.Uuid
   metal            MetalType
+  // Two-tone: the head (the part that holds the centre stone) in another metal, with `metal` the
+  // band's. Null: the whole ring is in `metal`.
+  headMetal        MetalType?
   castingCost      Decimal   @db.Decimal(12, 2) // wholesale cost of the cast mounting
   currency         String    @default("USD") @db.Char(3)
   metalWeightGrams Decimal?  @db.Decimal(7, 3)
@@ -432,7 +435,9 @@ model VirtualSettingVariant {
   merchantStock CustomMerchantStock[]
   castingOrders CastingOrder[]
 
-  @@unique([settingId, metal])
+  // NULLs are distinct in Postgres, so "one single-metal variant per metal" (headMetal IS NULL)
+  // is a partial unique index in a migration, with a check that a head metal differs from the band's.
+  @@unique([settingId, metal, headMetal])
   @@map("virtual_setting_variants")
 }
 
@@ -676,6 +681,7 @@ model CastingOrder {
   // What to make: a catalogue setting, or a design from the 3D builders (customDesign)
   settingVariantId String?    @db.Uuid
   metal            MetalType?
+  headMetal        MetalType? // a two-tone ring's head; `metal` is then the band's
   cadId            String?
   customDesign     Json?
   ringSize         Decimal    @db.Decimal(4, 2)

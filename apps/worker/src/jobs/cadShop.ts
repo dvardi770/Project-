@@ -109,9 +109,11 @@ export async function runCadShop(deps: CadShopDeps): Promise<CadShopResult> {
   });
   for (const s of full) {
     const accentCarats = s.sideStones.reduce((n, st) => n + st.totalCarat.toNumber(), 0);
-    const known = new Map(s.variants.map((v) => [v.metal as string, v]));
+    // Single-metal variants (a library ring has no two-tone ones).
+    const single = s.variants.filter((v) => !v.headMetal);
+    const known = new Map(single.map((v) => [v.metal as string, v]));
     // Grams per cm³ of metal: any variant's weight gives the volume for the others.
-    const any = s.variants.find((v) => v.metalWeightGrams && v.metal in ALLOYS);
+    const any = single.find((v) => v.metalWeightGrams && v.metal in ALLOYS);
     const volumeCm3 = any ? any.metalWeightGrams!.toNumber() / ALLOYS[any.metal as ShopMetal].density : null;
     for (const metal of SHOP_METALS) {
       const usdPerOunce = prices[ALLOYS[metal].metal];

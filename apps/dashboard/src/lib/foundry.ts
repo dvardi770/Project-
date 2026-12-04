@@ -65,6 +65,7 @@ const SELECT = {
   currentStage: true,
   customDesign: true,
   metal: true,
+  headMetal: true,
   cadId: true,
   ringSize: true,
   engraving: true,
@@ -86,6 +87,7 @@ type Selected = {
   currentStage: CastingStage | null;
   customDesign: unknown;
   metal: MetalType | null;
+  headMetal: MetalType | null;
   cadId: string | null;
   ringSize: { toString(): string };
   engraving: string | null;
@@ -109,7 +111,7 @@ async function toRows(db: PrismaClient, orders: Selected[]): Promise<FoundryRow[
   return orders.map((o) => {
     const custom = asCustom(o.customDesign);
     const setting = o.settingVariant?.setting;
-    const engine = engineDesign({ customDesign: o.customDesign, ringSize: o.ringSize, centerStoneSnapshot: o.centerStoneSnapshot, metal: o.metal, settingDesign: setting?.design ?? null });
+    const engine = engineDesign({ customDesign: o.customDesign, ringSize: o.ringSize, centerStoneSnapshot: o.centerStoneSnapshot, metal: o.metal, headMetal: o.headMetal, settingDesign: setting?.design ?? null });
     const style = custom
       ? custom.kind === 'band'
         ? `${words(custom.specs?.profile ?? custom.design?.profile ?? 'wedding')} band`
@@ -126,7 +128,7 @@ async function toRows(db: PrismaClient, orders: Selected[]): Promise<FoundryRow[
       storeName: o.tenant.name,
       title: setting?.name ?? custom?.title ?? 'Custom design',
       style,
-      metal: o.metal ? metalLabel(o.metal) : customMetal(custom),
+      metal: o.metal ? metalLabel(o.metal, o.headMetal) : customMetal(custom),
       ringSize: o.ringSize.toString(),
       engraving: o.engraving,
       pricedGrams: pricedGrams(o.manufacturingQuote),

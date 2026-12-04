@@ -20,7 +20,7 @@ import {
   type BillingConfig,
   type BillingDeps,
 } from '../src/lib/billing';
-import { fulfillViaFoundry, listOrders } from '../src/lib/fulfillment';
+import { fulfillViaFoundry, listOrders, metalLabel } from '../src/lib/fulfillment';
 import { foundryOrder, listFoundryOrders, recordWeights, weightReport } from '../src/lib/foundry';
 import { engineDesign, makerSheet, makerStl } from '../src/lib/maker';
 import { foundryKey, foundryKeyState } from '../src/lib/env';
@@ -594,6 +594,14 @@ describe.skipIf(!url)('dashboard', () => {
       });
       // A library ring (made from its own CAD file) has no engine design.
       expect(engineDesign({ customDesign: null, ringSize: 6, centerStoneSnapshot: {}, metal: 'WHITE_GOLD_14K', settingDesign: { cad: { version: 1 } } })).toBeNull();
+      // Two-tone: the head in its own metal, the gold's karat for the ring (platinum takes none).
+      const twoTone = (metal: 'YELLOW_GOLD_14K' | 'PLATINUM_950', headMetal: 'WHITE_GOLD_14K' | 'PLATINUM_950' | 'ROSE_GOLD_14K') =>
+        engineDesign({ customDesign: null, ringSize: 6, centerStoneSnapshot: {}, metal, headMetal, settingDesign: { head: 'halo', shank: 'twist' } })?.design;
+      expect(twoTone('YELLOW_GOLD_14K', 'WHITE_GOLD_14K')).toMatchObject({ headMetal: 'white', shankMetal: 'yellow', karat: '14k' });
+      expect(twoTone('YELLOW_GOLD_14K', 'PLATINUM_950')).toMatchObject({ headMetal: 'platinum', shankMetal: 'yellow', karat: '14k' });
+      expect(twoTone('PLATINUM_950', 'ROSE_GOLD_14K')).toMatchObject({ headMetal: 'rose', shankMetal: 'platinum', karat: '14k' });
+      expect(metalLabel('YELLOW_GOLD_14K', 'PLATINUM_950')).toBe('14K Yellow Gold (Platinum 950 head)');
+      expect(metalLabel('YELLOW_GOLD_14K', null)).toBe('14K Yellow Gold');
     });
 
     it('makes the maker pack: a measurement sheet and the model as STL', async () => {

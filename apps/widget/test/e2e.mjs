@@ -118,7 +118,7 @@ await new Promise((r) => server.listen(0, r));
 const origin = `http://localhost:${server.address().port}`;
 
 // ── Mock API ──
-const api = { requests: [], platform: 'SHOPIFY', failCartItem: null, soldOut: false, failRenders: false, live: false, studioDown: false };
+const api = { requests: [], platform: 'SHOPIFY', failCartItem: null, soldOut: false, failRenders: false, live: false, studioDown: false, pageSize: 60 };
 async function mockApi(page) {
   await page.route(/cdn\.ringbuilder\.test/, (route) => {
     const name = new URL(route.request().url()).pathname.slice(1, -4);
@@ -156,7 +156,8 @@ async function mockApi(page) {
       const data = SETTINGS.filter((s) => (!q.style || s.style === q.style) && (!q.metal || s.variants.some((v) => v.metal === q.metal)))
         .map((s) => (q.metal ? { ...s, variants: s.variants.filter((v) => v.metal === q.metal) } : s))
         .map((s) => (api.live && s.id === 'set-1' ? { ...s, live: { viewerUrl: `${API}/builder/viewer.html`, design: LIVE_DESIGN } } : s));
-      return json(200, { data, page: 1, limit: 60, total: data.length, hasMore: false });
+      const page = +q.page || 1, limit = Math.min(+q.limit || 24, api.pageSize);
+      return json(200, { data: data.slice((page - 1) * limit, page * limit), page, limit, total: data.length, hasMore: page * limit < data.length });
     }
     if (url.pathname === '/api/v1/diamonds') {
       const shapes = q.shape?.split(',') ?? [];
@@ -186,11 +187,11 @@ async function mockApi(page) {
 // ── Helpers ──
 const browser = await chromium.launch();
 let passed = 0;
-async function scenario(name, { globals = '', attrs = DIRECT, viewport = { width: 1200, height: 900 }, live = false, studioDown = false }, run) {
+async function scenario(name, { globals = '', attrs = DIRECT, viewport = { width: 1200, height: 900 }, live = false, studioDown = false, pageSize = 60 }, run) {
   pageGlobals = globals;
   pageAttrs = attrs;
   api.requests = []; api.platform = 'SHOPIFY'; api.failCartItem = null; api.soldOut = false; api.failRenders = false;
-  api.live = live; api.studioDown = studioDown;
+  api.live = live; api.studioDown = studioDown; api.pageSize = pageSize;
   const context = await browser.newContext({ viewport, deviceScaleFactor: shots ? 2 : 1 });
   const page = await context.newPage();
   const errors = [];
@@ -520,6 +521,62 @@ await scenario('settings drawn live: stone shape on the cards, a setting page wi
   await page.waitForFunction(() => window.__asked.some((a) => a.spec.carat === 0.85 && a.spec.shape === 'oval' && a.spec.metal === 'platinum' && a.view === 'face'));
   await w(page).locator('.hero img.live').waitFor();
   await shot(page, '8-review-live-desktop');
+});
+
+{
+  // A two-tone variant: the band in yellow gold, the head in white gold.
+  const solitaire = SETTINGS[0];
+  const saved = solitaire.variants;
+  solitaire.variants = [{ ...variant('v-yw', 'YELLOW_GOLD_14K', 950), headMetal: 'WHITE_GOLD_14K' }, ...saved];
+  await scenario('two-tone metals and the centre stone size on a setting drawn live', { globals: ASKED, live: true }, async (page) => {
+    const asked = () => page.evaluate(() => window.__asked);
+    // The card shows the ring all in one metal, though a two-tone one is cheaper.
+    await w(page).locator('.card img.live').waitFor();
+    assert.deepEqual((await asked())[0].spec, { design: LIVE_DESIGN, metal: 'white', shape: 'round', carat: null });
+
+    await w(page).getByRole('button', { name: /Classic Solitaire/ }).click();
+    await w(page).getByRole('heading', { name: 'Classic Solitaire' }).waitFor();
+    assert.deepEqual((await w(page).locator('.metal-grid.one .metal-opt').allTextContents()).map((t) => t.trim()), ['14KW', 'PLT']);
+    // The two-tone tile: head letter above the split, band letter below.
+    const tile = w(page).getByRole('button', { name: '14K Yellow Gold band, 14K White Gold head, $950' });
+    assert.deepEqual([await tile.locator('.h').textContent(), await tile.locator('.b').textContent()], ['W', 'Y']);
+    assert.match(await tile.getAttribute('style'), /linear-gradient\(135deg,.*#fff 49\.1% 50\.9%/);
+    await tile.click();
+    await w(page).locator('.pick-label', { hasText: 'Metal: 14K Yellow Gold band, 14K White Gold head' }).waitFor();
+    await w(page).getByText('$950', { exact: true }).waitFor();
+    await page.waitForFunction(() => window.__asked.some((a) => a.spec.metal === 'yellow' && a.spec.headMetal === 'white' && a.spec.carat === 1));
+
+    // Centre stone size: drawn with it, said in the caption, the 3D shows it.
+    assert.equal(await w(page).locator('.pick-label', { hasText: 'Centre stone size: 1 ct' }).count(), 1);
+    await w(page).getByRole('button', { name: '2 ct', exact: true }).click();
+    await w(page).getByText('Shown with a 2 ct round diamond. Your ring is made to order.').waitFor();
+    await page.waitForFunction(() => window.__asked.some((a) => a.spec.carat === 2 && a.spec.headMetal === 'white' && a.view === 'face'));
+    await w(page).getByRole('button', { name: 'Live 3D' }).click();
+    const live3d = new URL(await w(page).locator('.hero iframe').getAttribute('src'));
+    assert.deepEqual({ metal: live3d.searchParams.get('metal'), headMetal: live3d.searchParams.get('headMetal'), carat: live3d.searchParams.get('carat') }, { metal: 'yellow', headMetal: 'white', carat: '2' });
+    await shot(page, '9-two-tone-size');
+
+    // The diamond search starts round the chosen size; the ring is added in the two-tone metal.
+    await w(page).getByRole('button', { name: 'Choose a round diamond' }).click();
+    await w(page).locator('.stone').first().waitFor();
+    assert.deepEqual({ caratMin: lastDiamondQuery().caratMin, caratMax: lastDiamondQuery().caratMax }, { caratMin: '1.7', caratMax: '2.3' });
+    await w(page).locator('.lede', { hasText: 'For your Classic Solitaire in 14K Yellow Gold band, 14K White Gold head.' }).waitFor();
+    await w(page).locator('.stone').first().getByRole('button', { name: /^Select/ }).click();
+    await w(page).getByRole('button', { name: 'Review ring', exact: true }).click();
+    await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
+    await page.waitForFunction(() => window.__asked.some((a) => a.spec.headMetal === 'white' && a.spec.metal === 'yellow' && a.spec.carat > 1.6 && a.view === 'face'));
+  });
+  solitaire.variants = saved;
+}
+
+await scenario('a long list of settings shows more on request', { pageSize: 2 }, async (page) => {
+  await w(page).locator('.card').nth(1).waitFor();
+  assert.equal(await w(page).locator('.card').count(), 2);
+  await w(page).getByText('Showing 2 of 3 settings').waitFor();
+  await w(page).getByRole('button', { name: 'Show more settings' }).click();
+  await w(page).locator('.card').nth(2).waitFor();
+  assert.equal(await w(page).getByRole('button', { name: 'Show more settings' }).count(), 0);
+  assert.equal(api.requests.filter((r) => r.path === '/api/v1/settings').at(-1).q.page, '2');
 });
 
 await scenario('settings drawn live fall back to their photos when the browser cannot draw 3D', { live: true, studioDown: true }, async (page) => {

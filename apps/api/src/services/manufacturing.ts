@@ -105,8 +105,8 @@ function engineParts(list: { metal: string; grams: number }[], karat: string): M
 
 /**
  * The metal in an order's piece: a design from the 3D builders (its own grams), a catalogue
- * setting's variant (its recorded weight, or the engine's for a setting drawn from a design),
- * or nothing when the weight is not known.
+ * setting's variant (the engine's weight for a setting drawn from a design, else its recorded
+ * weight), or nothing when the weight is not known.
  */
 export async function metalParts(
   db: PrismaClient,
@@ -127,26 +127,41 @@ export async function metalParts(
   const variant = await db.virtualSettingVariant.findUnique({ where: { id: order.settingVariantId }, include: { setting: true } });
   if (!variant) return [];
   const stocked = STOCKED[variant.metal];
-  if (variant.metalWeightGrams) return [{ metal: stocked.metal, grams: variant.metalWeightGrams.toNumber(), purity: stocked.purity }];
-  // A setting drawn from a design: the engine weighs it with the order's stone, metal and size.
-  // (A ring from the design library always has its weight, from its CAD file: handled above.)
   const design = variant.setting.design as Record<string, unknown> | null;
-  if (!design || typeof design !== 'object' || 'cad' in design || !stocked.engine) return [];
+  const head = STOCKED[variant.headMetal ?? variant.metal];
+  if (!design || typeof design !== 'object' || 'cad' in design || !stocked.engine || !head.engine) {
+    // A ring from the design library: its recorded weight, from its CAD file (all in one metal).
+    return variant.metalWeightGrams ? [{ metal: stocked.metal, grams: variant.metalWeightGrams.toNumber(), purity: stocked.purity }] : [];
+  }
+  // A setting drawn from a design: the engine weighs it with the order's stone, metal and size (its
+  // recorded weight is for a 1 ct round in US 6), the head and the band each in its own metal.
   const stone = order.centerStoneSnapshot as { shape?: string; carat?: unknown } | null;
   const shape = typeof stone?.shape === 'string' ? stone.shape.toLowerCase() : undefined;
   const carat = Number(stone?.carat);
-  try {
-    const specs = await buildRingSpecs(builderDir, {
+  const weigh = (karat: string) =>
+    buildRingSpecs(builderDir, {
       ...design,
       ...(shape ? { shape } : {}),
       ...(carat > 0 ? { carat } : {}),
       ...(Number(order.ringSize) > 0 ? { size: Number(order.ringSize) } : {}),
-      headMetal: stocked.engine.metal,
-      shankMetal: stocked.engine.metal,
-      karat: stocked.engine.karat,
+      headMetal: head.engine!.metal,
+      shankMetal: stocked.engine!.metal,
+      karat,
     });
-    const grams = Number(specs?.metal?.grams);
-    return grams > 0 ? [{ metal: stocked.metal, grams, purity: stocked.purity }] : [];
+  // The engine takes one karat for a ring: gold head and band of different karats are weighed apart.
+  const karatOf = (e: { karat: string }) => (e.karat === 'pt' ? null : e.karat);
+  const bandKarat = karatOf(stocked.engine) ?? karatOf(head.engine) ?? '14k';
+  const headKarat = karatOf(head.engine) ?? bandKarat;
+  try {
+    const specs = await weigh(bandKarat);
+    const headSpecs = headKarat === bandKarat ? specs : await weigh(headKarat);
+    const shankGrams = Number(specs?.metal?.shank?.grams);
+    const headGrams = Number(headSpecs?.metal?.head?.grams);
+    if (!(shankGrams > 0) && !(headGrams > 0)) return [];
+    const parts: MetalPart[] = [];
+    if (headGrams > 0) parts.push({ metal: head.metal, grams: headGrams, purity: head.purity });
+    if (shankGrams > 0) parts.push({ metal: stocked.metal, grams: shankGrams, purity: stocked.purity });
+    return parts;
   } catch {
     // A shape the design cannot hold, say: the workshop prices it by hand.
     return [];

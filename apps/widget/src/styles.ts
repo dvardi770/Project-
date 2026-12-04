@@ -822,6 +822,12 @@ export const styles = css`
     flex-wrap: wrap;
     gap: 10px;
   }
+  /* One metal and two-tone line up in columns of four. */
+  .metal-grid.one,
+  .metal-grid.two {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 76px));
+  }
   .metal-opt {
     min-width: 66px;
     height: 42px;
@@ -838,6 +844,45 @@ export const styles = css`
   .metal-opt[aria-pressed='true'] {
     color: #000;
     box-shadow: 0 0 0 2px var(--_bg), 0 0 0 3.5px var(--_accent);
+  }
+  /* Two-tone: the head's metal above the slender split, the band's below, each with its letter. */
+  .metal-opt.two {
+    position: relative;
+  }
+  .metal-opt.two .h,
+  .metal-opt.two .b {
+    position: absolute;
+    font-size: 0.7rem;
+    line-height: 1;
+    letter-spacing: 0.04em;
+  }
+  .metal-opt.two .h {
+    left: 9px;
+    top: 7px;
+  }
+  .metal-opt.two .b {
+    right: 9px;
+    bottom: 7px;
+  }
+  .pick-label.sub {
+    margin-top: 4px;
+    font-size: 0.78rem;
+    color: var(--_muted);
+  }
+  /* Centre stone sizes: the stone drawn to scale (by its width, which grows as the cube root of carats). */
+  .sizes .ico .size {
+    display: grid;
+    place-items: center;
+  }
+  .shape-opt .ico .size .ill {
+    width: calc(34px * var(--s, 0.7));
+    height: calc(34px * var(--s, 0.7));
+  }
+  .more-settings {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    margin-top: 10px;
   }
   .product-price {
     display: grid;

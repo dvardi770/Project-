@@ -47,11 +47,20 @@ const titleCase = (s: string) =>
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
 
-/** WHITE_GOLD_14K → "14K White Gold", PLATINUM_950 → "Platinum 950". */
-export function metalLabel(metal: string): string {
-  const karat = metal.match(/^(.*)_(\d+K)$/);
-  return karat ? `${karat[2]} ${titleCase(karat[1]!)}` : titleCase(metal);
+/**
+ * WHITE_GOLD_14K → "14K White Gold", PLATINUM_950 → "Platinum 950". A two-tone ring (a head in
+ * another metal) reads "14K Yellow Gold (14K White Gold head)".
+ */
+export function metalLabel(metal: string, headMetal?: string | null): string {
+  const one = (m: string) => {
+    const karat = m.match(/^(.*)_(\d+K)$/);
+    return karat ? `${karat[2]} ${titleCase(karat[1]!)}` : titleCase(m);
+  };
+  return headMetal && headMetal !== metal ? `${one(metal)} (${one(headMetal)} head)` : one(metal);
 }
+
+/** The variant's part of a SKU: WHITE_GOLD_14K, or YELLOW_GOLD_14K-HEAD-WHITE_GOLD_14K when two-tone. */
+export const metalSku = (metal: string, headMetal?: string | null) => (headMetal && headMetal !== metal ? `${metal}-HEAD-${headMetal}` : metal);
 
 export async function resolveBundle(
   deps: AppDeps,
@@ -112,7 +121,7 @@ export async function resolveBundle(
   }
 
   const engraving = input.engraving?.trim() || null;
-  const metal = metalLabel(variant.metal);
+  const metal = metalLabel(variant.metal, variant.headMetal);
   const grades = [stone.color, stone.clarity, stone.cut ? titleCase(stone.cut) : null].filter(Boolean);
   const stoneDescription = [
     `${stone.carat.toFixed(2)}ct`,
@@ -135,7 +144,7 @@ export async function resolveBundle(
     total: settingPriced.retailPrice.plus(stone.price.retailPrice),
     currency: settingPriced.currency,
     title: `${setting.name} in ${metal} with ${stone.carat.toFixed(2)}ct ${titleCase(stone.shape)} Diamond`,
-    sku: `${setting.sku}-${variant.metal}`,
+    sku: `${setting.sku}-${metalSku(variant.metal, variant.headMetal)}`,
     imageUrl: variant.imageUrls[0] ?? setting.thumbnailUrl ?? stone.imageUrl,
     metalLabel: metal,
     stoneDescription,

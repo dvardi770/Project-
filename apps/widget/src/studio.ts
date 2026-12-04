@@ -11,8 +11,10 @@
 /** What the engine draws: the setting's design in a metal, with a centre stone. */
 export interface StudioSpec {
   design: Record<string, unknown>;
-  /** The engine's metal: white, yellow, rose or platinum. */
+  /** The engine's metal: white, yellow, rose or platinum (a two-tone ring's band). */
   metal: string;
+  /** A two-tone ring's head, in another of the engine's metals. */
+  headMetal?: string | null;
   /** The engine's shape (round, oval, …), or null for the design's own. */
   shape: string | null;
   carat?: number | null;
@@ -40,6 +42,7 @@ export const liveMetal = (metal: string): string =>
 /** The live viewer's address for a ring: the 360° (lying down, turning, no dragging) or free 3D. */
 export function liveViewerUrl(viewerUrl: string, spec: StudioSpec, mode: '360' | '3d'): string {
   const q = new URLSearchParams({ design: JSON.stringify(spec.design), metal: spec.metal, rotate: '1' });
+  if (spec.headMetal && spec.headMetal !== spec.metal) q.set('headMetal', spec.headMetal);
   if (spec.shape) q.set('shape', spec.shape);
   if (spec.carat) q.set('carat', String(spec.carat));
   if (mode === '360') {
@@ -82,8 +85,8 @@ export class Studio extends EventTarget {
 
   /** The key of a photo: the same ring from the same angle is drawn once. */
   static key(shot: StudioShot): string {
-    const { design, metal, shape, carat } = shot.spec;
-    return JSON.stringify([design, metal, shape ?? null, carat ? Math.round(carat * 100) / 100 : null, shot.view]);
+    const { design, metal, headMetal, shape, carat } = shot.spec;
+    return JSON.stringify([design, metal, headMetal && headMetal !== metal ? headMetal : null, shape ?? null, carat ? Math.round(carat * 100) / 100 : null, shot.view]);
   }
 
   /** The photo when it is drawn, null while it is not (or cannot be). */

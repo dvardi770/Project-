@@ -54,7 +54,8 @@ describe.skipIf(!url)("the store's own website", () => {
     const log = console.log;
     console.log = () => {};
     try {
-      await practice({ site: 'https://my-shop.example.com' }, db);
+      // The eight featured rings: weighing all 273 would slow every test run.
+      await practice({ site: 'https://my-shop.example.com', rings: 'featured' }, db);
     } finally {
       console.log = log;
     }
@@ -88,7 +89,7 @@ describe.skipIf(!url)("the store's own website", () => {
   async function shopRing() {
     if (!variantId) {
       const settings = (await api(practiceSite, 'GET', '/settings')).json().data;
-      variantId = settings[0].variants[0].id;
+      variantId = settings[0].variants.find((v: { metal: string; headMetal: string | null }) => v.metal === 'WHITE_GOLD_14K' && !v.headMetal).id;
       diamondIds = (await api(practiceSite, 'GET', '/diamonds?limit=10')).json().data.map((d: { id: string }) => d.id);
     }
     const res = await api(practiceSite, 'POST', '/bundle', { settingVariantId: variantId, diamondId: diamondIds.shift(), ringSize: 6 });
@@ -309,6 +310,64 @@ describe.skipIf(!url)("the store's own website", () => {
     } finally {
       await db.tenant.update({ where: { id: tenantId }, data: { transactionFeePercent: 0 } });
       await db.metalPrice.deleteMany();
+    }
+  });
+
+  it('sells each practice ring in four metals and eight two-tone pairs, weighed by the engine', async () => {
+    type V = { id: string; metal: string; headMetal: string | null; metalWeightGrams: number };
+    const settings = (await api(practiceSite, 'GET', '/settings')).json().data as { name: string; variants: V[] }[];
+    for (const s of settings) {
+      expect(s.variants, s.name).toHaveLength(12);
+      expect(s.variants.filter((v) => v.headMetal), s.name).toHaveLength(8);
+      for (const v of s.variants) expect(v.metalWeightGrams, s.name).toBeGreaterThan(1);
+    }
+    const solitaire = settings.find((s) => s.name === 'Classic Solitaire')!.variants;
+    const one = (metal: string, headMetal: string | null = null) => solitaire.find((v) => v.metal === metal && v.headMetal === headMetal)!;
+    // The same ring weighs more in a heavier metal: platinum, or a platinum head on a gold band.
+    expect(one('PLATINUM_950').metalWeightGrams).toBeGreaterThan(one('WHITE_GOLD_14K').metalWeightGrams * 1.5);
+    expect(one('YELLOW_GOLD_14K', 'PLATINUM_950').metalWeightGrams).toBeGreaterThan(one('YELLOW_GOLD_14K').metalWeightGrams);
+
+    // A two-tone ring in the bag: both metals in its title, SKU and details, and on the order; the
+    // making price weighs the head and the band each in its own metal.
+    await db.metalPrice.deleteMany();
+    await db.metalPrice.createMany({ data: [{ metal: 'GOLD', usdPerOunce: '2400', source: 'manual' }, { metal: 'PLATINUM', usdPerOunce: '1000', source: 'manual' }] });
+    try {
+      const stone = (await api(practiceSite, 'GET', '/diamonds?limit=10&page=4')).json().data[0].id as string;
+      const bundle = await api(practiceSite, 'POST', '/bundle', { settingVariantId: one('YELLOW_GOLD_14K', 'PLATINUM_950').id, diamondId: stone, ringSize: 6 });
+      expect(bundle.statusCode).toBe(200);
+      const { token, lineItem } = bundle.json() as { token: string; lineItem: { title: string; sku: string; properties: Record<string, string> } };
+      expect(lineItem.title).toMatch(/^Classic Solitaire in 14K Yellow Gold \(Platinum 950 head\) with /);
+      expect(lineItem.sku).toMatch(/-YELLOW_GOLD_14K-HEAD-PLATINUM_950$/);
+      expect(lineItem.properties.Metal).toBe('14K Yellow Gold (Platinum 950 head)');
+
+      const res = await api(practiceSite, 'POST', '/bag/checkout', { items: [{ type: 'bundle', token }] });
+      expect(res.statusCode).toBe(200);
+      const order = await db.castingOrder.findFirstOrThrow({ where: { externalOrderId: res.json().ref } });
+      expect({ metal: order.metal, headMetal: order.headMetal }).toEqual({ metal: 'YELLOW_GOLD_14K', headMetal: 'PLATINUM_950' });
+      const q = order.manufacturingQuote as { parts: { metal: string; grams: number; purity: number }[] };
+      expect(q.parts.map((p) => `${p.metal} ${p.purity}`).sort()).toEqual(['GOLD 0.585', 'PLATINUM 0.95']);
+      // The head is the smaller part of the ring.
+      expect(q.parts.find((p) => p.metal === 'PLATINUM')!.grams).toBeLessThan(q.parts.find((p) => p.metal === 'GOLD')!.grams);
+      const page = (await api(practiceSite, 'GET', `/orders/${res.json().ref}`)).json() as { items: { title: string }[] };
+      expect(page.items[0]!.title).toContain('14K Yellow Gold (Platinum 950 head)');
+    } finally {
+      await db.metalPrice.deleteMany();
+    }
+  });
+
+  it('keeps the rings it has weighed when it runs again at start-up, and weighs them all again when run by hand', async () => {
+    const where = { setting: { tenantId, sku: 'PRACTICE-CLASSIC-SOLITAIRE' }, metal: 'WHITE_GOLD_14K' as const, headMetal: null };
+    const before = await db.virtualSettingVariant.findFirstOrThrow({ where });
+    await db.virtualSettingVariant.update({ where: { id: before.id }, data: { castingCost: '1.00' } });
+    const log = console.log;
+    console.log = () => {};
+    try {
+      await practice({ site: 'https://my-shop.example.com', ensure: true, rings: 'featured' }, db);
+      expect((await db.virtualSettingVariant.findUniqueOrThrow({ where: { id: before.id } })).castingCost.toFixed(2)).toBe('1.00');
+      await practice({ site: 'https://my-shop.example.com', rings: 'featured' }, db);
+      expect((await db.virtualSettingVariant.findUniqueOrThrow({ where: { id: before.id } })).castingCost.toFixed(2)).toBe(before.castingCost.toFixed(2));
+    } finally {
+      console.log = log;
     }
   });
 

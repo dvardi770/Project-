@@ -128,10 +128,20 @@ TEST_DATABASE_URL=postgresql://... TEST_REDIS_URL=redis://... pnpm test
 ## Practice mode
 
 To try everything on your own site before offering it: `pnpm --filter @jewelry/api practice <your site>`
-on a database of its own adds a practice store with the 8 demo ring designs (drawn live: photos, 360°
-and 3D in any metal and with the chosen diamond), 51 sample diamonds, a starting markup and keys. The Docker image
-(`infra/docker/Dockerfile`) and `render.yaml` start a practice server with `PRACTICE_SITE` set. Step by
-step for WordPress: [docs/practice-wordpress.md](docs/practice-wordpress.md).
+on a database of its own adds a practice store with 51 sample diamonds, a starting markup, keys and
+every engagement ring the 3D engine makes: each of its 13 heads on each of its 21 bands, 273 rings
+(`apps/api/scripts/practice-rings.ts`; eight keep the names they had before, the others are named
+"Head · Band"). They are drawn live (photos, 360° and 3D, with the chosen diamond) and each comes in 14K
+white, yellow and rose gold and platinum, and in eight two-tone pairs (the head, which holds the centre
+stone, in another metal than the band: a white or platinum head on a yellow or rose band, a yellow or
+rose head on a white or platinum band). Prices follow the making price: the engine weighs each ring
+(1 ct round, US 6; head and band each in its own metal) at sample metal prices (gold $4,000, platinum
+$1,600 an ounce), plus 30%, plus its accent diamonds at $900 a carat. Wedding and eternity bands are not
+in the shop; they stay in the band builder. Weighing all 273 takes the engine a little while (about
+20 seconds on a laptop), so at start-up (`--ensure`) only new rings are weighed; running the command by
+hand weighs them all again. The Docker image (`infra/docker/Dockerfile`) and `render.yaml` start a
+practice server with `PRACTICE_SITE` set. Step by step for WordPress:
+[docs/practice-wordpress.md](docs/practice-wordpress.md).
 
 ## The store's own website
 
@@ -344,7 +354,8 @@ Beyond the monthly plan, the platform charges each store:
   are charged: the store's other sales are not.
 - **Made-to-order work** (optional): each order gets a quote when it arrives
   (`CastingOrder.manufacturingQuote`, `apps/api/src/services/manufacturing.ts`): the pure metal in the
-  piece (the 3D engine's grams for designs and settings drawn from a design, else the variant's
+  piece (the 3D engine's grams for designs and settings drawn from a design, weighed with the order's
+  stone and size, a two-tone ring's head and band each in its own metal; else the variant's
   `metalWeightGrams`; 14K is 58.5% gold, 18K 75%, platinum 95%) at the day's price, plus
   `MANUFACTURING_MARKUP_PERCENT` (30 by default), which covers the work. The price is locked when the
   order arrives. It is charged only when the jeweller sends the order to the platform's foundry
@@ -469,13 +480,20 @@ the design), and the widget draws everything in the shopper's browser with the r
 - One hidden frame of `viewer.html?studio` per page answers `studio:render` messages with JPEG photos
   (`apps/widget/src/studio.ts`). The widget asks for what is on screen, in order, and keeps the photos.
 - **Settings step.** The cards show each setting with the chosen centre stone shape (the "Centre stone"
-  bar). A card opens the setting's page: photos (face up, angled, front, side), the 360° and live 3D,
-  its shapes and metals (each redraws the photos), the setting price and its details. The shape chosen
-  there starts the diamond search.
+  bar), 60 at a time ("Show more settings"); only the cards on or near the screen are drawn. A card
+  opens the setting's page: photos (face up, angled, front, side), the 360° and live 3D, its shapes,
+  centre stone sizes (0.5 to 3 ct, within the setting's range) and metals, each of which redraws the
+  photos, then the setting price and its details. The shape chosen there starts the diamond search, and
+  so does a size: stones within about 15% of it.
+- **Two-tone metals.** A variant can have a head in another metal than its band
+  (`VirtualSettingVariant.headMetal`; null when the ring is all one metal, `metal` is then the band's).
+  The setting's page shows these under "Two-tone", each tile split corner to corner by a slender line,
+  the head's metal above and the band's below. The order keeps both (`CastingOrder.headMetal`), the cart
+  line reads "14K Yellow Gold (14K White Gold head)", and the maker pack builds the head in its metal.
 - **Review step.** The same gallery with the chosen diamond's shape and carat, in the chosen metal.
   On the store's own website the bag keeps a small copy of the photo.
-- The 360° and 3D frame `viewer.html?embed&design=…&metal=…&shape=…&carat=…` (`&pose=flat&still` for
-  the 360°). three.js comes from jsDelivr, as for the builders.
+- The 360° and 3D frame `viewer.html?embed&design=…&metal=…&shape=…&carat=…` (`&headMetal=…` for a
+  two-tone ring, `&pose=flat&still` for the 360°). three.js comes from jsDelivr, as for the builders.
 
 The practice store's designs are drawn this way. Every centre stone shape the shop sells is cut by
 the engine, the heart included (its two halves are mirror images, so the stone shader follows light

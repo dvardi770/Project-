@@ -69,7 +69,7 @@ export interface BundleResponse {
     properties: Record<string, string>;
   };
   components: [
-    { type: 'SETTING'; id: string; settingId: string; sku: string; name: string; metal: string; price: Money },
+    { type: 'SETTING'; id: string; settingId: string; sku: string; name: string; metal: string; headMetal: string | null; price: Money },
     {
       type: 'DIAMOND';
       id: string;
@@ -157,6 +157,7 @@ export async function cartRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
           sku: bundle.setting.sku,
           name: bundle.setting.name,
           metal: bundle.variant.metal,
+          headMetal: bundle.variant.headMetal,
           price: money(bundle.settingPrice),
         },
         {

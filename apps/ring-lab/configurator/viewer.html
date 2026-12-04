@@ -27,12 +27,13 @@
  *        ({ kind: 'design', design }) or a CAD ring ({ kind: 'cad', head, shank }, read from
  *        rings.json beside this page)
  *   ?embed&design={…}&metal=…&shape=…&carat=…  a design made from measurements, given in full
+ *        (&headMetal=… draws a two-tone ring: the head in that metal, the band in `metal`)
  *        (the shop's live 3D and 360°, served by the API at /builder/viewer.html), or a ring from
  *        the store's design library: { cadUrl } (its converted CAD, served by the API at
  *        /builder/cad/…; the customer's stone goes in the ring's own seat);
  *        &pose=flat lies it down for the 360°, &rotate=1 turns it, &still turns off dragging
  *   ?studio   a photo studio for the page that frames it: it answers
- *        { type: 'studio:render', id, spec: { design, metal, shape, carat, colour }, view, samples }
+ *        { type: 'studio:render', id, spec: { design, metal, headMetal, shape, carat, colour }, view, samples }
  *        with { type: 'studio:image', id, url } (a JPEG data URL), so the shop draws its photos
  *        live, for any metal, stone shape and size, with nothing to host
  *
@@ -62,7 +63,8 @@ function libraryCad(url) {
 }
 
 /**
- * A stage design for a combo: spec = { kind, design | head + shank, metal, shape, colour, pose }.
+ * A stage design for a combo: spec = { kind, design | head + shank, metal, headMetal, shape, colour, pose }.
+ * headMetal (a design's two-tone head) defaults to metal.
  */
 async function designFor(spec) {
   const gem = COLOUR_GEM[spec.colour] ?? 'diamond';
@@ -76,11 +78,12 @@ async function designFor(spec) {
     design = { groups: [{ parts: r.parts, stones: r.stones }], frame: r.frame, bandTop: r.frame.bandTop };
     spec = { ...spec, designedShape: spec.designedShape ?? r.designedShape };
   } else {
-    const o = { ...spec.design, gem, headMetal: metal, shankMetal: metal };
+    const headMetal = spec.headMetal || metal;
+    const o = { ...spec.design, gem, headMetal, shankMetal: metal };
     if (spec.shape) o.shape = spec.shape;
     const r = buildRing(o);
     design = {
-      groups: [{ parts: [{ geometry: r.metal.shank, metal }, { geometry: r.metal.head, metal }], stones: r.stones }],
+      groups: [{ parts: [{ geometry: r.metal.shank, metal }, { geometry: r.metal.head, metal: headMetal }], stones: r.stones }],
       frame: r.frame, bandTop: r.frame.radius,
     };
   }
@@ -153,11 +156,11 @@ if (params.has('combo')) {
 
 // ── A design given in full (the shop's live 3D and 360°) ──
 /** The design with the customer's centre stone: its shape and carat, within what the engine draws. */
-function liveSpec(design, { metal, shape, carat, colour, pose } = {}) {
+function liveSpec(design, { metal, headMetal, shape, carat, colour, pose } = {}) {
   const d = { ...design };
   const ct = Number(carat);
   if (Number.isFinite(ct) && ct > 0) d.carat = Math.min(10, Math.max(0.1, ct));
-  return { kind: 'design', design: d, metal: metal || 'white', shape: shape || null, colour: colour || 'white', pose: pose || null };
+  return { kind: 'design', design: d, metal: metal || 'white', headMetal: headMetal || null, shape: shape || null, colour: colour || 'white', pose: pose || null };
 }
 if (params.has('design') && !studioMode) {
   try {

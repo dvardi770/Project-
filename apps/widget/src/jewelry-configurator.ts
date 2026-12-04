@@ -28,6 +28,7 @@
  */
 import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { ApiError, ConfiguratorApi, type Diamond, type Money, type Setting, type SettingVariant } from './api';
 import { addToShopifyCart, addToWooCommerceCart, detectPlatform, type StorefrontPlatform } from './cart';
 import { illustrationDefs, ringIllustration, stoneIcon } from './illustrations';
@@ -51,7 +52,13 @@ const METALS = [
   'PLATINUM_950',
 ] as const;
 
-const STYLES = ['SOLITAIRE', 'HALO', 'HIDDEN_HALO', 'PAVE', 'THREE_STONE', 'SIDE_STONE', 'BEZEL', 'VINTAGE', 'CATHEDRAL'] as const;
+const STYLES = ['SOLITAIRE', 'HALO', 'HIDDEN_HALO', 'PAVE', 'THREE_STONE', 'SIDE_STONE', 'BEZEL', 'CHANNEL', 'VINTAGE', 'CATHEDRAL'] as const;
+
+/** Centre stone sizes a setting's page can show it with (carats), within the setting's range. */
+const CARAT_CHOICES = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+
+/** Settings loaded at a time in the list; "Show more" loads the next lot. */
+const SETTINGS_PAGE = 60;
 
 /** Best to worst; the colour slider moves along this scale. */
 const COLORS = ['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'] as const;
@@ -66,13 +73,14 @@ const SORTS = [
   ['carat_asc', 'Carat: low to high'],
 ] as const;
 
-const SWATCH: Record<string, string> = {
-  WHITE_GOLD: 'linear-gradient(135deg,#f4f4f2,#c9cbcd)',
-  YELLOW_GOLD: 'linear-gradient(135deg,#f6e3a1,#d4a938)',
-  ROSE_GOLD: 'linear-gradient(135deg,#f5d0c0,#d8957c)',
-  PLATINUM: 'linear-gradient(135deg,#eef0f2,#aeb4ba)',
-  PALLADIUM: 'linear-gradient(135deg,#eceef0,#b9bec4)',
-  STERLING: 'linear-gradient(135deg,#f2f2f2,#bdbdbd)',
+/** Each metal's light and dark tone, for its tile. */
+const TONES: Record<string, [string, string]> = {
+  WHITE_GOLD: ['#f4f4f2', '#c9cbcd'],
+  YELLOW_GOLD: ['#f6e3a1', '#d4a938'],
+  ROSE_GOLD: ['#f5d0c0', '#d8957c'],
+  PLATINUM: ['#eef0f2', '#aeb4ba'],
+  PALLADIUM: ['#eceef0', '#b9bec4'],
+  STERLING: ['#f2f2f2', '#bdbdbd'],
 };
 
 const titleCase = (s: string) =>
@@ -88,8 +96,28 @@ const metalLabel = (metal: string) => {
   return karat ? `${karat[2]} ${titleCase(karat[1]!)}` : titleCase(metal);
 };
 
-const swatch = (metal: string) =>
-  SWATCH[Object.keys(SWATCH).find((k) => metal.startsWith(k)) ?? ''] ?? 'linear-gradient(135deg,#eee,#bbb)';
+/** A two-tone ring has its head (which holds the centre stone) in another metal than the band. */
+const isTwoTone = (v: Pick<SettingVariant, 'metal' | 'headMetal'>) => !!v.headMetal && v.headMetal !== v.metal;
+
+/** "14K White Gold", or "14K Yellow Gold band, 14K White Gold head" for a two-tone ring. */
+const variantLabel = (v: Pick<SettingVariant, 'metal' | 'headMetal'>) =>
+  isTwoTone(v) ? `${metalLabel(v.metal)} band, ${metalLabel(v.headMetal!)} head` : metalLabel(v.metal);
+
+/** A variant's metals as one key: the band's, and "/" the head's when two-tone. */
+const metalKey = (v: Pick<SettingVariant, 'metal' | 'headMetal'>) => (isTwoTone(v) ? `${v.metal}/${v.headMetal}` : v.metal);
+
+const tones = (metal: string): [string, string] => TONES[Object.keys(TONES).find((k) => metal.startsWith(k)) ?? ''] ?? ['#eee', '#bbb'];
+
+/**
+ * A metal tile's face. Two-tone: split corner to corner by a slender line, the head's metal above
+ * (as on the ring) and the band's below, each lit from its outer corner.
+ */
+const swatch = (v: Pick<SettingVariant, 'metal' | 'headMetal'>) => {
+  const [light, dark] = tones(v.metal);
+  if (!isTwoTone(v)) return `linear-gradient(135deg,${light},${dark})`;
+  const [headLight, headDark] = tones(v.headMetal!);
+  return `linear-gradient(135deg,${headLight} 0%,${headDark} 49.1%,#fff 49.1% 50.9%,${dark} 50.9%,${light} 100%)`;
+};
 
 /**
  * Only https URLs, or URLs on the storefront API's own origin (which serves rendered photos and
@@ -124,6 +152,14 @@ const LIVE_VIEWS = [
 const metalRank = (metal: string) => {
   const i = (METALS as readonly string[]).indexOf(metal);
   return i < 0 ? METALS.length : i;
+};
+const variantRank = (v: Pick<SettingVariant, 'metal' | 'headMetal'>) => metalRank(v.metal) * 100 + (isTwoTone(v) ? metalRank(v.headMetal!) + 1 : 0);
+
+/** One letter for a metal on a two-tone tile: W, Y, R (18W for 18K), PT. */
+const toneCode = (metal: string) => {
+  const gold = metal.match(/^([A-Z]+)_GOLD_(\d+)K$/);
+  if (gold) return `${gold[2] === '14' ? '' : gold[2]}${gold[1]!.charAt(0)}`;
+  return metal.startsWith('PLATINUM') ? 'PT' : metal.startsWith('PALLADIUM') ? 'PD' : metal.startsWith('STERLING') ? 'AG' : metal.slice(0, 2);
 };
 
 /** A short code for a metal tile: WHITE_GOLD_14K → 14KW, PLATINUM_950 → PLT. */
@@ -163,6 +199,17 @@ export class JewelryConfigurator extends LitElement {
   @state() private variant: SettingVariant | null = null;
   /** The centre stone shape the settings are shown with ('' until one is chosen), as DiamondShape. */
   @state() private previewShape = '';
+  /** The centre stone size (carats) the setting's page shows, 0 for its own (1 ct when it can). */
+  @state() private previewCarat = 0;
+  /** Set when the shopper picks a size: the diamond search then starts round it. */
+  private caratChosen = false;
+  @state() private settingsHasMore = false;
+  @state() private settingsTotal = 0;
+  private settingsPage = 1;
+  /** Setting cards on or near the screen: only their photos are drawn, so a long list stays quick. */
+  private readonly nearCards = new Set<string>();
+  private cardObserver: IntersectionObserver | null = null;
+  private readonly observedCards = new WeakSet<Element>();
   /** The setting whose page is open (photos, shapes, metals, price), or null for the list. */
   @state() private detail: Setting | null = null;
   @state() private detailView = 'face';
@@ -236,12 +283,38 @@ export class JewelryConfigurator extends LitElement {
 
   protected updated(): void {
     this.studio?.want(this.wanted);
+    this.observeCards();
+  }
+
+  /** Watches the setting cards that are new since the last render (see nearCards). */
+  private observeCards(): void {
+    if (typeof IntersectionObserver === 'undefined') return;
+    this.cardObserver ??= new IntersectionObserver(
+      (entries) => {
+        let changed = false;
+        for (const e of entries) {
+          const id = (e.target as HTMLElement).dataset.id;
+          if (!id) continue;
+          if (e.isIntersecting && !this.nearCards.has(id)) (this.nearCards.add(id), (changed = true));
+          else if (!e.isIntersecting && this.nearCards.delete(id)) changed = true;
+        }
+        if (changed) this.requestUpdate();
+      },
+      { rootMargin: '300px 0px' },
+    );
+    for (const card of this.renderRoot.querySelectorAll('.card[data-id]')) {
+      if (this.observedCards.has(card)) continue;
+      this.observedCards.add(card);
+      this.cardObserver.observe(card);
+    }
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.studio?.removeEventListener('image', this.onStudioImage);
     this.studio?.removeEventListener('ready', this.onStudioImage);
+    this.cardObserver?.disconnect();
+    this.cardObserver = null;
     this.settingsAbort?.abort();
     this.diamondsAbort?.abort();
     clearTimeout(this.diamondsTimer);
@@ -249,19 +322,30 @@ export class JewelryConfigurator extends LitElement {
 
   // ─── Data ──────────────────────────────────────────────────────────────────
 
-  private async loadSettings(): Promise<void> {
+  /** The first lot of settings for the filters, or (more) the next lot after those shown. */
+  private async loadSettings(more = false): Promise<void> {
     if (!this.api) return;
     this.settingsAbort?.abort();
     const abort = (this.settingsAbort = new AbortController());
     this.settingsLoading = true;
     this.settingsError = '';
     try {
-      const page = await this.api.settings({ metal: this.metalFilter, style: this.styleFilter, limit: 60 }, abort.signal);
+      const pageNo = more ? this.settingsPage + 1 : 1;
+      const page = await this.api.settings({ metal: this.metalFilter, style: this.styleFilter, limit: SETTINGS_PAGE, page: pageNo }, abort.signal);
+      this.settingsPage = pageNo;
+      this.settingsHasMore = page.hasMore;
+      this.settingsTotal = page.total;
+      if (more) {
+        const known = new Set(this.settings.map((s) => s.id));
+        this.settings = [...this.settings, ...page.data.filter((s) => !known.has(s.id))];
+        this.connectStudio(page.data);
+        return;
+      }
       this.settings = page.data;
       this.connectStudio(page.data);
       // Keep the current choice only if it survived the new filter.
       const kept = this.setting && page.data.find((s) => s.id === this.setting!.id);
-      if (kept) this.pickSetting(kept, this.variant?.metal);
+      if (kept) this.pickSetting(kept, this.variant ? metalKey(this.variant) : undefined);
       else {
         this.setting = null;
         this.variant = null;
@@ -289,9 +373,11 @@ export class JewelryConfigurator extends LitElement {
     return !!(s.live && this.studio && this.studio.state !== 'failed' && safeUrl(s.live.viewerUrl) === s.live.viewerUrl);
   }
 
-  /** What the engine draws for a setting: in a metal, with a centre stone shape (and size). */
-  private liveSpec(s: Setting, metal: string, shape: string | null, carat?: number): StudioSpec {
-    return { design: s.live!.design, metal: liveMetal(metal), shape: liveShape(shape), carat: carat ?? null };
+  /** What the engine draws for a setting: in a variant's metals, with a centre stone shape (and size). */
+  private liveSpec(s: Setting, v: Pick<SettingVariant, 'metal' | 'headMetal'>, shape: string | null, carat?: number): StudioSpec {
+    const metal = liveMetal(v.metal);
+    const head = isTwoTone(v) ? liveMetal(v.headMetal!) : metal;
+    return { design: s.live!.design, metal, ...(head !== metal ? { headMetal: head } : {}), shape: liveShape(shape), carat: carat ?? null };
   }
 
   /** A live photo if it is drawn (null while it is not); asks the studio for it. */
@@ -304,7 +390,8 @@ export class JewelryConfigurator extends LitElement {
   /** Opens a setting's page: its photos, shapes, metals and price. */
   private openDetail(s: Setting): void {
     // In the metal its card showed.
-    this.pickSetting(s, this.shownVariant(s)?.metal);
+    const shown = this.shownVariant(s);
+    this.pickSetting(s, shown ? metalKey(shown) : undefined);
     this.detail = s;
     this.detailView = 'face';
     void this.updateComplete.then(() => {
@@ -313,10 +400,16 @@ export class JewelryConfigurator extends LitElement {
     });
   }
 
+  /** preferMetal: a variant's metalKey (the same metals, else the same band in one metal). */
   private pickSetting(setting: Setting, preferMetal?: string): void {
     const changed = this.setting?.id !== setting.id;
     this.setting = setting;
-    this.variant = setting.variants.find((v) => v.metal === preferMetal) ?? setting.variants[0] ?? null;
+    this.variant =
+      setting.variants.find((v) => metalKey(v) === preferMetal) ??
+      setting.variants.find((v) => !isTwoTone(v) && v.metal === preferMetal?.split('/')[0]) ??
+      setting.variants.find((v) => !isTwoTone(v)) ??
+      setting.variants[0] ??
+      null;
     if (!changed) return;
 
     // A new setting changes which stones fit: reset the stone and its filters.
@@ -335,6 +428,14 @@ export class JewelryConfigurator extends LitElement {
     this.diamondGone = false;
     // The setting is shown with this stone from now on.
     if (liveShape(d.shape)) this.previewShape = d.shape;
+    this.previewCarat = d.carat;
+  }
+
+  /** The centre stone size a setting's page shows: the chosen one if the setting takes it, else 1 ct (or the nearest). */
+  private shownCarat(s: Setting): number {
+    const { min, max } = s.centerCarat;
+    if (this.previewCarat >= min && this.previewCarat <= max) return this.previewCarat;
+    return Math.min(Math.max(1, min), max);
   }
 
   /** Debounced: sliders fire continuously while dragged. */
@@ -406,6 +507,18 @@ export class JewelryConfigurator extends LitElement {
     if (step === 2 && this.step === 1 && shape && this.setting?.compatibleShapes.includes(shape) && this.shapes.join() !== shape) {
       this.shapes = [shape];
       this.diamonds = [];
+    }
+    // So is the size chosen on the setting's page: stones within about 15% of it.
+    if (step === 2 && this.step === 1 && this.caratChosen && this.setting) {
+      this.caratChosen = false;
+      const c = this.shownCarat(this.setting);
+      const lo = Math.max(0.1, this.setting.centerCarat.min);
+      const hi = Math.max(lo, this.setting.centerCarat.max);
+      const range: [number, number] = [Math.max(lo, Math.round(c * 0.85 * 100) / 100), Math.min(hi, Math.round(c * 1.15 * 100) / 100)];
+      if (range.join() !== this.carat.join()) {
+        this.carat = range;
+        this.diamonds = [];
+      }
     }
     this.step = step;
     this.cart = { phase: 'idle' };
@@ -522,7 +635,7 @@ export class JewelryConfigurator extends LitElement {
   /** The ring under review as the engine draws it: the chosen metal, with the chosen diamond. */
   private reviewSpec(): StudioSpec | null {
     if (!this.setting?.live || !this.variant || !this.diamond) return null;
-    return this.liveSpec(this.setting, this.variant.metal, this.diamond.shape, this.diamond.carat);
+    return this.liveSpec(this.setting, this.variant, this.diamond.shape, this.diamond.carat);
   }
 
   private replaceDiamond(): void {
@@ -694,10 +807,18 @@ export class JewelryConfigurator extends LitElement {
       <div class="grid" aria-busy=${this.settingsLoading}>
         ${this.settingsLoading && this.settings.length === 0
           ? Array.from({ length: 6 }, () => html`<div class="card skeleton" aria-hidden="true"></div>`)
-          : shown.map((s) => this.renderSettingCard(s))}
+          : repeat(shown, (s) => s.id, (s, i) => this.renderSettingCard(s, i))}
       </div>
       ${!this.settingsLoading && !this.settingsError && shown.length === 0
         ? html`<p class="empty">No settings match these filters.</p>`
+        : nothing}
+      ${this.settingsHasMore
+        ? html`<div class="more-settings">
+            <small class="muted">Showing ${this.settings.length} of ${this.settingsTotal} settings</small>
+            <button type="button" class="btn ghost more" ?disabled=${this.settingsLoading} @click=${() => this.loadSettings(true)}>
+              ${this.settingsLoading ? 'Loading…' : 'Show more settings'}
+            </button>
+          </div>`
         : nothing}
     `;
   }
@@ -705,7 +826,9 @@ export class JewelryConfigurator extends LitElement {
   /** The metal a setting is shown in: the chosen one, the one being browsed, else white. */
   private shownVariant(s: Setting): SettingVariant | undefined {
     if (this.setting?.id === s.id && this.variant) return this.variant;
-    return s.variants.find((v) => v.metal === this.metalFilter) ?? s.variants.find((v) => v.metal.startsWith('WHITE')) ?? s.variants[0];
+    // All in one metal unless the shopper chose a two-tone.
+    const single = s.variants.filter((v) => !isTwoTone(v));
+    return single.find((v) => v.metal === this.metalFilter) ?? single.find((v) => v.metal.startsWith('WHITE')) ?? single[0] ?? s.variants[0];
   }
 
   /** The shape a setting is shown with: the chosen shape when it holds it, else its own. */
@@ -713,15 +836,18 @@ export class JewelryConfigurator extends LitElement {
     return this.previewShape && s.compatibleShapes.includes(this.previewShape) ? this.previewShape : previewShape(s);
   }
 
-  private renderSettingCard(s: Setting): TemplateResult {
+  private renderSettingCard(s: Setting, index: number): TemplateResult {
     const selected = this.setting?.id === s.id;
     const shown = this.shownVariant(s);
     const shape = this.shownShape(s);
     const metal = shown?.metal ?? 'WHITE_GOLD_14K';
-    const live = this.isLive(s) ? this.livePhoto(this.liveSpec(s, metal, shape), 'face', 8) : null;
+    const spec = this.isLive(s) ? this.liveSpec(s, shown ?? { metal, headMetal: null }, shape) : null;
+    // Drawn when on or near the screen (the first few before the cards are measured); kept once drawn.
+    const near = this.nearCards.size ? this.nearCards.has(s.id) : index < 10;
+    const live = spec ? (near ? this.livePhoto(spec, 'face', 8) : (this.studio?.get({ spec, view: 'face', samples: 8 }) ?? null)) : null;
     const image = this.isLive(s) ? live : (safeUrl(shown?.imageUrls[0]) ?? safeUrl(s.thumbnailUrl));
     return html`
-      <article class="card ${selected ? 'selected' : ''}">
+      <article class="card ${selected ? 'selected' : ''}" data-id=${s.id}>
         <button type="button" class="card-main" aria-label="${s.name}, ${titleCase(s.style)}, from ${this.money(s.priceFrom)}" @click=${() => this.openDetail(s)}>
           <span class="thumb">
             ${image
@@ -738,24 +864,27 @@ export class JewelryConfigurator extends LitElement {
 
   /** A setting's own page: photos from every angle, 360° and 3D; its shapes and metals; its price. */
   private renderSettingPage(s: Setting): TemplateResult {
-    const v = this.setting?.id === s.id && this.variant ? this.variant : (s.variants[0] ?? null);
+    const v = this.setting?.id === s.id && this.variant ? this.variant : (this.shownVariant(s) ?? null);
     const shape = this.shownShape(s);
     const shapes = this.isLive(s) ? s.compatibleShapes.filter((x) => liveShape(x)) : s.compatibleShapes;
     const metal = v?.metal ?? 'WHITE_GOLD_14K';
-    const describe = `${s.name} in ${metalLabel(metal)} with a ${titleCase(shape).toLowerCase()} centre stone`;
+    const metals = v ?? { metal, headMetal: null };
+    const carat = this.shownCarat(s);
+    const carats = CARAT_CHOICES.filter((c) => c >= s.centerCarat.min && c <= s.centerCarat.max);
+    const describe = `${s.name} in ${variantLabel(metals)} with a ${carat} ct ${titleCase(shape).toLowerCase()} centre stone`;
     const ill = ringIllustration({ style: s.style, metal, shape, carat: 1, label: `Illustration of the ${describe}` });
     const sizes = s.ringSize.min !== null && s.ringSize.max !== null ? `${s.ringSize.min}–${s.ringSize.max}` : null;
     const gallery = this.isLive(s)
       ? this.renderLiveGallery({
           live: s.live!,
-          spec: this.liveSpec(s, metal, shape),
+          spec: this.liveSpec(s, metals, shape, fromCad(s) ? undefined : carat),
           name: s.name,
           describe,
           view: this.detailView,
           setView: (view) => (this.detailView = view),
           caption: fromCad(s)
             ? `Shown with a ${titleCase(shape).toLowerCase()} diamond in the size the ring was designed for. Your ring is made to order.`
-            : `Shown with a 1 ct ${titleCase(shape).toLowerCase()} diamond. Your ring is made to order.`,
+            : `Shown with a ${carat} ct ${titleCase(shape).toLowerCase()} diamond. Your ring is made to order.`,
           illustration: ill,
         })
       : html`<div class="gallery">
@@ -770,7 +899,7 @@ export class JewelryConfigurator extends LitElement {
           <header>
             <span class="eyebrow">${titleCase(s.style)} setting</span>
             <h2 tabindex="-1">${s.name}</h2>
-            <p class="product-sub">${metalLabel(metal)}</p>
+            <p class="product-sub">${variantLabel(metals)}</p>
             ${s.description ? html`<p class="lede">${s.description}</p>` : nothing}
           </header>
 
@@ -789,26 +918,31 @@ export class JewelryConfigurator extends LitElement {
               </div>`
             : nothing}
 
-          <div class="pick">
-            <span class="pick-label">Metal: <b>${metalLabel(metal)}</b></span>
-            <div class="metal-grid" role="group" aria-label="Metal">
-              ${[...s.variants].sort((a, b) => metalRank(a.metal) - metalRank(b.metal)).map(
-                (x) => html`
-                  <button
-                    type="button"
-                    class="metal-opt"
-                    style="background:${swatch(x.metal)}"
-                    title=${metalLabel(x.metal)}
-                    aria-label="${metalLabel(x.metal)}, ${this.money(x.price)}"
-                    aria-pressed=${x.id === v?.id}
-                    @click=${() => this.pickSetting(s, x.metal)}
-                  >
-                    ${metalCode(x.metal)}
-                  </button>
-                `,
-              )}
-            </div>
-          </div>
+          ${carats.length > 1 && this.isLive(s) && !fromCad(s)
+            ? html`<div class="pick">
+                <span class="pick-label">Centre stone size: <b>${carat} ct</b></span>
+                <div class="shape-grid sizes" role="group" aria-label="Centre stone size">
+                  ${carats.map(
+                    (c) => html`
+                      <button
+                        type="button"
+                        class="shape-opt"
+                        aria-pressed=${c === carat}
+                        @click=${() => {
+                          this.previewCarat = c;
+                          this.caratChosen = true;
+                        }}
+                      >
+                        <span class="ico"><span class="size" style="--s:${Math.cbrt(c / 3).toFixed(3)}">${stoneIcon(shape)}</span></span>
+                        <span>${c} ct</span>
+                      </button>
+                    `,
+                  )}
+                </div>
+              </div>`
+            : nothing}
+
+          ${this.renderMetalPick(s, v)}
 
           <div class="product-price">
             <span class="pick-label">Setting price</span>
@@ -833,6 +967,38 @@ export class JewelryConfigurator extends LitElement {
             ${s.leadTimeDays ? html`<div><dt>Made to order</dt><dd>About ${s.leadTimeDays} days</dd></div>` : nothing}
           </dl>
         </div>
+      </div>
+    `;
+  }
+
+  /** The setting's metals: one metal, then two-tone (the head in another metal), each as a tile. */
+  private renderMetalPick(s: Setting, v: SettingVariant | null): TemplateResult {
+    const sorted = [...s.variants].sort((a, b) => variantRank(a) - variantRank(b));
+    const tile = (x: SettingVariant) => html`
+      <button
+        type="button"
+        class="metal-opt ${isTwoTone(x) ? 'two' : ''}"
+        style="background:${swatch(x)}"
+        title=${variantLabel(x)}
+        aria-label="${variantLabel(x)}, ${this.money(x.price)}"
+        aria-pressed=${x.id === v?.id}
+        @click=${() => this.pickSetting(s, metalKey(x))}
+      >
+        ${isTwoTone(x)
+          ? html`<span class="h" aria-hidden="true">${toneCode(x.headMetal!)}</span><span class="b" aria-hidden="true">${toneCode(x.metal)}</span>`
+          : metalCode(x.metal)}
+      </button>
+    `;
+    const one = sorted.filter((x) => !isTwoTone(x));
+    const two = sorted.filter(isTwoTone);
+    return html`
+      <div class="pick">
+        <span class="pick-label">Metal: <b>${v ? variantLabel(v) : '—'}</b></span>
+        <div class="metal-grid one" role="group" aria-label="Metal">${one.map(tile)}</div>
+        ${two.length
+          ? html`<span class="pick-label sub">Two-tone: head (upper half) and band</span>
+              <div class="metal-grid two" role="group" aria-label="Two-tone metal">${two.map(tile)}</div>`
+          : nothing}
       </div>
     `;
   }
@@ -903,7 +1069,7 @@ export class JewelryConfigurator extends LitElement {
         <span class="eyebrow">Step 2 of 3</span>
         <h2 tabindex="-1">Choose your diamond</h2>
         <p class="lede">
-          For your <b>${s.name}</b> in ${metalLabel(this.variant!.metal)}.
+          For your <b>${s.name}</b> in ${variantLabel(this.variant!)}.
           <button type="button" class="link" @click=${() => this.go(1)}>Change setting</button>
         </p>
       </header>
@@ -1210,7 +1376,7 @@ export class JewelryConfigurator extends LitElement {
               live: s.live!,
               spec: live,
               name: s.name,
-              describe: `${s.name} in ${metalLabel(v.metal)} with a ${this.diamondTitle(d)} diamond`,
+              describe: `${s.name} in ${variantLabel(v)} with a ${this.diamondTitle(d)} diamond`,
               view: this.renderView,
               setView: (view) => (this.renderView = view),
               caption: live.shape && fromCad(s)
@@ -1253,7 +1419,7 @@ export class JewelryConfigurator extends LitElement {
             <div>
               <dt>
                 <b>${s.name}</b>
-                <small>${metalLabel(v.metal)}</small>
+                <small>${variantLabel(v)}</small>
                 <button type="button" class="link" @click=${() => this.go(1)}>Change</button>
               </dt>
               <dd>${this.money(v.price)}</dd>
@@ -1316,7 +1482,7 @@ export class JewelryConfigurator extends LitElement {
     const summary =
       this.step === 1
         ? this.variant
-          ? html`<b>${this.setting!.name}</b><small>${metalLabel(this.variant.metal)} · ${this.money(this.variant.price)}</small>`
+          ? html`<b>${this.setting!.name}</b><small>${variantLabel(this.variant)} · ${this.money(this.variant.price)}</small>`
           : html`<small>Select a setting to continue</small>`
         : this.step === 2
           ? this.diamond

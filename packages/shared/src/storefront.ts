@@ -13,7 +13,10 @@ export interface Money {
 
 export interface SettingVariant {
   id: string;
+  /** The ring's metal (a two-tone ring's band). */
   metal: string;
+  /** A two-tone ring's head (which holds the centre stone), in another metal; null when all one metal. */
+  headMetal: string | null;
   metalWeightGrams: number | null;
   video360Url: string | null;
   imageUrls: string[];

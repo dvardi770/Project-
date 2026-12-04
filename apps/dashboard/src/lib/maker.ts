@@ -72,6 +72,8 @@ export interface OrderDesign {
   ringSize: { toString(): string } | number;
   centerStoneSnapshot: unknown;
   metal: MetalType | null;
+  /** A two-tone ring's head metal (`metal` is then the band's). */
+  headMetal?: MetalType | null;
   /** The catalogue setting's design ({ head, shank, … } for an engine design, { cad } for a library ring). */
   settingDesign: unknown;
 }
@@ -88,7 +90,8 @@ export function engineDesign(order: OrderDesign): { kind: MakerKind; design: Rec
   const design = order.settingDesign as Record<string, unknown> | null;
   if (!design || typeof design !== 'object' || 'cad' in design) return null;
   const metal = order.metal ? ENGINE_METAL[order.metal] : undefined;
-  if (!metal) return null;
+  const head = order.headMetal ? ENGINE_METAL[order.headMetal] : metal;
+  if (!metal || !head) return null;
   const stone = order.centerStoneSnapshot as { shape?: unknown; carat?: unknown } | null;
   const shape = typeof stone?.shape === 'string' ? stone.shape.toLowerCase() : undefined;
   const carat = Number(stone?.carat);
@@ -100,9 +103,10 @@ export function engineDesign(order: OrderDesign): { kind: MakerKind; design: Rec
       ...(shape ? { shape } : {}),
       ...(carat > 0 ? { carat } : {}),
       ...(size > 0 ? { size } : {}),
-      headMetal: metal.metal,
+      headMetal: head.metal,
       shankMetal: metal.metal,
-      karat: metal.karat,
+      // One karat for the ring: the gold's (a platinum part ignores it).
+      karat: metal.karat === 'pt' ? (head.karat === 'pt' ? 'pt' : head.karat) : metal.karat,
     },
   };
 }

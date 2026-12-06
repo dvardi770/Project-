@@ -137,9 +137,9 @@ stone, in another metal than the band: a white or platinum head on a yellow or r
 rose head on a white or platinum band). Prices follow the making price: the engine weighs each ring
 (1 ct round, US 6; head and band each in its own metal) at sample metal prices (gold $4,000, platinum
 $1,600 an ounce), plus 30%, plus its accent diamonds at $900 a carat. Wedding and eternity bands are not
-in the shop; they stay in the band builder. Weighing all 273 takes the engine a little while (about
-20 seconds on a laptop), so at start-up (`--ensure`) only new rings are weighed; running the command by
-hand weighs them all again. The Docker image (`infra/docker/Dockerfile`) and `render.yaml` start a
+in the shop; they stay in the band builder. Every start-up (`--ensure`) weighs all 273 again (about
+15 seconds on a laptop) and writes only what changed, so when the ring builder's designs change, the
+shop's weights, prices and side stones follow on the next deploy. The Docker image (`infra/docker/Dockerfile`) and `render.yaml` start a
 practice server with `PRACTICE_SITE` set. Step by step for WordPress:
 [docs/practice-wordpress.md](docs/practice-wordpress.md).
 

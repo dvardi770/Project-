@@ -11,13 +11,14 @@
  * - A soft contact shadow, baked once per design, and a glow round the brightest sparkles.
  * - Rendering is linear HDR into a 4× multisampled target; tone mapping (Khronos PBR Neutral,
  *   made for product colours) and the page background are applied last.
- * - Resolution adapts to keep frames under ~16 ms; rendering stops when nothing changes and
- *   when the stage is off screen.
+ * - Resolution adapts to keep frames near 16 ms, and comes back up when they are (resolution.mjs);
+ *   rendering stops when nothing changes and when the stage is off screen.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { cut } from './cuts.mjs';
 import { GEMS, METALS, FINISHES } from './materials.mjs';
+import { Resolution } from './resolution.mjs';
 
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -522,7 +523,8 @@ export class Stage {
     renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;outline:none';
 
     this.maxRatio = Math.min(window.devicePixelRatio || 1, 2);
-    this.ratio = this.maxRatio;
+    this.resolution = new Resolution(this.maxRatio);
+    this.ratio = this.resolution.ratio;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 1, 1, 2000);
     this.camera.position.set(30, 18, 60);
@@ -718,6 +720,8 @@ export class Stage {
     this.bakeShadow();
     this.bakeOcclusion();
     if (refit || !this.fitted) this.fit(!this.fitted ? false : true);
+    // The next frames carry the rebuild, the bakes and new shaders: they do not time the drawing.
+    this.resolution.pause(performance.now());
     this.wake();
   }
 
@@ -1272,19 +1276,18 @@ export class Stage {
     compose.render(r, null);
   }
 
-  /** Keeps frames near 16 ms by changing the resolution, and reports frames per second. */
+  /** Keeps frames near 16 ms by changing the resolution (resolution.mjs), and reports frames per second. */
   trackSpeed(now, moving) {
     this.frameTimes.push(now);
     while (this.frameTimes.length && now - this.frameTimes[0] > 1000) this.frameTimes.shift();
     this.stats.fps = this.frameTimes.length;
     this.stats.ratio = this.ratio;
     this.stats.samples = this.samples;
-    if (!moving || !this.options.adaptive || this.frameTimes.length < 20) return;
-    const span = (this.frameTimes[this.frameTimes.length - 1] - this.frameTimes[0]) / (this.frameTimes.length - 1);
-    if (!this.lastAdapt) this.lastAdapt = now;
-    if (now - this.lastAdapt < 1200) return;
-    if (span > 19 && this.ratio > 0.75) { this.ratio = Math.max(0.75, this.ratio - 0.25); this.lastAdapt = now; this.resize(); }
-    else if (span < 13 && this.ratio < this.maxRatio && now - this.lastAdapt > 4000) { this.ratio = Math.min(this.maxRatio, this.ratio + 0.25); this.lastAdapt = now; this.resize(); }
+    if (!this.options.adaptive) return;
+    // The shading bake runs a few directions a frame: those frames do not time the drawing either.
+    if (this.ao?.job) this.resolution.pause(now, 300);
+    const ratio = this.resolution.frame(now, moving);
+    if (ratio !== null) { this.ratio = ratio; this.resize(); }
   }
 
   /** A finished still at the given size (CSS pixels × ratio) as a data URL (PNG unless `type` says). */

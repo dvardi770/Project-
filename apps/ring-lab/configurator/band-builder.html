@@ -65,12 +65,18 @@
   .font small { color: var(--muted); font-size: 11px; }
   .font[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
   .swatch i.none { background: repeating-linear-gradient(135deg, transparent 0 5px, var(--line) 5px 6px); }
-  .preview { background: var(--card); border-radius: 12px; display: grid; place-items: center; padding: 14px; margin-bottom: 12px; color: var(--muted); font-size: 12.5px; gap: 6px; }
-  .preview svg { width: 120px; height: 64px; }
   .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
   .choice { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; min-width: 0; color: var(--muted); font-size: 12px; text-align: center; line-height: 1.2; }
   .choice svg { width: 56px; height: 30px; }
   .choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+  /* Small line icons, as in the ring builder: only the chosen one sits in a tinted square. */
+  .choices.small { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px 6px; }
+  .choices.small .choice { border: 0; background: none; padding: 4px 2px 6px; border-radius: 10px; font-size: 11.5px; }
+  .choices.small .art { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 12px; border: 1px solid transparent; }
+  .choices.small .choice svg { width: 36px; height: 22px; }
+  .choices.small .choice:hover .art { background: var(--chip); }
+  .choices.small .choice[aria-checked="true"] { background: none; }
+  .choices.small .choice[aria-checked="true"] .art { border-color: var(--accent); background: var(--accent-soft); }
   .pills { display: flex; flex-wrap: wrap; gap: 8px; }
   .pill { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; color: var(--muted); }
   .pill[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
@@ -221,8 +227,9 @@ const PERSONAL = new Set(['size', 'width', 'thickness', 'autoThickness', 'arrang
 const state = {
   // One band is designed and shown (state.her); older links may still carry a second (his).
   active: 'her', linked: false, show: 'one', background: 'white', section: 0,
-  her: { ...DEFAULT_BAND, width: 3.5, size: 52, sections: 2, metal: 'yellow', metal2: 'white', finish: 'polished', finish2: 'satin', arrangement: 'along', setStyle: 'pave', span: 'half', stoneSize: 1.1, stonePosition: -0.45 },
-  his: { ...DEFAULT_BAND, width: 5.5, size: 60, sections: 2, metal: 'yellow', metal2: 'white', finish: 'polished', finish2: 'satin' },
+  // It opens on a plain polished band in one metal, without stones.
+  her: { ...DEFAULT_BAND, profile: 'comfort', width: 4, size: 52, sections: 1, metal: 'yellow', finish: 'polished', arrangement: 'none' },
+  his: { ...DEFAULT_BAND, profile: 'comfort', width: 5.5, size: 60, sections: 1, metal: 'yellow', finish: 'polished', arrangement: 'none' },
 };
 // A shared link restores a design: #her=<json>&his=<json> (older links are translated).
 try {
@@ -335,6 +342,8 @@ function radios(className, items, current, onPick, makeItem) {
 }
 const pills = (items, current, key) => radios('pills', items, current, (v) => set(key, v), (v, item) => el('button', { class: 'pill' }, item.label));
 const tiles = (items, current, onPick, iconOf) => radios('choices', items, current, onPick, (v, item) => el('button', { class: 'choice', html: `${iconOf(v, item)}<span>${item.label}</span>` }));
+/** Tiles in the ring builder's style: a small line icon over its name. */
+const smallTiles = (items, current, onPick, iconOf) => radios('choices small', items, current, onPick, (v, item) => el('button', { class: 'choice', html: `<span class="art">${iconOf(v, item)}</span><span>${item.label}</span>` }));
 const metalSwatches = (current, onPick, list = Object.keys(METALS)) => radios('swatches', list.map((m) => [m, METALS[m]]), current, onPick, (v, m) => el('button', { class: 'swatch' }, el('i', { style: `background:radial-gradient(circle at 35% 30%, #fff, ${m.swatch} 55%, ${m.swatch})` }), m.label));
 const gemSwatches = (list, current, onPick) => radios('swatches', list.map((g) => [g, g === 'none' ? { label: 'None' } : GEMS[g]]), current, onPick, (v, g) => el('button', { class: 'swatch' }, el('i', { class: v === 'none' ? 'none' : '', style: v === 'none' ? '' : `background:${gemSwatch(GEMS[v].swatch)}` }), g.label.replace(' diamond', '').replace('White', 'White diamond')));
 /** A slider that rebuilds live while dragged and refreshes the menu when let go. */
@@ -347,13 +356,13 @@ function slider({ min, max, step, value, label, key, show, ends }) {
   return el('div', { class: 'slider' }, out, input, ends ? el('div', { class: 'ends' }, ...ends.map((x) => el('span', {}, x))) : null);
 }
 
-function profileSvg(kind, w = 4, t = autoThickness(4), big = false) {
+/** The band's cross-section (4 mm wide) as a small line icon in the text colour. */
+function profileSvg(kind, w = 4, t = autoThickness(4)) {
   const pts = profilePoints(kind, w, t);
-  const maxW = big ? 110 : 52, maxH = big ? 54 : 26;
-  const k = Math.min(maxW / w, maxH / (t * 1.25));
-  const ox = (big ? 120 : 56) / 2, oy = (big ? 64 : 30) / 2 + (t * k) / 2;
-  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(ox + x * k).toFixed(1)} ${(oy - y * k).toFixed(1)}`).join('') + 'Z';
-  return `<svg viewBox="0 0 ${big ? 120 : 56} ${big ? 64 : 30}" aria-hidden="true"><path d="${d}" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+  const k = Math.min(31 / w, 16 / (t * 1.25));
+  const ox = 18, oy = 11 + (t * k) / 2;
+  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(ox + x * k).toFixed(2)} ${(oy - y * k).toFixed(2)}`).join('') + 'Z';
+  return `<svg viewBox="0 0 36 22" aria-hidden="true" focusable="false"><path d="${d}" fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
 }
 
 // ─── Step 1: form and fit ──
@@ -383,11 +392,10 @@ function stepForm() {
   const r = ring(), d = designs[state.active].specs;
   const sizes = el('select', { 'aria-label': 'Ring size', on: { change: (e) => set('size', Number(e.target.value)) } }, ...EU_SIZES.map((s) => new Option(`EU ${s} · US ${diameterToUs(euToDiameter(s)).toFixed(1)} · ${euToDiameter(s).toFixed(1)} mm across`, s, false, s === r.size)));
   const auto = el('input', { type: 'checkbox', checked: r.autoThickness, on: { change: (e) => set('autoThickness', e.target.checked) } });
-  const preview = el('div', { class: 'preview', html: `${profileSvg(r.profile, d.width, d.thickness, true)}<div>${PROFILES[r.profile].label} · ${d.width.toFixed(1)} × ${d.thickness.toFixed(2)} mm</div>` });
   return [
     card('Ring size', `EU ${r.size}`, sizes),
     card('Width', `${r.width.toFixed(1)} mm`, widthControl()),
-    card('Profile', PROFILES[r.profile].label, preview, tiles(Object.entries(PROFILES), r.profile, (v) => set('profile', v), (v) => profileSvg(v))),
+    card('Profile', `${PROFILES[r.profile].label} · ${d.width.toFixed(1)} × ${d.thickness.toFixed(2)} mm`, smallTiles(Object.entries(PROFILES), r.profile, (v) => set('profile', v), (v) => profileSvg(v))),
     card('Outline', BAND_SHAPES[r.shape].label, tiles(Object.entries(BAND_SHAPES), r.shape, (v) => set('shape', v), (v) => icons.outlineIcon(v))),
     card('Thickness', `${d.thickness.toFixed(2)} mm`,
       el('label', { class: 'toggle' }, auto, 'Match thickness to width'),

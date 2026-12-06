@@ -21,6 +21,8 @@ import { usToDiameter, euToDiameter } from '../configurator/engine/materials.mjs
 import { restingPose, samplePoints, posed } from '../configurator/engine/pose.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { shapeOfName } from '../configurator/engine/cad.mjs';
+// @ts-expect-error plain JavaScript module without type declarations
+import { Resolution } from '../configurator/engine/resolution.mjs';
 
 type Geometry = { positions: Float32Array; normals: Float32Array; index: Uint16Array | Uint32Array };
 
@@ -716,5 +718,59 @@ describe('pricing', () => {
     expect(centreFromList('diamond', 2)).toBeGreaterThan(2 * centreFromList('diamond', 1));
     const band = priceBand(buildBand({ engraving: 'Always' }).specs);
     expect(band.lines.some((l: { key: string }) => l.key === 'engraving')).toBe(true);
+  });
+});
+
+describe('3D sharpness', () => {
+  /** Runs frames `ms` apart for `seconds`, starting at `t`; returns the time after. */
+  const run = (r: { frame: (now: number, moving: boolean) => number | null }, t: number, ms: number, seconds: number, moving = true) => {
+    for (const end = t + seconds * 1000; t < end; t += ms) r.frame(t, moving);
+    return t;
+  };
+
+  it('lowers the resolution when frames come late, and raises it again on a 60 Hz screen', () => {
+    const r = new Resolution(2);
+    let t = run(r, 0, 30, 6);
+    expect(r.ratio).toBe(1);
+    t = run(r, t, 1000 / 60, 30);
+    expect(r.ratio).toBe(2);
+  });
+
+  it('does not lower it for frames that rebuild the design', () => {
+    const r = new Resolution(2);
+    let t = 0;
+    // A change every 200 ms (a slider being dragged), each frame after it slow.
+    for (let i = 0; i < 60; i++) {
+      r.pause(t);
+      t = run(r, t, 45, 0.2);
+    }
+    expect(r.ratio).toBe(2);
+  });
+
+  it('keeps at least one image pixel per point on a sharp screen', () => {
+    const sharp = new Resolution(2);
+    run(sharp, 0, 50, 20);
+    expect(sharp.ratio).toBe(1);
+    const plain = new Resolution(1);
+    run(plain, 0, 50, 20);
+    expect(plain.ratio).toBe(0.75);
+  });
+
+  it('a step up that is too slow is tried again later and later', () => {
+    const r = new Resolution(2);
+    // Fast enough at 1.5 or below, too slow above it.
+    let t = 0, changes = 0, last = r.ratio;
+    for (const end = 120_000; t < end; t += r.ratio > 1.5 ? 25 : 1000 / 60) {
+      r.frame(t, true);
+      if (r.ratio !== last) { changes++; last = r.ratio; }
+    }
+    expect(r.ratio).toBeLessThanOrEqual(1.75);
+    expect(changes).toBeLessThan(16);
+  });
+
+  it('does not time a still view', () => {
+    const r = new Resolution(2);
+    run(r, 0, 100, 10, false);
+    expect(r.ratio).toBe(2);
   });
 });

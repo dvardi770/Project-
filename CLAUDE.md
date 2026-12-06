@@ -33,7 +33,7 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
 - `integrations/wordpress/jewelry-builder` — the WooCommerce plugin (PHP, WordPress coding style, tabs).
 - `apps/ring-lab/configurator` — ring and band builders made from measurements (no CAD): `engine/cuts.mjs`
   (facet-plane gem cuts; the stone shader traces the same planes), `ring.mjs` / `band.mjs` (geometry,
-  carats, grams), `pricing.mjs`, `stage.mjs` (three.js stage). Engine modules other than `stage.mjs` are
+  carats, grams), `pricing.mjs`, `stage.mjs` (three.js stage; `resolution.mjs` sets its sharpness). Engine modules other than `stage.mjs` are
   plain math with no three.js, tested in `test/configurator.test.ts`; `pnpm --filter @jewelry/ring-lab
   test:e2e` drives both pages in Chromium.
 - `apps/ring-lab` — 3D configurator and render studio (plain ESM JavaScript, not typechecked): `.3dm`

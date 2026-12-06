@@ -451,7 +451,8 @@ choice fits any other without CAD files (see the ring lab's README):
   and prices them with a breakdown.
 - **Band builder** (`band-builder.html`): one band, every option on one scrolling page: profile, width,
   thickness, shape and size; metals (two-tone layouts) and finishes (polished, satin, matte, hammered);
-  diamonds; engraving inside, shown in 3D.
+  diamonds; engraving inside, shown in 3D. It opens on a plain polished 4 mm comfort band in 14K yellow
+  gold.
 
 Both keep the design in the link (share), work embedded (`?embed`), and hand the design, specs and price
 to the store page with a `ring-builder:add-to-cart` / `band-builder:add-to-cart` event (and

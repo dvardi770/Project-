@@ -295,9 +295,33 @@ export function buildRing(input = {}) {
     const slope = depth / (Math.min(W, L) / 2);
     const y = yGirdle - (inset + 0.5 * dh * cs) * slope - 0.5 * dh * sn - 0.08;
     const dense = outlineLoop(720, 0, -inset, y);
+    // Seen from above, a stone must not show past the girdle: where a pear's, marquise's or
+    // heart's outline narrows to a point, the stones stop short of it.
+    const girdle = outlineLoop(240, 0, 0, 0).map((q) => [q[0], q[2]]);
+    const hidden = (m) => {
+      const P = accent.positions;
+      for (let i = 0; i < P.length; i += 3) {
+        const x = m[0] * P[i] + m[4] * P[i + 1] + m[8] * P[i + 2] + m[12];
+        const z = m[2] * P[i] + m[6] * P[i + 1] + m[10] * P[i + 2] + m[14];
+        if (!insidePolygon(girdle, x, z, 0.05)) return false;
+      }
+      return true;
+    };
+    // The collar that holds them, pulled in where it would show (its section reaches 0.18 of a
+    // stone out from its path).
+    const tuck = (path, d) => path.map((q) => {
+      let k = 1;
+      while (k > 0.5 && !insidePolygon(girdle, q[0] * k, q[2] * k, 0.18 * d + 0.05)) k -= 0.005;
+      return [q[0] * k, q[1], q[2] * k];
+    });
+    const setRow = (points, sizes, tilt, path) => {
+      const placed = [];
+      placeLoopStones(points, sizes, tilt, placed, path);
+      stones.accent.push(...placed.filter(hidden));
+    };
     const { points, sizes } = stonesBetween(dense, prongDegs.map((d) => Math.round(((d % 360) + 360) % 360 * 2) % 720), dh, rp * 2 + 0.1, 0.07);
-    placeLoopStones(points, sizes, tilt, stones.accent, dense);
-    loop(headMesh, evenly(dense, 180).points, superellipse(-0.22 * dh, -0.2 * dh, 0.4 * dh, 0.38 * dh, 2.6, 28));
+    setRow(points, sizes, tilt, dense);
+    loop(headMesh, tuck(evenly(dense, 180).points, dh), superellipse(-0.22 * dh, -0.2 * dh, 0.4 * dh, 0.38 * dh, 2.6, 28));
     if (head.secret) {
       // A second row just below the first, further in as the pavilion narrows.
       const d2 = dh * 0.85;
@@ -305,8 +329,8 @@ export function buildRing(input = {}) {
       const y2 = y - drop;
       const dense2 = outlineLoop(720, 0, -(inset + drop / slope), y2);
       const row2 = stonesBetween(dense2, prongDegs.map((d) => Math.round(((d % 360) + 360) % 360 * 2) % 720), d2, rp * 2 + 0.1, 0.07);
-      placeLoopStones(row2.points, row2.sizes, 64, stones.accent, dense2);
-      loop(headMesh, evenly(dense2, 160).points, superellipse(-0.22 * d2, -0.15 * d2, 0.4 * d2, 0.45 * d2, 2.6, 24));
+      setRow(row2.points, row2.sizes, 64, dense2);
+      loop(headMesh, tuck(evenly(dense2, 160).points, d2), superellipse(-0.22 * d2, -0.15 * d2, 0.4 * d2, 0.45 * d2, 2.6, 24));
     }
   }
 
@@ -621,6 +645,19 @@ function outwardAt(p, ref) {
   let o = vec.unit([t[2], 0, -t[0]]);
   if (vec.dot(o, vec.sub(p, mid)) < 0) o = vec.scale(o, -1);
   return { o, t };
+}
+
+/** Whether (x, z) lies inside a closed outline ([x, z] corners), at least `margin` mm in from its edge. */
+function insidePolygon(poly, x, z, margin = 0) {
+  let inside = false, near = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    const ex = xj - xi, ez = zj - zi, L2 = ex * ex + ez * ez || 1;
+    const u = clamp(((x - xi) * ex + (z - zi) * ez) / L2, 0, 1);
+    near = Math.min(near, Math.hypot(x - xi - u * ex, z - zi - u * ez));
+  }
+  return inside && near >= margin;
 }
 
 /** Small stones at points on a closed path (ref), facing up and tilted outwards by `tilt` degrees. */

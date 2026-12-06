@@ -146,6 +146,118 @@ describe('ring builder', () => {
     }
   });
 
+  it('sets a bold halo all the way round, with gaps only at the prongs', () => {
+    for (const shape of ['round', 'oval', 'cushion', 'princess', 'emerald', 'radiant', 'asscher']) {
+      const r = buildRing({ head: 'halo', shank: 'classic', shape });
+      const halo = (r.stones.find((s: { role: string }) => s.role === 'accent').matrices as number[][])
+        .map((m) => ({ x: m[12], z: m[14], d: Math.hypot(m[0], m[1], m[2]) }))
+        .sort((p, q) => Math.atan2(p.z, p.x) - Math.atan2(q.z, q.x));
+      // As stores set them: stones about a fifth of the centre stone's width.
+      for (const s of halo) expect(s.d, shape).toBeGreaterThan(0.95);
+      const gaps = halo.map((p, i) => {
+        const q = halo[(i + 1) % halo.length];
+        return Math.hypot(p.x - q.x, p.z - q.z) - (p.d + q.d) / 2;
+      });
+      // Stones almost touching, and a wider gap only where each of the four prongs stands.
+      expect(gaps.filter((g) => g > 0.3).length, shape).toBe(4);
+      expect(Math.max(...gaps), shape).toBeLessThan(1);
+    }
+    // Sixteen 1.25 mm stones round a 1 ct round.
+    const round = buildRing({ head: 'halo', shank: 'classic' });
+    expect(round.specs.accents.count).toBe(16);
+  });
+
+  it('hides a hidden halo under the centre stone: from above nothing shows past its girdle', () => {
+    const inside = (poly: number[][], x: number, z: number) => {
+      let yes = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, zi] = poly[i], [xj, zj] = poly[j];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) yes = !yes;
+      }
+      return yes;
+    };
+    const R = usToDiameter(6) / 2;
+    for (const shape of Object.keys(SHAPES)) {
+      // Metal beside the stone, below its girdle, that would show from above.
+      const showing = (head: string) => {
+        const r = buildRing({ head, shank: 'classic', shape });
+        const c = r.stones.find((s: { role: string }) => s.role === 'centre').matrices[0];
+        const W = Math.hypot(c[0], c[1], c[2]);
+        const girdle = Array.from({ length: 360 }, (_, k) => cut(shape).outline.at((k / 360) * 2 * Math.PI).p.map((v: number) => v * W));
+        const P = r.metal.head.positions as Float32Array;
+        const where = new Set<number>();
+        for (let i = 0; i < P.length; i += 3) {
+          if (P[i + 1] < c[13] - 0.4 && P[i + 1] > R + 2 && !inside(girdle, P[i], P[i + 2])) where.add(Math.round((Math.atan2(P[i + 2], P[i]) * 180) / Math.PI));
+        }
+        return { r, girdle, where };
+      };
+      // Only the prongs stand outside the girdle, where a plain four-prong head's do.
+      const prongs = [...showing('four-prong').where];
+      for (const head of ['hidden-halo', 'secret-halo']) {
+        const { r, girdle, where } = showing(head);
+        for (const a of where) expect(prongs.some((b) => Math.abs(((a - b + 540) % 360) - 180) <= 2), `${head}/${shape} at ${a}°`).toBe(true);
+        const accent = r.stones.find((s: { role: string }) => s.role === 'accent');
+        expect(accent.matrices.length, `${head}/${shape}`).toBeGreaterThan(10);
+        const P = cut(accent.cut).positions as Float32Array;
+        for (const m of accent.matrices as number[][]) {
+          for (let i = 0; i < P.length; i += 3) {
+            const x = m[0] * P[i] + m[4] * P[i + 1] + m[8] * P[i + 2] + m[12];
+            const z = m[2] * P[i] + m[6] * P[i + 1] + m[10] * P[i + 2] + m[14];
+            if (!inside(girdle, x, z)) throw new Error(`${head}/${shape}: a stone shows past the girdle`);
+          }
+        }
+      }
+    }
+  }, 30_000);
+
+  it('holds a tulip on four prongs, each rising from a petal, open between the petals', () => {
+    expect(HEADS.tulip.prongs).toBe(4);
+    const r = buildRing({ head: 'tulip', shank: 'classic' });
+    const c = r.stones.find((s: { role: string }) => s.role === 'centre').matrices[0];
+    const W = Math.hypot(c[0], c[1], c[2]), yGirdle = c[13], depth = -cut('round').bottom * W;
+    // The highest metal at each compass degree round the stone.
+    const top = new Array(360).fill(-Infinity);
+    const P = r.metal.head.positions as Float32Array;
+    for (let i = 0; i < P.length; i += 3) {
+      const a = Math.round((Math.atan2(P[i + 2], P[i]) * 180) / Math.PI + 360) % 360;
+      top[a] = Math.max(top[a], P[i + 1]);
+    }
+    const at = (deg: number) => top[((Math.round(deg) % 360) + 360) % 360];
+    for (const prong of [45, 135, 225, 315]) {
+      expect(at(prong)).toBeGreaterThan(yGirdle);
+      // The petal either side of the prong reaches high up the stone's side…
+      for (const side of [-1, 1]) {
+        const petal = Math.max(...Array.from({ length: 14 }, (_, k) => at(prong + side * (12 + k))));
+        expect(petal).toBeGreaterThan(yGirdle - 0.35 * depth);
+      }
+      // …and midway between two prongs only the base is there, so the stone shows from the side.
+      for (let d = -8; d <= 8; d++) expect(at(prong + 45 + d)).toBeLessThan(yGirdle - 0.8 * depth);
+    }
+  });
+
+  it('raises a cathedral’s shoulders to the head, with an open window under each arch', () => {
+    const R = usToDiameter(6) / 2;
+    for (const head of Object.keys(HEADS).filter((h) => h !== 'three-stone')) {
+      for (const shank of ['cathedral', 'cathedral-pave']) {
+        const P = buildRing({ head, shank }).metal.shank.positions as Float32Array;
+        const bandTop = R + SHANKS[shank].t[1];
+        let rise = -Infinity, window = 0;
+        for (let i = 1; i < P.length; i += 3) rise = Math.max(rise, P[i] - bandTop);
+        // Looking at the ring from the side: the most open space between the band's top and an arch.
+        for (let x0 = 1.5; x0 <= 7; x0 += 0.25) {
+          const surface = Math.sqrt(bandTop ** 2 - x0 ** 2);
+          let arch = Infinity;
+          for (let i = 0; i < P.length; i += 3) {
+            if (Math.abs(Math.abs(P[i]) - x0) < 0.1 && Math.abs(P[i + 2]) < 0.3 && P[i + 1] > surface + 0.15) arch = Math.min(arch, P[i + 1]);
+          }
+          if (arch < Infinity) window = Math.max(window, arch - surface);
+        }
+        expect(rise, `${head}/${shank}`).toBeGreaterThan(2.5);
+        expect(window, `${head}/${shank}`).toBeGreaterThan(1.2);
+      }
+    }
+  }, 30_000);
+
   it('sets channel stones below the top of their rails', () => {
     const r = buildRing({ shank: 'channel', head: 'four-prong' });
     const ch = r.stones.find((s: { cut: string }) => s.cut === 'princess-accent').matrices as number[][];

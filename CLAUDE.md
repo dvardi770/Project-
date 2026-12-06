@@ -48,7 +48,8 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
 - Two-tone rings: `VirtualSettingVariant.headMetal` (and `CastingOrder.headMetal`) is the head's metal when it
   differs from the band's (`metal`); null means all one metal. A partial unique index and a check constraint in
   the `two_tone` migration keep one single-metal variant per metal. The practice store's 273 rings
-  (`apps/api/scripts/practice-rings.ts`) come in four metals and eight two-tone pairs.
+  (`apps/api/scripts/practice-rings.ts`) come in four metals and eight two-tone pairs. Start-up (`practice --ensure`)
+  weighs them all again and writes only what changed, so engine design changes reach the shop's prices on deploy.
 - Settings with `VirtualSetting.design` (an engine design) need no renders: the API returns `Setting.live`
   and the widget draws photos, 360° and 3D in the browser through `/builder/viewer.html` (`?studio` answers
   postMessage photo requests; see `apps/widget/src/studio.ts`). The practice store works this way, with no

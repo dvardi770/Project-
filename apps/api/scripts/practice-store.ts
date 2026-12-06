@@ -7,7 +7,8 @@
  *   pnpm --filter @jewelry/api practice --reset                         remove the practice store and stones
  *
  * At start-up (infra/docker/start.sh) it runs as `practice --ensure` when PRACTICE_SITE is set: it
- * creates what is missing and prints keys only the first time, so it can run on every restart.
+ * creates what is missing, weighs the rings again (so their prices follow the ring builder's designs)
+ * and prints keys only the first time, so it can run on every restart.
  * There, the WooCommerce connection can come from PRACTICE_WOO_KEY, PRACTICE_WOO_SECRET,
  * PRACTICE_WOO_PRODUCT_ID and PRACTICE_WEBHOOK_SECRET (needs CREDENTIALS_ENCRYPTION_KEY).
  *
@@ -178,7 +179,7 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
   }
 
   // Engagement rings: every head of the 3D engine on every band, drawn live (photos, 360° and 3D).
-  const rings = await stockRings(prisma, tenantId, { reweigh: !opts.ensure, featuredOnly: opts.rings === 'featured' });
+  const rings = await stockRings(prisma, tenantId, { featuredOnly: opts.rings === 'featured' });
 
   // Sample diamonds (refreshed to the list above; any held or sold in practice are made available again).
   for (const stone of practiceDiamonds()) {
@@ -241,17 +242,17 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
 
 /**
  * Puts the practice rings in the shop, each in every metal of RING_METALS, priced from the engine's
- * grams (practice-rings.ts). Weighing all of them takes the engine a while, so a ring already
- * stocked in every metal keeps its prices unless `reweigh` (the practice command run by hand does;
- * `--ensure` at start-up only weighs rings that are new or missing a metal). Practice rings no
- * longer in the list are taken out of the shop. Returns how many rings are in the shop.
+ * grams (practice-rings.ts). Every ring is weighed each time (all of them take the engine about ten
+ * seconds), so when the ring builder's designs change, start-up (`--ensure`) brings the weights,
+ * prices and side stones up to date; only what changed is written. Practice rings no longer in the
+ * list are taken out of the shop. Returns how many rings are in the shop.
  */
-async function stockRings(prisma: PrismaClient, tenantId: string, opts: { reweigh: boolean; featuredOnly: boolean }): Promise<number> {
+async function stockRings(prisma: PrismaClient, tenantId: string, opts: { featuredOnly: boolean }): Promise<number> {
   const engine = await loadRingEngine();
   const rings = practiceRings(engine, opts.featuredOnly);
   const stocked = await prisma.virtualSetting.findMany({
     where: { tenantId, sku: { startsWith: 'PRACTICE-' } },
-    include: { variants: true },
+    include: { variants: true, sideStones: true },
   });
   const bySku = new Map(stocked.map((s) => [s.sku, s]));
   const plainHeads = new Map();
@@ -262,38 +263,48 @@ async function stockRings(prisma: PrismaClient, tenantId: string, opts: { reweig
     // Drawn live in the shop; no rendered photos to host.
     design: { ...r.design, shape: 'round', carat: 1 }, renderKey: null,
   });
-  let weighed = 0;
+  // The database keeps an object's keys in its own order.
+  const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, sorted(x)])) : v;
+  const sameJson = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+  const stoneKey = (st: { position: string | null; shape: string; quantity: number; totalCarat: unknown; sizeMm: unknown }) =>
+    [st.position, st.shape, st.quantity, Number(st.totalCarat).toFixed(3), st.sizeMm == null ? '' : Number(st.sizeMm).toFixed(2)].join('|');
+  console.log(`Weighing ${rings.length} practice rings with the 3D engine…`);
   const started = Date.now();
+  let changed = 0;
   for (const r of rings) {
     const have = bySku.get(r.sku);
     const data = fields(r);
-    const complete = !!have && RING_METALS.every(([metal, head]) => have.variants.some((v) => v.metal === metal && v.headMetal === head && v.isActive && v.metalWeightGrams));
-    if (have && complete && !opts.reweigh) {
-      const same = have.name === data.name && have.description === data.description && have.style === data.style && have.isActive &&
-        have.cadId === data.cadId && have.bandWidthMm?.toFixed(2) === data.bandWidthMm && JSON.stringify(have.design) === JSON.stringify(data.design) &&
-        have.compatibleShapes.join() === SHAPES_FOR_SETTINGS.join() && have.renderKey === null;
-      if (!same) await prisma.virtualSetting.update({ where: { id: have.id }, data });
-      continue;
-    }
-    if (weighed === 0) console.log(`Weighing ${opts.reweigh ? rings.length : 'new'} practice rings with the 3D engine…`);
     const m = measureRing(engine, r, plainHeads);
-    weighed++;
+    const stones = m.sideStones.map((st) => ({ ...st, colorGrade: 'G-H', clarityGrade: 'VS' }));
     if (!have) {
-      await prisma.virtualSetting.create({
-        data: { tenantId, sku: r.sku, ...data, variants: { create: m.variants }, sideStones: { create: m.sideStones.map((st) => ({ ...st, colorGrade: 'G-H', clarityGrade: 'VS' })) } },
-      });
+      await prisma.virtualSetting.create({ data: { tenantId, sku: r.sku, ...data, variants: { create: m.variants }, sideStones: { create: stones } } });
+      changed++;
       continue;
     }
-    await prisma.virtualSetting.update({ where: { id: have.id }, data });
+    const same = have.name === data.name && have.description === data.description && have.style === data.style && have.isActive &&
+      have.cadId === data.cadId && have.bandWidthMm?.toFixed(2) === data.bandWidthMm && sameJson(have.design, data.design) &&
+      have.compatibleShapes.join() === SHAPES_FOR_SETTINGS.join() && have.renderKey === null;
+    let touched = !same;
+    if (!same) await prisma.virtualSetting.update({ where: { id: have.id }, data });
     for (const v of m.variants) {
       const old = have.variants.find((x) => x.metal === v.metal && x.headMetal === v.headMetal);
-      if (old) await prisma.virtualSettingVariant.update({ where: { id: old.id }, data: { castingCost: v.castingCost, metalWeightGrams: v.metalWeightGrams, isActive: true } });
-      else await prisma.virtualSettingVariant.create({ data: { settingId: have.id, ...v } });
+      if (!old) {
+        await prisma.virtualSettingVariant.create({ data: { settingId: have.id, ...v } });
+        touched = true;
+      } else if (!old.isActive || old.castingCost.toFixed(2) !== v.castingCost || old.metalWeightGrams?.toFixed(3) !== v.metalWeightGrams) {
+        await prisma.virtualSettingVariant.update({ where: { id: old.id }, data: { castingCost: v.castingCost, metalWeightGrams: v.metalWeightGrams, isActive: true } });
+        touched = true;
+      }
     }
-    await prisma.settingSideStone.deleteMany({ where: { settingId: have.id } });
-    await prisma.settingSideStone.createMany({ data: m.sideStones.map((st) => ({ settingId: have.id, ...st, colorGrade: 'G-H', clarityGrade: 'VS' })) });
+    if (have.sideStones.map(stoneKey).sort().join() !== stones.map(stoneKey).sort().join()) {
+      await prisma.settingSideStone.deleteMany({ where: { settingId: have.id } });
+      await prisma.settingSideStone.createMany({ data: stones.map((st) => ({ settingId: have.id, ...st })) });
+      touched = true;
+    }
+    if (touched) changed++;
   }
-  if (weighed) console.log(`  ${weighed} weighed in ${((Date.now() - started) / 1000).toFixed(0)} s.`);
+  console.log(`  weighed in ${((Date.now() - started) / 1000).toFixed(0)} s; ${changed} ring${changed === 1 ? '' : 's'} added or brought up to date.`);
   await prisma.virtualSetting.updateMany({
     where: { tenantId, sku: { startsWith: 'PRACTICE-', notIn: rings.map((r) => r.sku) }, isActive: true },
     data: { isActive: false },

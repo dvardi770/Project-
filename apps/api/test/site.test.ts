@@ -355,17 +355,18 @@ describe.skipIf(!url)("the store's own website", () => {
     }
   });
 
-  it('keeps the rings it has weighed when it runs again at start-up, and weighs them all again when run by hand', async () => {
+  it('weighs the rings again at start-up, putting right a changed price and leaving the rest alone', async () => {
     const where = { setting: { tenantId, sku: 'PRACTICE-CLASSIC-SOLITAIRE' }, metal: 'WHITE_GOLD_14K' as const, headMetal: null };
     const before = await db.virtualSettingVariant.findFirstOrThrow({ where });
+    const other = await db.virtualSettingVariant.findFirstOrThrow({ where: { ...where, metal: 'PLATINUM_950' } });
     await db.virtualSettingVariant.update({ where: { id: before.id }, data: { castingCost: '1.00' } });
     const log = console.log;
     console.log = () => {};
     try {
       await practice({ site: 'https://my-shop.example.com', ensure: true, rings: 'featured' }, db);
-      expect((await db.virtualSettingVariant.findUniqueOrThrow({ where: { id: before.id } })).castingCost.toFixed(2)).toBe('1.00');
-      await practice({ site: 'https://my-shop.example.com', rings: 'featured' }, db);
       expect((await db.virtualSettingVariant.findUniqueOrThrow({ where: { id: before.id } })).castingCost.toFixed(2)).toBe(before.castingCost.toFixed(2));
+      // A price that was already right is not written again.
+      expect((await db.virtualSettingVariant.findUniqueOrThrow({ where: { id: other.id } })).updatedAt).toEqual(other.updatedAt);
     } finally {
       console.log = log;
     }

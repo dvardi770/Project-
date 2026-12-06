@@ -19,9 +19,12 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
   three-stone rings add baguette, tapered baguette, trillion and half moon (`SIDE_SHAPES`). Accent
   stones use a simpler cut with 33 facets, since they are a few pixels across.
 - **Ring parts** (`engine/ring.mjs`, `engine/geometry.mjs`): heads are prongs swept along curves
-  round the stone's outline, with basket rails; halos of small stones set tight round the centre
-  stone, with the centre's prongs rising through gaps between them; hidden and secret halos under
-  the girdle; bezels and tulip petals. Three-stone heads are made as in a jeweller's CAD (a 10.3 mm
+  round the stone's outline, with basket rails; halos of bold stones (about a fifth of the centre
+  stone's width, 16 round a 1 ct round) set tight round the centre stone, filled all the way round,
+  with the centre's prongs rising through gaps between them; hidden and secret halos under the
+  girdle, out of sight from above (where a pear, marquise or heart narrows to a point, the stones
+  stop short of it); bezels; and the tulip, four prongs each rising from an open wire petal, the
+  petals crossing low down between the prongs. Three-stone heads are made as in a jeweller's CAD (a 10.3 mm
   round with tapered baguettes): one setting, not three baskets. The centre's flat lower ring lies
   on the finger where the band would be, so the centre stone sits low; straight prongs rise from
   it, with a flat collar from a third to two thirds of the way down the pavilion. Each side stone
@@ -36,7 +39,8 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
   Shanks are cross-sections swept round the finger (tapering,
   comfort fit, flutes, French and U-pavé scallops), twisted or braided wires, and rows of pavé
   (beads over the stones' edges, shared between rows) or eight-stone settings. Cathedral shoulders
-  are arches that leave the band and rise to the basket, open underneath. Channel stones sit in a
+  are slim arches that leave the band and rise to a rail just under the girdle, with an open window
+  under each; on prong heads the prongs run down to a V basket. Channel stones sit in a
   groove cut along the band, tables just below the walls that hold them (bands too). Every combination builds in 20–100 ms. Metal
   weight comes from the closed meshes' volume (a typical ring: 2.5–3.5 g), carats from each stone.
 - **Weight** (`engine/weight.mjs`): the engines add up each closed piece's volume, then take off

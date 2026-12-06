@@ -38,7 +38,7 @@ export const SAMPLE_PRICES = { GOLD: 4000, PLATINUM: 1600, markupPercent: 30, ac
 /** Rings the practice shop had before every combination was added: their names and SKUs are kept. */
 const FEATURED: Record<string, { id: string; name: string; description: string; style?: MountingStyle }> = {
   'four-prong/classic': { id: 'classic-solitaire', name: 'Classic Solitaire', description: 'Four slim prongs on a plain comfort-fit band.' },
-  'four-prong/cathedral': { id: 'cathedral-solitaire', name: 'Cathedral Solitaire', description: 'Shoulders that arch up to the basket, open underneath.' },
+  'four-prong/cathedral': { id: 'cathedral-solitaire', name: 'Cathedral Solitaire', description: 'Slim shoulders that arch up to the stone, with an open window on each side.' },
   'bezel/petite': { id: 'modern-bezel', name: 'Modern Bezel', description: 'A smooth rim of metal round the stone on a petite band.' },
   'six-prong/pave': { id: 'petite-pave', name: 'Petite Pavé', description: 'Six prongs and a row of small diamonds along the band.' },
   'halo/classic': { id: 'round-halo', name: 'Round Halo', description: 'A ring of small diamonds tight round the centre stone.' },
@@ -60,7 +60,7 @@ const HEAD_TEXT: Record<string, string> = {
   'secret-halo': 'Small diamonds hidden low under the centre stone, seen only from the side',
   bezel: 'A smooth rim of metal all round the centre stone',
   'secret-bezel': 'Prongs on top and a thin rim of metal under the centre stone',
-  tulip: 'Six prongs that open like the petals of a tulip',
+  tulip: 'Four prongs, each rising from an open petal; the petals cross low down like a tulip',
   'three-stone': 'A side stone either side of the centre, in one joined setting',
 };
 const BAND_TEXT: Record<string, string> = {

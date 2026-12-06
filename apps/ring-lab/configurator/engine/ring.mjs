@@ -28,7 +28,7 @@ export const HEADS = {
   'secret-halo':  { label: 'Secret Hidden Halo', prongs: 4, hidden: true, secret: true },
   bezel:          { label: 'Bezel', prongs: 0, bezel: 'full' },
   'secret-bezel': { label: 'Secret Bezel', prongs: 4, bezel: 'secret' },
-  tulip:          { label: 'Tulip', prongs: 6, tulip: true },
+  tulip:          { label: 'Tulip', prongs: 4, tulip: true },
   'three-stone':  { label: 'Three Stone', prongs: 4, sides: true },
 };
 
@@ -101,6 +101,9 @@ const PRONGS = {
   // The point (180), the cleft (0) and the lobes.
   heart: { 4: [180, 0, 62, 298], 6: [180, 0, 40, 320, 112, 248] },
 };
+
+/** How far down the pavilion (0 girdle, 1 culet) a tulip's petals meet their prongs, and a cathedral's rail sits. */
+const TULIP_TOP = 0.1, CATHEDRAL_RAIL = 0.2;
 
 /** A halo's stones: bold on a single halo (a fifth of the centre's width), finer on a double. */
 const haloStone = (head, W, L) => head.double ? clamp(0.15 * Math.min(W, L), 0.9, 1.5) : clamp(0.2 * Math.min(W, L), 1.1, 1.9);
@@ -177,6 +180,10 @@ export function buildRing(input = {}) {
     return [q[0] - n[0] * rp * 0.35, yCollar, q[2] - n[1] * rp * 0.35];
   });
   const lowerRing = head.sides ? outlineLoop(64, 0.45, rp * 0.6, 0).map(onBand) : null;
+  // On a cathedral the arches hold the head, so the prongs run straight from the girdle down to a
+  // small post on the band, a V under the stone.
+  const vBasket = shank.cathedral && !head.hidden && !head.tulip && !head.sides;
+  const vBase = (deg) => beside(deg, 0.9, rp * 0.5, bandTop + 0.2);
   for (const deg of prongDegs) {
     const tip = beside(deg, 0, 0, 0);
     const { n } = outlineAt(deg);
@@ -186,7 +193,11 @@ export function buildRing(input = {}) {
       : [tip[0] * 0.965 + n[0] * rp * 0.42, yGirdle + crownH * 0.5 + rp * 0.3, tip[2] * 0.965 + n[1] * rp * 0.42];
     const path = head.sides
       ? curve([baseOf(deg), prongLine(deg, yCollar), girdleOf(deg), top], { steps: 7 })
-      : curve([baseOf(deg), beside(deg, 0.5, rp * 1.05, yGirdle - depth * 0.5), girdleOf(deg), top], { steps: 7 });
+      : head.tulip
+        ? curve([beside(deg, TULIP_TOP + 0.04, rp * 0.95, yGirdle - depth * (TULIP_TOP + 0.04)), girdleOf(deg), top], { steps: 7 })
+        : vBasket
+          ? curve([vBase(deg), vec.scale(vec.add(vBase(deg), girdleOf(deg)), 0.5), girdleOf(deg), top], { steps: 7 })
+          : curve([baseOf(deg), beside(deg, 0.5, rp * 1.05, yGirdle - depth * 0.5), girdleOf(deg), top], { steps: 7 });
     const taper = (t) => (head.claw && t > 0.8 ? 1 - ((t - 0.8) / 0.2) * 0.65 : 1);
     wire(headMesh, path, { radius: (t) => prongK * taper(t) * rp * (0.92 + 0.12 * Math.sin(Math.PI * Math.min(t * 1.4, 1)) - 0.06 * t), sides: 20 });
   }
@@ -195,37 +206,32 @@ export function buildRing(input = {}) {
     wire(headMesh, lowerRing, { radius: ringT / 2, section: [ringW / ringT, 1], up: [0, 1, 0], closed: true, sides: 20, power: 4 });
   } else if (head.prongs) {
     // Basket: a rail round the pavilion joining the prongs (a tulip's petals do that), and a ring
-    // at the bottom on the band.
-    if (!head.tulip) wire(headMesh, outlineLoop(72, 0.5, rp * 1.1, yGirdle - depth * 0.5), { radius: rp * 0.72, closed: true, sides: 16 });
-    wire(headMesh, outlineLoop(48, 0.72, rp * 0.6, bandTop + 0.25), { radius: rp * 0.85, closed: true, sides: 16 });
+    // at the bottom on the band. On a cathedral the rail sits just under the girdle, where the
+    // arches meet it, and below it the prongs close in a V, as the stores show it.
+    const fRail = shank.cathedral && !head.hidden ? CATHEDRAL_RAIL : 0.5;
+    if (!head.tulip) wire(headMesh, outlineLoop(72, fRail, rp * (fRail < 0.5 ? 0.95 : 1.1), yGirdle - depth * fRail), { radius: rp * 0.72, closed: true, sides: 16 });
+    wire(headMesh, vBasket ? outlineLoop(48, 0.9, rp * 0.5, bandTop + 0.2) : outlineLoop(48, 0.72, rp * 0.6, bandTop + 0.25), { radius: rp * 0.85, closed: true, sides: 16 });
   }
   if (head.tulip) {
-    // Petals, as on the stores' tulip settings: each prong is the tip of a broad, pointed petal
-    // that rises from the base, swells out round the pavilion like a tulip's cup and narrows to
-    // the prong at the girdle. Side by side the petals overlap at their widest, so the cup is
-    // closed from the side, with a V between each pair of tips.
-    const n = prongDegs.length;
-    const yb = bandTop + 0.25, yt = yGirdle - 0.05;
-    const half = 180 / n;
-    for (const deg of prongDegs) {
-      const rows = 28, across = 13;
-      // Up the petal (t: 0 at the base, 1 at the tip) and across it (s: −1 to 1).
-      const centre = (t, s) => {
-        const y = yb + (yt - yb) * t;
-        const f = 0.72 * (1 - t) ** 1.15;                              // in from the girdle
-        const out = rp * (0.5 + 0.45 * t + 0.6 * Math.sin(Math.PI * t) ** 1.3);       // the swell
-        const span = half * 1.14 * Math.sin(Math.PI * Math.min(t ** 1.25 * 1.02, 1)) ** 0.7;
-        return { y, f, out, a: deg + s * span };
-      };
-      const thick = (t, s) => 0.21 * Math.sin(Math.PI * Math.min(t * 1.02, 1)) ** 0.3 * (1 - s * s) ** 0.35;
-      solid(headMesh, () => grid(headMesh, rows + 1, across * 2, (i, j) => {
-        const t = i / rows;
-        // Round the petal's edge: across the outer face, then back across the inner one.
-        const side = j < across ? 1 : -1;
-        const s = j < across ? -1 + (2 * j) / (across - 1) : 1 - (2 * (j - across)) / (across - 1);
-        const c = centre(t, s);
-        return beside(c.a, c.f, c.out + side * thick(t, s), c.y);
-      }, { wrapCols: true }));
+    // Petals drawn in wire, as on the stores' tulip settings: each prong grows from the tip of a
+    // narrow, almond-shaped petal, open in the middle so the stone shows through. Below the petal its
+    // two wires cross and run on down to the basket's ring between the prongs, where they meet the
+    // wires of the petals either side, so low down the petals interlace.
+    const spacing = 360 / prongDegs.length;
+    const yTop = yGirdle - depth * TULIP_TOP, yBase = bandTop + 0.25, steps = 56, tCross = 0.3;
+    const swing = (t) => t >= tCross
+      ? spacing * 0.23 * Math.sin(Math.PI * ((t - tCross) / (1 - tCross)) ** 1.05) ** 0.85
+      : -(spacing / 2) * ((tCross - t) / tCross) ** 1.3;
+    for (const deg of prongDegs) for (const side of [-1, 1]) {
+      const path = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const y = yBase + (yTop - yBase) * t;
+        const f = Math.min(0.72, (yGirdle - y) / depth);
+        const out = rp * (0.6 + 0.35 * Math.min(t * 4, 1) + 0.3 * Math.sin(Math.PI * t));
+        path.push(beside(deg + side * swing(t), f, out, y));
+      }
+      wire(headMesh, path, { radius: rp * 0.68, sides: 14 });
     }
   }
   if (head.bezel === 'full') {
@@ -244,6 +250,12 @@ export function buildRing(input = {}) {
   }
   const accent = cut('round-accent');
   const accentCrown = accent.top;
+  // Where a cathedral's arches meet the head (f down the pavilion, out from it, at height y): the
+  // rail under the girdle, or under the halo or bezel that stands out round the stone.
+  let archSeat = head.tulip || head.hidden
+    ? { f: head.tulip ? 0.6 : 0.5, out: rp * 1.15, y: yGirdle - depth * (head.tulip ? 0.6 : 0.5) }
+    : { f: CATHEDRAL_RAIL, out: rp * 0.95, y: yGirdle - depth * CATHEDRAL_RAIL };
+  if (head.bezel === 'full') archSeat = { f: 0, out: 0.16, y: yGirdle - 0.95 };
   if (head.halo) {
     // A ring of small stones tight round the centre stone, their tables level with its girdle.
     // The centre's prongs rise through small gaps in the ring, as on a real halo. A single halo
@@ -260,6 +272,7 @@ export function buildRing(input = {}) {
       : superellipse(0.07 * dh, -0.45 * dh, 0.57 * dh, 0.41 * dh, 3.4, 32);
     loop(headMesh, evenly(path, 240).points, frame);
     loopBeads(headMesh, placed.points, dh, yH + 0.1 * dh, placed.gapAfter, path);
+    archSeat = { f: 0, out: offset, y: yH - (head.double ? 0.8 : 0.86) * dh + 0.05 };
     if (head.double) {
       // A second ring of small stones round the first, a little lower.
       const offset2 = offset + dh * 0.98 + 0.06, yH2 = yH - 0.12;
@@ -268,6 +281,7 @@ export function buildRing(input = {}) {
       placeLoopStones(outer.points, outer.sizes, 6, stones.accent, path2);
       loop(headMesh, evenly(path2, 240).points, superellipse(0.02 * dh, -0.44 * dh, 0.5 * dh, 0.36 * dh, 3, 28));
       loopBeads(headMesh, outer.points, dh, yH2 + 0.1 * dh, outer.gapAfter, path2);
+      archSeat = { f: 0, out: offset2, y: yH2 - 0.8 * dh + 0.05 };
     }
   }
   if (head.hidden) {
@@ -480,13 +494,25 @@ export function buildRing(input = {}) {
   const headHalf = Math.max(0.36 * W + rp * 1.6, head.halo ? (head.double ? 0.32 : 0.2) * W : 0, sideFoot) + 0.25;   // head's footprint on the band (along x)
   const phiHead = Math.asin(clamp(headHalf / (R + tTop), 0, 0.95));
   const channel = shank.channel ? channelPlaces(R, shank, phiHead) : null;
-  // Cathedral: the shoulders themselves sweep up in an arch to the basket beside the stone (with
-  // side stones, to the side baskets), solid from the finger up, as the classic cathedral is.
-  const cathedral = shank.cathedral ? cathedralShoulders(R, shank, phiHead, sideRail ?? { x: 0.27 * W + rp * 1.1, y: yGirdle - depth * 0.5 }) : null;
   if (shank.strands) strandsShank(shankMesh, R, shank, bandGap);
-  else plainShank(shankMesh, R, shank, { phiHead, channel, gap: bandGap, bridge, cathedral });
+  else plainShank(shankMesh, R, shank, { phiHead, channel, gap: bandGap, bridge });
   let paveFrom = phiHead;
-  if (cathedral) paveFrom = cathedralPave(shankMesh, R, shank, cathedral, shank.pave ? stones.accent : null);
+  if (shank.cathedral) {
+    // Cathedral: the shoulders rise off the band and sweep up in a slim arch to the head (with side
+    // stones, to the side baskets), leaving a small open window between arch, band and basket.
+    // The arch must clear the stone: `inner` is how far the pavilion reaches across at its height.
+    const half = shank.w[1] / 2;
+    const reach = (f, out, y) => {
+      let x = 0;
+      for (let d = 0; d < 360; d += 0.5) { const q = beside(d, f, out, y); if (Math.abs(q[2]) <= half) x = Math.max(x, Math.abs(q[0])); }
+      return x;
+    };
+    const { f, out, y } = archSeat;
+    const rail = sideRail
+      ? { ...sideRail, inner: 0 }
+      : { x: reach(f, out, y), y, inner: reach(clamp((yGirdle - y) / depth, 0, 1), 0, y) };
+    paveFrom = cathedralArms(shankMesh, R, shank, phiHead, rail, shank.pave ? stones.accent : null);
+  }
   if (shank.pave) paveRows(shankMesh, R, shank, paveFrom, stones.accent);
   if (channel) channelRow(channel, stones.channel);
 
@@ -636,14 +662,13 @@ function shankShape(shank, phi) {
   return { w, t, a };
 }
 
-function plainShank(m, R, shank, { phiHead, channel, gap = 0, bridge = null, cathedral = null }) {
+function plainShank(m, R, shank, { phiHead, channel, gap = 0, bridge = null }) {
   const count = channel ? 112 : 48;
   const outerPow = shank.knife ? 2 : 2.4, innerPow = 5;
   const pave = shank.pave;
   const pitch = pave ? pave.d + 0.1 : 1;
   const profile = (phi) => {
-    let { w, t, a } = shankShape(shank, phi);
-    if (cathedral) ({ w, t } = cathedral.at(a, w, t));
+    const { w, t, a } = shankShape(shank, phi);
     // Channel: a groove along the top where the stones sit, its walls the rails that hold them.
     const groove = channel ? channel.depthAt(a) : 0;
     const pts = [];
@@ -678,7 +703,7 @@ function plainShank(m, R, shank, { phiHead, channel, gap = 0, bridge = null, cat
     }
     return pts;
   };
-  const segments = shank.flutes ? 576 : shank.notch || channel || cathedral ? 512 : 256;
+  const segments = shank.flutes ? 576 : shank.notch || channel ? 512 : 256;
   band(m, { r: R, segments, profile, arc: gap > 0 ? [gap, 2 * Math.PI - gap] : null });
   if (bridge && gap > bridge.from + 0.01) {
     // Under a three-stone head (as in the CAD) the band runs on to the basket's lower ring as a
@@ -839,53 +864,51 @@ function channelRow({ R, shank, d, phis, crown }, out) {
 }
 
 /**
- * Cathedral shoulders, as the classic cathedral has them: from about 45° beyond the head the band
- * grows taller, slowly and then steeply, until its top meets the basket's rail beside the stone,
- * solid from the finger up; the band narrows a little on the way. Under the stone, inside the
- * basket, it drops back to the band. `at(a, w, t)` gives the band's width and thickness at angle a
- * from the top.
+ * Cathedral arches, as the stores show them: on each side the shoulder rises off the band about
+ * 45° from the top, then sweeps up, steeper and steeper, into the head beside the stone, where it
+ * meets the rail under the girdle (or the halo's frame, or the side basket). Between arch, band and
+ * basket a small window stays open. Returns the band angle beyond which pavé on the band can start.
  */
-function cathedralShoulders(R, shank, phiHead, rail) {
-  const aStart = phiHead + 44 * DEG;
-  const base = shankShape(shank, aStart);
-  const r0 = R + base.t;
-  const aEnd = Math.atan2(rail.x, rail.y), r1 = Math.hypot(rail.x, rail.y) + 0.1;
-  // How far up the arch a point is: 0 where it leaves the band, 1 at the rail.
-  const up = (a) => clamp((aStart - a) / (aStart - aEnd), 0, 1);
-  return {
-    aStart, aEnd, r0, r1, up,
-    /** The shoulder's top, its distance from the ring's centre, at angle a. */
-    top: (a) => r0 + (r1 - r0) * up(a) ** 1.75,
-    at(a, w, t) {
-      if (a >= aStart) return { w, t };
-      const u = up(a);
-      // Inside the basket (under the stone) the shoulder ends and the band carries on below.
-      const end = smooth(aEnd * 0.72, aEnd, a);
-      const top = r0 + (r1 - r0) * u ** 1.75;
-      return { w: w * (1 - 0.2 * u), t: t + (top - R - t) * end };
-    },
+function cathedralArms(m, R, shank, phiHead, rail, paveOut) {
+  const phiStart = phiHead + 46 * DEG;
+  const base = shankShape(shank, phiStart);
+  const r0 = R + base.t * 0.45;
+  // The arch: as wide as the band where it leaves it, a quarter narrower at the head; a little
+  // thinner than the band.
+  const ratio = (base.t * 0.85) / base.w;
+  const halfWidth = (u) => (base.w / 2) * (1 - 0.25 * u);
+  const x1 = Math.max(rail.x, rail.inner + halfWidth(1) * ratio + 0.05);
+  const phiEnd = Math.atan2(x1, rail.y), r1 = Math.hypot(x1, rail.y);
+  // Along the band at first, the angle closing in early and the arch rising late, so it finishes
+  // almost straight up beside the stone.
+  const at = (u) => {
+    const phi = phiStart + (phiEnd - phiStart) * (1 - (1 - u) ** 1.6);
+    return { phi, r: r0 + (r1 - r0) * u ** 2.2 };
   };
-}
-
-/**
- * Pavé up the top of each cathedral shoulder (Cathedral Pavé). Returns the band angle beyond
- * which pavé on the band can start.
- */
-function cathedralPave(m, R, shank, c, paveOut) {
-  if (paveOut) {
-    const d = shank.pave.d, N = 96;
-    for (const side of [1, -1]) {
-      // The ridge along the top of the shoulder, from where it leaves the band to the basket.
-      const path = [];
-      for (let i = 0; i <= N; i++) {
-        const a = c.aStart + (c.aEnd - c.aStart) * (i / N);
-        const r = c.top(a);
-        path.push([side * r * Math.sin(a), r * Math.cos(a), 0]);
-      }
+  // Where the arch's top first stands above the band: pavé on the band stops there, and on the
+  // arch starts there.
+  let uRise = 0;
+  while (uRise < 1) {
+    const { phi, r } = at(uRise);
+    if (r + halfWidth(uRise) * ratio > R + shankShape(shank, phi).t + 0.02) break;
+    uRise += 0.005;
+  }
+  const N = 96;
+  for (const side of [1, -1]) {
+    const path = [];
+    for (let i = 0; i <= N; i++) {
+      const { phi, r } = at(i / N);
+      path.push([side * r * Math.sin(phi), r * Math.cos(phi), 0]);
+    }
+    wire(m, path, { radius: halfWidth, sides: 24, section: [ratio, 1], up: [0, 0, 1], power: 2.6 });
+    if (paveOut) {
+      // Pavé up the top of the arch, from where it leaves the band to just short of the head.
+      const d = shank.pave.d;
       const cum = [0];
       for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + vec.len(vec.sub(path[i], path[i - 1])));
       const total = cum[cum.length - 1];
-      for (let s = d / 2 + 0.05; s < total * 0.84; s += d + 0.1) {
+      const from = cum[Math.round(uRise * N)];
+      for (let s = from + d / 2; s < total * 0.88; s += d + 0.1) {
         let k = 0;
         while (cum[k + 1] < s) k++;
         const f = (s - cum[k]) / (cum[k + 1] - cum[k]);
@@ -893,13 +916,14 @@ function cathedralPave(m, R, shank, c, paveOut) {
         const T = vec.unit(vec.sub(path[k + 1], path[k]));
         let n = vec.unit([-T[1], T[0], 0]);
         if (vec.dot(n, P) < 0) n = vec.scale(n, -1);
+        const surface = vec.add(P, vec.scale(n, halfWidth((k + f) / N) * ratio));
         const x = T, y = n, z = vec.cross(x, y);
-        paveOut.push(matrix(x, y, z, d, vec.sub(P, vec.scale(n, d * 0.03))));
-        for (const e of [-1, 1]) bead(m, vec.add(vec.add(P, vec.scale(T, (d + 0.1) / 2)), [0, 0, e * (d / 2 + 0.02)]), d * 0.15, 6);
+        paveOut.push(matrix(x, y, z, d, vec.sub(surface, vec.scale(n, d * 0.03))));
+        for (const e of [-1, 1]) bead(m, vec.add(vec.add(surface, vec.scale(T, (d + 0.1) / 2)), [0, 0, e * (d / 2 + 0.02)]), d * 0.15, 6);
       }
     }
   }
-  return c.aStart + 0.02;
+  return at(uRise).phi;
 }
 
 export { HEADS as RING_HEADS, SHANKS as RING_SHANKS, METALS };

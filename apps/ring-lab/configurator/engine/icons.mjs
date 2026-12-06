@@ -42,23 +42,25 @@ export const caratIcon = (shape, carat, largest = 3) => shapeIcon(shape, 30 * Ma
 // Side view of a stone: girdle at y 17, table at 12, culet at 29.
 const STONE = '<path d="M8 17L13 12H27L32 17L20 29Z"/><path d="M8 17H32" stroke-width="0.7"/>';
 const prongs = (xs) => xs.map(([x0, x1]) => `<path d="M${x0} 34C${x0} 26 ${x1} 22 ${x1} 13"/>`).join('');
+// Prongs drawn together into one stem on the band (every prong head but the tulip and three stone).
+const STEM = '<path d="M16 34H24"/>';
+const stem = (tops) => tops.map((x1) => { const x0 = 20 + Math.max(-1, Math.min(1, (x1 - 20) / 10)); return `<path d="M${x0} 34C${x0} 27 ${x1} 22 ${x1} 13"/>`; }).join('') + STEM;
 const dots = (pts, r = 1.6) => pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
 
 export const HEAD_ICONS = {
-  // Prongs drawn together into one stem on the band.
-  'four-prong': svg(STONE + '<path d="M19 34C19 28 9 22 9 13M21 34C21 28 31 22 31 13M19.4 34C19.4 26 15 20 15 13M20.6 34C20.6 26 25 20 25 13"/><path d="M16 34H24"/>'),
-  'six-prong': svg(STONE + prongs([[15, 9], [25, 31], [20, 20]]) + '<path d="M13 34H27"/>'),
-  halo: svg(STONE + prongs([[15, 10], [25, 30]]) + dots([[5, 17], [35, 17]], 2) + '<path d="M13 34H27"/>'),
-  'hidden-halo': svg(STONE + prongs([[15, 9], [25, 31]]) + dots([[12, 20.5], [16, 21], [20, 21.3], [24, 21], [28, 20.5]], 1.3) + '<path d="M13 34H27"/>'),
+  'four-prong': svg(STONE + '<path d="M19 34C19 28 9 22 9 13M21 34C21 28 31 22 31 13M19.4 34C19.4 26 15 20 15 13M20.6 34C20.6 26 25 20 25 13"/>' + STEM),
+  'six-prong': svg(STONE + stem([9, 31, 20])),
+  halo: svg(STONE + stem([10, 30]) + dots([[5, 17], [35, 17]], 2)),
+  'hidden-halo': svg(STONE + stem([9, 31]) + dots([[12, 20.5], [16, 21], [20, 21.3], [24, 21], [28, 20.5]], 1.3)),
   // A collar of small stones round the head's foot.
   'secret-halo': svg(STONE + '<path d="M13 30L9 13M27 30L31 13M16 30L15 13M24 30L25 13"/><path d="M12 30H28M12 35H28"/>' + dots([[14, 32.5], [18, 32.5], [22, 32.5], [26, 32.5]], 1.2)),
   bezel: svg('<path d="M10 16L14 12H26L30 16L20 27Z"/><path d="M7 14H33V19H7Z"/><path d="M12 19L16 34H24L28 19"/>'),
-  'secret-bezel': svg(STONE + prongs([[15, 9], [25, 31]]) + '<path d="M10 19H30" stroke-width="2.2"/><path d="M13 34H27"/>'),
+  'secret-bezel': svg(STONE + stem([9, 31]) + '<path d="M10 19H30" stroke-width="2.2"/>'),
   'three-stone': svg('<path d="M12 18L15 15H25L28 18L20 28Z"/><path d="M3 21L5 19H10L12 21L7.5 27Z"/><path d="M28 21L30 19H35L37 21L32.5 27Z"/><path d="M15 34C15 28 13 24 13 16M25 34C25 28 27 24 27 16"/><path d="M13 34H27"/>'),
-  compass: svg(STONE + '<path d="M20 34V22M9 17C9 24 13 30 13 34M31 17C31 24 27 30 27 34"/><circle cx="20" cy="11" r="1.4"/>' + '<path d="M13 34H27"/>'),
-  'double-prong': svg(STONE + prongs([[14, 8], [16, 10.5], [24, 29.5], [26, 32]]) + '<path d="M13 34H27"/>'),
-  'claw-prong': svg(STONE + '<path d="M15 34C15 26 9 22 10 12L12.5 13.5M25 34C25 26 31 22 30 12L27.5 13.5"/>' + '<path d="M13 34H27"/>'),
-  'double-halo': svg(STONE + prongs([[15, 10], [25, 30]]) + dots([[5, 17], [35, 17]], 1.8) + dots([[1.5, 18.5], [38.5, 18.5]], 1.4) + '<path d="M13 34H27"/>'),
+  compass: svg(STONE + '<path d="M20 34V22M9 17C9 25 19 28 19 34M31 17C31 25 21 28 21 34"/><circle cx="20" cy="11" r="1.4"/>' + STEM),
+  'double-prong': svg(STONE + stem([8, 10.5, 29.5, 32])),
+  'claw-prong': svg(STONE + '<path d="M19 34C19 27 9 22 10 12L12.5 13.5M21 34C21 27 31 22 30 12L27.5 13.5"/>' + STEM),
+  'double-halo': svg(STONE + stem([10, 30]) + dots([[5, 17], [35, 17]], 1.8) + dots([[1.5, 18.5], [38.5, 18.5]], 1.4)),
   tulip: svg(STONE + prongs([[15, 9], [25, 31]]) + '<path d="M10 17C12 30 18 30 20 22C22 30 28 30 30 17"/><path d="M13 34H27"/>'),
 };
 

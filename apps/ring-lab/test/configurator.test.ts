@@ -210,10 +210,14 @@ describe('ring builder', () => {
     }
   }, 30_000);
 
-  it('draws a four-prong head together into one stem on the band, with no basket ring', () => {
+  it('draws every prong head together into one stem on the band, with no basket ring', () => {
     const R = usToDiameter(6) / 2;
-    for (const shape of Object.keys(SHAPES)) {
-      const r = buildRing({ head: 'four-prong', shank: 'classic', shape });
+    // All but the tulip (its petals), three stone (as the CAD has it) and the secret halo, whose
+    // collar of stones stands on the band.
+    const heads = Object.keys(HEADS).filter((h) => HEADS[h].prongs && !['tulip', 'three-stone', 'secret-halo'].includes(h));
+    expect(heads.length).toBe(9);
+    for (const head of heads) for (const shape of Object.keys(SHAPES)) {
+      const r = buildRing({ head, shank: 'classic', shape });
       const c = r.stones.find((s: { role: string }) => s.role === 'centre').matrices[0];
       const W = Math.hypot(c[0], c[1], c[2]), depth = -cut(shape).bottom * W;
       const culet = c[13] - depth, bandTop = R + SHANKS.classic.t[1];
@@ -223,7 +227,7 @@ describe('ring builder', () => {
       for (let i = 0; i < P.length; i += 3) {
         if (P[i + 1] > bandTop + 0.5 && P[i + 1] < culet - 0.3) widest = Math.max(widest, Math.hypot(P[i], P[i + 2]));
       }
-      expect(widest, shape).toBeLessThan(0.3 * W);
+      expect(widest, `${head}/${shape}`).toBeLessThan(0.3 * W);
     }
     // Under cathedral arches it keeps its V basket, which the arches meet.
     expect(buildRing({ head: 'four-prong', shank: 'cathedral' }).specs.metal.grams).toBeGreaterThan(2);

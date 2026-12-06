@@ -20,15 +20,13 @@ export const HEADS = {
   halo:           { label: 'Halo', prongs: 4, halo: true },
   'six-prong':    { label: '6 Prong', prongs: 6 },
   compass:        { label: 'Compass', prongs: 4, compass: true },
-  // Four prongs that sweep down past the pavilion and draw together into one slim stem on the
-  // band, a fine rail hidden just under the girdle (as the stores' solitaires show it).
-  'four-prong':   { label: '4 Prong', prongs: 4, peg: true },
+  'four-prong':   { label: '4 Prong', prongs: 4 },
   'double-prong': { label: 'Double Prong', prongs: 4, pairs: true },
   'claw-prong':   { label: 'Claw', prongs: 4, claw: true },
   'hidden-halo':  { label: 'Hidden Halo', prongs: 4, hidden: true },
   'double-halo':  { label: 'Double Halo', prongs: 4, halo: true, double: true },
   // The four-prong head with a collar of small stones round its foot, just above the band.
-  'secret-halo':  { label: 'Secret Halo', prongs: 4, peg: true, collar: true },
+  'secret-halo':  { label: 'Secret Halo', prongs: 4, collar: true },
   bezel:          { label: 'Bezel', prongs: 0, bezel: 'full' },
   'secret-bezel': { label: 'Secret Bezel', prongs: 4, bezel: 'secret' },
   tulip:          { label: 'Tulip', prongs: 4, tulip: true },
@@ -119,9 +117,12 @@ export function buildRing(input = {}) {
   const head = HEADS[o.head], shank = SHANKS[o.shank];
   if (!head) throw new Error(`unknown head ${o.head}`);
   if (!shank) throw new Error(`unknown shank ${o.shank}`);
-  // A peg head (prongs drawn into one stem); under cathedral arches a plain four-prong keeps its
-  // V basket, which the arches meet.
-  const peg = !!head.peg && (head.collar || !shank.cathedral);
+  // Every prong head is made as the stores' solitaires are: the prongs sweep down past the
+  // pavilion and draw together into one slim stem on the band, with a fine rail just under the
+  // girdle and no basket below it. Not the tulip (its petals are the setting) or three stone (made
+  // as in the jeweller's CAD); under cathedral arches the prongs close in a V that the arches meet
+  // (a secret halo's collar stands on the band there too).
+  const peg = !!head.prongs && !head.tulip && !head.sides && (head.collar || !shank.cathedral);
 
   const R = usToDiameter(o.size) / 2;
   const centre = cut(o.shape);
@@ -191,7 +192,7 @@ export function buildRing(input = {}) {
   const lowerRing = head.sides ? outlineLoop(64, 0.45, rp * 0.6, 0).map(onBand) : null;
   // On a cathedral the arches hold the head, so the prongs run straight from the girdle down to a
   // small post on the band, a V under the stone.
-  const vBasket = shank.cathedral && !head.hidden && !head.tulip && !head.sides;
+  const vBasket = shank.cathedral && !peg && !head.tulip && !head.sides;
   const vBase = (deg) => beside(deg, 0.9, rp * 0.5, bandTop + 0.2);
   // Peg head: the prongs run down beside the pavilion and, below the culet, draw together into a
   // stem on the band (on a secret halo they stand on the collar's top instead).
@@ -230,15 +231,16 @@ export function buildRing(input = {}) {
     wire(headMesh, collarLoop(96), { radius: collarHalf, section: [Math.min(1, (rp * 0.45) / collarHalf), 1], up: [0, 1, 0], closed: true, sides: 20, power: 4 });
     wire(headMesh, lowerRing, { radius: ringT / 2, section: [ringW / ringT, 1], up: [0, 1, 0], closed: true, sides: 20, power: 4 });
   } else if (peg) {
-    // A fine rail tucked just under the girdle joins the prongs; below it the head stays open.
+    // A fine rail tucked just under the girdle joins the prongs; below it the head stays open. A
+    // hidden halo's collar and a secret bezel's rim sit there and do the same.
     const fPeg = shank.cathedral ? CATHEDRAL_RAIL : 0.14;
-    wire(headMesh, outlineLoop(72, fPeg, rp * 0.85, yGirdle - depth * fPeg), { radius: rp * 0.5, closed: true, sides: 14 });
+    if (!head.hidden && head.bezel !== 'secret') wire(headMesh, outlineLoop(72, fPeg, rp * 0.85, yGirdle - depth * fPeg), { radius: rp * 0.5, closed: true, sides: 14 });
     // The stem flares a little into the band, as cast.
     if (!head.collar) wire(headMesh, [[0, bandTop - 0.35, 0], [0, bandTop + 0.55, 0]], { radius: (t) => rp * (1.25 + 1.1 * (1 - smooth(0, 0.8, t))), sides: 24 });
   } else if (head.prongs) {
-    // Basket: a rail round the pavilion joining the prongs (a tulip's petals do that), and a ring
-    // at the bottom on the band. On a cathedral the rail sits just under the girdle, where the
-    // arches meet it, and below it the prongs close in a V, as the stores show it.
+    // The tulip: a ring on the band where its petals meet. Under cathedral arches: a rail just
+    // under the girdle where the arches meet it (halfway down on a hidden halo, whose stones sit
+    // there), and below it the prongs close in a V on a small post, as the stores show it.
     const fRail = shank.cathedral && !head.hidden ? CATHEDRAL_RAIL : 0.5;
     if (!head.tulip) wire(headMesh, outlineLoop(72, fRail, rp * (fRail < 0.5 ? 0.95 : 1.1), yGirdle - depth * fRail), { radius: rp * 0.72, closed: true, sides: 16 });
     wire(headMesh, vBasket ? outlineLoop(48, 0.9, rp * 0.5, bandTop + 0.2) : outlineLoop(48, 0.72, rp * 0.6, bandTop + 0.25), { radius: rp * 0.85, closed: true, sides: 16 });

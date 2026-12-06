@@ -19,9 +19,11 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
   three-stone rings add baguette, tapered baguette, trillion and half moon (`SIDE_SHAPES`). Accent
   stones use a simpler cut with 33 facets, since they are a few pixels across.
 - **Ring parts** (`engine/ring.mjs`, `engine/geometry.mjs`): heads are prongs swept along curves
-  round the stone's outline, with basket rails; the default four-prong head has no basket: its
-  prongs sweep down past the pavilion and draw together into one slim stem on the band, with a
-  fine rail hidden under the girdle; halos of bold stones (about a fifth of the centre
+  round the stone's outline. Every prong head (4 and 6 prong, compass, double prong, claw, the
+  halos, secret bezel) has no basket: its prongs sweep down past the pavilion and draw together
+  into one slim stem on the band, with a fine rail hidden under the girdle (a hidden halo's collar
+  or a secret bezel's rim does that job); only the tulip and three stone keep their own bases, and
+  under cathedral arches the prongs close in a V; halos of bold stones (about a fifth of the centre
   stone's width, 16 round a 1 ct round) set tight round the centre stone, filled all the way round,
   with the centre's prongs rising through gaps between them; a secret halo (a collar of small
   stones round the head's foot, facing out, just above the band, the prongs standing on it); a hidden

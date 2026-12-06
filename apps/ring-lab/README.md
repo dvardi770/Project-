@@ -19,10 +19,16 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
   three-stone rings add baguette, tapered baguette, trillion and half moon (`SIDE_SHAPES`). Accent
   stones use a simpler cut with 33 facets, since they are a few pixels across.
 - **Ring parts** (`engine/ring.mjs`, `engine/geometry.mjs`): heads are prongs swept along curves
-  round the stone's outline, with basket rails; halos of bold stones (about a fifth of the centre
-  stone's width, 16 round a 1 ct round) set tight round the centre stone, filled all the way round,
-  with the centre's prongs rising through gaps between them; hidden and secret halos under the
-  girdle, out of sight from above (where a pear, marquise or heart narrows to a point, the stones
+  round the stone's outline. Every prong head (4 and 6 prong, compass, double prong, claw, the
+  halos, secret bezel) has no basket: its prongs sweep down past the pavilion and draw together
+  into one slim stem on the band, with a fine rail hidden under the girdle (a hidden halo's collar
+  or a bezel's rim does that job); a bezel's rim stands on four such arms. Only the tulip and three
+  stone keep their own bases, and under cathedral arches the prongs (or a bezel's arms) close in a
+  V. Halos of bold stones (about a fifth of the centre stone's width, 16 round a 1 ct round; both
+  rings of a double halo) set tight round the centre stone, filled all the way round, with the
+  centre's prongs rising through gaps between them; a secret halo (a small ring of stones round the
+  stem's foot, facing out, resting on the band, the prongs diving inside it into the stem); a hidden
+  halo under the girdle, out of sight from above (where a pear, marquise or heart narrows to a point, the stones
   stop short of it); bezels; and the tulip, four prongs each rising from an open wire petal, the
   petals crossing low down between the prongs. Three-stone heads are made as in a jeweller's CAD (a 10.3 mm
   round with tapered baguettes): one setting, not three baskets. The centre's flat lower ring lies
@@ -37,8 +43,10 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
   default to the CAD's proportions and are never wider than three quarters of the centre stone
   or longer than nine tenths of it.
   Shanks are cross-sections swept round the finger (tapering,
-  comfort fit, flutes, French and U-pavé scallops), twisted or braided wires, and rows of pavé
-  (beads over the stones' edges, shared between rows) or eight-stone settings. Cathedral shoulders
+  comfort fit, flutes, French and U-pavé, whose V or U cuts run through the band's sides under
+  each stone, leaving split claws between them), twisted or braided wires, rows of pavé (beads
+  over the stones' edges, shared between rows), and the eight-stone band: eight stones set flush in
+  round seats with a bright-cut bevel, spread evenly (40° apart, the head making the ninth step). Cathedral shoulders
   are slim arches that leave the band and rise to a rail just under the girdle, with an open window
   under each; on prong heads the prongs run down to a V basket. Channel stones sit in a
   groove cut along the band, tables just below the walls that hold them (bands too). Every combination builds in 20–100 ms. Metal

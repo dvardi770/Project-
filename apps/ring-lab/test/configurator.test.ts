@@ -165,6 +165,13 @@ describe('ring builder', () => {
     // Sixteen 1.25 mm stones round a 1 ct round.
     const round = buildRing({ head: 'halo', shank: 'classic' });
     expect(round.specs.accents.count).toBe(16);
+    // A double halo's two rings are as bold.
+    for (const shape of ['round', 'oval', 'emerald', 'pear']) {
+      const double = buildRing({ head: 'double-halo', shank: 'classic', shape });
+      for (const m of double.stones.find((s: { role: string }) => s.role === 'accent').matrices as number[][]) {
+        expect(Math.hypot(m[0], m[1], m[2]), shape).toBeGreaterThan(0.95);
+      }
+    }
   });
 
   it('hides a hidden halo under the centre stone: from above nothing shows past its girdle', () => {
@@ -193,7 +200,7 @@ describe('ring builder', () => {
       };
       // Only the prongs stand outside the girdle, where a plain four-prong head's do.
       const prongs = [...showing('four-prong').where];
-      for (const head of ['hidden-halo', 'secret-halo']) {
+      for (const head of ['hidden-halo']) {
         const { r, girdle, where } = showing(head);
         for (const a of where) expect(prongs.some((b) => Math.abs(((a - b + 540) % 360) - 180) <= 2), `${head}/${shape} at ${a}°`).toBe(true);
         const accent = r.stones.find((s: { role: string }) => s.role === 'accent');
@@ -209,6 +216,69 @@ describe('ring builder', () => {
       }
     }
   }, 30_000);
+
+  it('draws every prong head together into one stem on the band, with no basket ring', () => {
+    const R = usToDiameter(6) / 2;
+    // All but the tulip (its petals), three stone (as the CAD has it) and the secret halo, whose
+    // ring of stones stands on the band round the stem; a bezel's rim stands on four such arms.
+    const heads = Object.keys(HEADS).filter((h) => (HEADS[h].prongs || HEADS[h].bezel === 'full') && !['tulip', 'three-stone', 'secret-halo'].includes(h));
+    expect(heads.length).toBe(10);
+    for (const head of heads) for (const shape of Object.keys(SHAPES)) {
+      const r = buildRing({ head, shank: 'classic', shape });
+      const c = r.stones.find((s: { role: string }) => s.role === 'centre').matrices[0];
+      const W = Math.hypot(c[0], c[1], c[2]), depth = -cut(shape).bottom * W;
+      const culet = c[13] - depth, bandTop = R + SHANKS.classic.t[1];
+      const P = r.metal.head.positions as Float32Array;
+      // Between the band and the culet all the head's metal stays in a slim stem near the middle.
+      let widest = 0;
+      for (let i = 0; i < P.length; i += 3) {
+        if (P[i + 1] > bandTop + 0.5 && P[i + 1] < culet - 0.3) widest = Math.max(widest, Math.hypot(P[i], P[i + 2]));
+      }
+      expect(widest, `${head}/${shape}`).toBeLessThan(0.3 * W);
+    }
+    // Under cathedral arches it keeps its V basket, which the arches meet.
+    expect(buildRing({ head: 'four-prong', shank: 'cathedral' }).specs.metal.grams).toBeGreaterThan(2);
+  });
+
+  it('sets a secret halo as a small ring of stones round the stem\'s foot, on the band, facing out', () => {
+    const R = usToDiameter(6) / 2, bandTop = R + SHANKS.classic.t[1];
+    for (const shape of Object.keys(SHAPES)) for (const carat of [0.5, 1, 3]) {
+      const r = buildRing({ head: 'secret-halo', shank: 'classic', shape, carat });
+      const c = r.stones.find((s: { role: string }) => s.role === 'centre').matrices[0];
+      const W = Math.hypot(c[0], c[1], c[2]), culet = c[13] - -cut(shape).bottom * W;
+      const accent = r.stones.find((s: { role: string }) => s.role === 'accent');
+      expect(accent.matrices.length, shape).toBeGreaterThan(10);
+      for (const m of accent.matrices as number[][]) {
+        // Below the centre stone, resting on the band, tables turned out sideways.
+        const d = Math.hypot(m[0], m[1], m[2]);
+        expect(m[13], shape).toBeLessThan(culet);
+        expect(m[13], shape).toBeGreaterThan(bandTop);
+        expect(m[13] - d / 2, shape).toBeLessThan(bandTop + 0.05);
+        const up = Math.hypot(m[4], m[5], m[6]);
+        expect(Math.abs(m[5]) / up, shape).toBeLessThan(0.05);
+        // A small ring, round the stem rather than under the stone's edge.
+        expect(Math.hypot(m[12], m[14]), `${shape} ${carat} ct`).toBeLessThan(2.8);
+      }
+    }
+  });
+
+  it('sets the eight-stone band flush, eight stones spread evenly round it', () => {
+    const r = buildRing({ head: 'four-prong', shank: 'eight-stone' });
+    const accent = r.stones.find((s: { role: string }) => s.role === 'accent');
+    expect(accent.matrices.length).toBe(8);
+    const R = usToDiameter(6) / 2;
+    const angles = (accent.matrices as number[][]).map((m) => Math.round((Math.atan2(m[12], m[13]) * 180) / Math.PI)).sort((a, b) => a - b);
+    expect(angles).toEqual([-160, -120, -80, -40, 40, 80, 120, 160]);
+    for (const m of accent.matrices as number[][]) {
+      // The table sits just below the band's top: the stone is sunk into the metal.
+      const d = Math.hypot(m[0], m[1], m[2]);
+      const table = Math.hypot(m[12], m[13]) + cut('round-accent').top * d;
+      const phi = Math.abs(Math.atan2(m[12], m[13]));
+      const t = SHANKS['eight-stone'].t[0] + (SHANKS['eight-stone'].t[1] - SHANKS['eight-stone'].t[0]) * (1 + Math.cos(phi)) / 2;
+      expect(table).toBeLessThan(R + t);
+      expect(table).toBeGreaterThan(R + t - 0.1);
+    }
+  });
 
   it('holds a tulip on four prongs, each rising from a petal, open between the petals', () => {
     expect(HEADS.tulip.prongs).toBe(4);

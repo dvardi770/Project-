@@ -22,11 +22,12 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
   round the stone's outline. Every prong head (4 and 6 prong, compass, double prong, claw, the
   halos, secret bezel) has no basket: its prongs sweep down past the pavilion and draw together
   into one slim stem on the band, with a fine rail hidden under the girdle (a hidden halo's collar
-  or a secret bezel's rim does that job); only the tulip and three stone keep their own bases, and
-  under cathedral arches the prongs close in a V; halos of bold stones (about a fifth of the centre
-  stone's width, 16 round a 1 ct round) set tight round the centre stone, filled all the way round,
-  with the centre's prongs rising through gaps between them; a secret halo (a collar of small
-  stones round the head's foot, facing out, just above the band, the prongs standing on it); a hidden
+  or a bezel's rim does that job); a bezel's rim stands on four such arms. Only the tulip and three
+  stone keep their own bases, and under cathedral arches the prongs (or a bezel's arms) close in a
+  V. Halos of bold stones (about a fifth of the centre stone's width, 16 round a 1 ct round; both
+  rings of a double halo) set tight round the centre stone, filled all the way round, with the
+  centre's prongs rising through gaps between them; a secret halo (a small ring of stones round the
+  stem's foot, facing out, resting on the band, the prongs diving inside it into the stem); a hidden
   halo under the girdle, out of sight from above (where a pear, marquise or heart narrows to a point, the stones
   stop short of it); bezels; and the tulip, four prongs each rising from an open wire petal, the
   petals crossing low down between the prongs. Three-stone heads are made as in a jeweller's CAD (a 10.3 mm

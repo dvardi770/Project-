@@ -165,6 +165,13 @@ describe('ring builder', () => {
     // Sixteen 1.25 mm stones round a 1 ct round.
     const round = buildRing({ head: 'halo', shank: 'classic' });
     expect(round.specs.accents.count).toBe(16);
+    // A double halo's two rings are as bold.
+    for (const shape of ['round', 'oval', 'emerald', 'pear']) {
+      const double = buildRing({ head: 'double-halo', shank: 'classic', shape });
+      for (const m of double.stones.find((s: { role: string }) => s.role === 'accent').matrices as number[][]) {
+        expect(Math.hypot(m[0], m[1], m[2]), shape).toBeGreaterThan(0.95);
+      }
+    }
   });
 
   it('hides a hidden halo under the centre stone: from above nothing shows past its girdle', () => {
@@ -213,9 +220,9 @@ describe('ring builder', () => {
   it('draws every prong head together into one stem on the band, with no basket ring', () => {
     const R = usToDiameter(6) / 2;
     // All but the tulip (its petals), three stone (as the CAD has it) and the secret halo, whose
-    // collar of stones stands on the band.
-    const heads = Object.keys(HEADS).filter((h) => HEADS[h].prongs && !['tulip', 'three-stone', 'secret-halo'].includes(h));
-    expect(heads.length).toBe(9);
+    // ring of stones stands on the band round the stem; a bezel's rim stands on four such arms.
+    const heads = Object.keys(HEADS).filter((h) => (HEADS[h].prongs || HEADS[h].bezel === 'full') && !['tulip', 'three-stone', 'secret-halo'].includes(h));
+    expect(heads.length).toBe(10);
     for (const head of heads) for (const shape of Object.keys(SHAPES)) {
       const r = buildRing({ head, shank: 'classic', shape });
       const c = r.stones.find((s: { role: string }) => s.role === 'centre').matrices[0];
@@ -233,20 +240,24 @@ describe('ring builder', () => {
     expect(buildRing({ head: 'four-prong', shank: 'cathedral' }).specs.metal.grams).toBeGreaterThan(2);
   });
 
-  it('sets a secret halo as a collar of small stones round the head\'s foot, facing out', () => {
-    const R = usToDiameter(6) / 2;
-    for (const shape of Object.keys(SHAPES)) {
-      const r = buildRing({ head: 'secret-halo', shank: 'classic', shape });
+  it('sets a secret halo as a small ring of stones round the stem\'s foot, on the band, facing out', () => {
+    const R = usToDiameter(6) / 2, bandTop = R + SHANKS.classic.t[1];
+    for (const shape of Object.keys(SHAPES)) for (const carat of [0.5, 1, 3]) {
+      const r = buildRing({ head: 'secret-halo', shank: 'classic', shape, carat });
       const c = r.stones.find((s: { role: string }) => s.role === 'centre').matrices[0];
       const W = Math.hypot(c[0], c[1], c[2]), culet = c[13] - -cut(shape).bottom * W;
       const accent = r.stones.find((s: { role: string }) => s.role === 'accent');
       expect(accent.matrices.length, shape).toBeGreaterThan(10);
       for (const m of accent.matrices as number[][]) {
-        // Below the centre stone, just above the band, tables turned out sideways.
+        // Below the centre stone, resting on the band, tables turned out sideways.
+        const d = Math.hypot(m[0], m[1], m[2]);
         expect(m[13], shape).toBeLessThan(culet);
-        expect(m[13], shape).toBeGreaterThan(R + SHANKS.classic.t[1]);
+        expect(m[13], shape).toBeGreaterThan(bandTop);
+        expect(m[13] - d / 2, shape).toBeLessThan(bandTop + 0.05);
         const up = Math.hypot(m[4], m[5], m[6]);
         expect(Math.abs(m[5]) / up, shape).toBeLessThan(0.05);
+        // A small ring, round the stem rather than under the stone's edge.
+        expect(Math.hypot(m[12], m[14]), `${shape} ${carat} ct`).toBeLessThan(2.8);
       }
     }
   });

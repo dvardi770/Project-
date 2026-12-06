@@ -52,9 +52,10 @@ export const HEAD_ICONS = {
   'six-prong': svg(STONE + stem([9, 31, 20])),
   halo: svg(STONE + stem([10, 30]) + dots([[5, 17], [35, 17]], 2)),
   'hidden-halo': svg(STONE + stem([9, 31]) + dots([[12, 20.5], [16, 21], [20, 21.3], [24, 21], [28, 20.5]], 1.3)),
-  // A collar of small stones round the head's foot.
-  'secret-halo': svg(STONE + '<path d="M13 30L9 13M27 30L31 13M16 30L15 13M24 30L25 13"/><path d="M12 30H28M12 35H28"/>' + dots([[14, 32.5], [18, 32.5], [22, 32.5], [26, 32.5]], 1.2)),
-  bezel: svg('<path d="M10 16L14 12H26L30 16L20 27Z"/><path d="M7 14H33V19H7Z"/><path d="M12 19L16 34H24L28 19"/>'),
+  // A small ring of stones round the stem's foot, on the band.
+  'secret-halo': svg(STONE + '<path d="M19 30C19 26 9 22 9 13M21 30C21 26 31 22 31 13"/><path d="M14.5 30H25.5V34H14.5Z"/>' + dots([[17, 32], [20, 32], [23, 32]], 0.9)),
+  // The rim on four arms that draw together into one stem.
+  bezel: svg('<path d="M10 16L14 12H26L30 16L20 27Z"/><path d="M7 14H33V19H7Z"/><path d="M19 34C19 28 11 24 11 19M21 34C21 28 29 24 29 19"/>' + STEM),
   'secret-bezel': svg(STONE + stem([9, 31]) + '<path d="M10 19H30" stroke-width="2.2"/>'),
   'three-stone': svg('<path d="M12 18L15 15H25L28 18L20 28Z"/><path d="M3 21L5 19H10L12 21L7.5 27Z"/><path d="M28 21L30 19H35L37 21L32.5 27Z"/><path d="M15 34C15 28 13 24 13 16M25 34C25 28 27 24 27 16"/><path d="M13 34H27"/>'),
   compass: svg(STONE + '<path d="M20 34V22M9 17C9 25 19 28 19 34M31 17C31 25 21 28 21 34"/><circle cx="20" cy="11" r="1.4"/>' + STEM),

@@ -93,8 +93,11 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
     stalls the turning ring, and it costs nothing afterwards.
   - A contact shadow baked once per design; glow round the brightest sparkles; Khronos PBR Neutral
     tone mapping (made for product colours); 4× multisampling.
-  - The resolution adapts to keep frames near 16 ms, rendering stops when nothing changes or the
-    stage is off screen, and shaders for every cut are compiled in the background.
+  - The resolution adapts to keep frames near 16 ms (`engine/resolution.mjs`): frames that rebuild
+    the design or bake its shading are not counted, it comes back up once frames are on time on a
+    60 Hz screen, and on a sharp screen it stays at one image pixel per point or more. Rendering
+    stops when nothing changes or the stage is off screen, and shaders for every cut are compiled
+    in the background.
   - In the ring builder the view stays where the shopper left it when a choice changes; the band
     builder turns to the inside for the inscription. Engraving is drawn into relief, colour and
     roughness maps on the band's inside.

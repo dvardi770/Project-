@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient, type Tenant } from '@jewelry/db';
 import { convertEternity } from '@jewelry/ring-lab/eternity';
 import { convertedKey, diskStorage, storageKey, type CadStorage } from '@jewelry/shared/cad-storage';
-import { eternityBand, loadRhino } from '../../ring-lab/test/eternity-fixture';
+import { eternityBand, loadRhino } from '../../ring-lab/test/eternity-fixture.mjs';
 import { runEternityStyles } from '../src/jobs/eternityStyles';
 
 const url = process.env.TEST_DATABASE_URL;

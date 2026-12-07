@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { prisma } from '@jewelry/db';
 import { cadStorage } from '../../lib/cad-storage';
 import { removeDesign, settleKind } from '../../lib/designs';
+import { EternityError, renameEternityStyle, stopUsingForEternity, useForEternity } from '../../lib/eternity';
 import { shopPricing } from '../../lib/env';
 import { addToShop, removeFromShop, ShopError, suggestedForShop } from '../../lib/shop';
 import { requireTenant } from '../../lib/session';
@@ -68,3 +69,46 @@ export async function removeFromShopAction(formData: FormData): Promise<void> {
   await removeFromShop(prisma, tenant.id, [id.data]);
   revalidatePath('/designs');
 }
+
+export interface EternityActionState {
+  ok?: string;
+  error?: string;
+}
+
+/**
+ * Makes a band an eternity builder style (or switches it back on, or tries it again). Its 3D is
+ * prepared in the background; the builder lists it when that is done.
+ */
+export async function useForEternityAction(_previous: EternityActionState, formData: FormData): Promise<EternityActionState> {
+  const tenant = await requireTenant();
+  const id = Id.safeParse(formData.get('id'));
+  if (!id.success) return { error: 'No band was chosen.' };
+  try {
+    const name = await useForEternity(prisma, tenant.id, id.data);
+    revalidatePath('/designs');
+    return { ok: `“${name}” goes in the eternity builder once it is prepared (usually within a few minutes).` };
+  } catch (err) {
+    if (err instanceof EternityError) return { error: err.message };
+    throw err;
+  }
+}
+
+/** Takes a style out of the eternity builder. */
+export async function stopUsingForEternityAction(formData: FormData): Promise<void> {
+  const tenant = await requireTenant();
+  const id = Id.safeParse(formData.get('style'));
+  if (!id.success) return;
+  await stopUsingForEternity(prisma, tenant.id, id.data);
+  revalidatePath('/designs');
+}
+
+/** Renames a style. */
+export async function renameEternityStyleAction(formData: FormData): Promise<void> {
+  const tenant = await requireTenant();
+  const id = Id.safeParse(formData.get('style'));
+  const name = formData.get('name');
+  if (!id.success || typeof name !== 'string') return;
+  await renameEternityStyle(prisma, tenant.id, id.data, name);
+  revalidatePath('/designs');
+}
+

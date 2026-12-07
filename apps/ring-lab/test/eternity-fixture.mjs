@@ -1,9 +1,9 @@
 /**
  * A small eternity band made for tests (never a customer's file), as a .3dm: used by the ring lab's
- * eternity tests and the worker's eternity-styles job test. Call loadRhino() first.
+ * eternity tests and browser test, and the worker's, API's and dashboard's eternity style tests
+ * (types in eternity-fixture.d.mts). Call loadRhino() first.
  */
 import rhino3dm from 'rhino3dm';
-// @ts-expect-error plain JavaScript module without type declarations
 import { cut } from '../configurator/engine/cuts.mjs';
 
 /*
@@ -13,13 +13,10 @@ import { cut } from '../configurator/engine/cuts.mjs';
  * and turns them into Rhino's (Z up): [x, y, z] becomes [x, -z, y], so points are written [x, Z, -Y].
  */
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Rhino = any;
-export type Shape = { P: number[]; I: number[] };
-let r: Rhino;
+let r;
 
-export async function loadRhino(): Promise<void> {
-  r ??= await (rhino3dm as unknown as () => Promise<Rhino>)();
+export async function loadRhino() {
+  r ??= await rhino3dm();
 }
 
 const TAU = Math.PI * 2;
@@ -29,11 +26,11 @@ const RC = 10.4; // the stones' girdles
 export const STONE = 3.8, CROWN = cut('round').top * STONE, TABLE = 1.05, PAVILION = -cut('round').bottom * STONE;
 
 /** A point given round, along and out from the band at angle a. */
-const place = (a: number, t: number, f: number, rad: number) =>
+const place = (a, t, f, rad) =>
   [t * Math.cos(a) + rad * Math.sin(a), -t * Math.sin(a) + rad * Math.cos(a), -f];
 
-export function rail(): Shape {
-  const P: number[] = [], I: number[] = [];
+export function rail() {
+  const P = [], I = [];
   const segments = 96, sides = 16;
   for (let i = 0; i < segments; i++) {
     const a = (i / segments) * TAU;
@@ -53,8 +50,8 @@ export function rail(): Shape {
 }
 
 /** A round stone (a 16-sided girdle, flat table, pointed culet), width w, at angle a. */
-function stone(a: number, w = STONE, pavilion = PAVILION): Shape {
-  const s = w / STONE, k = 16, P: number[] = [], I: number[] = [];
+function stone(a, w = STONE, pavilion = PAVILION) {
+  const s = w / STONE, k = 16, P = [], I = [];
   for (let i = 0; i < k; i++) {
     const t = (i / k) * TAU;
     P.push(...place(a, TABLE * s * Math.cos(t), TABLE * s * Math.sin(t), RC + CROWN * s));
@@ -73,8 +70,8 @@ function stone(a: number, w = STONE, pavilion = PAVILION): Shape {
 }
 
 /** A prong: a closed eight-sided rod standing out from the band at angle a, f across it. */
-function prong(a: number, f: number, from = 9.2, to = 11.9, radius = 0.28): Shape {
-  const k = 8, P: number[] = [], I: number[] = [];
+function prong(a, f, from = 9.2, to = 11.9, radius = 0.28) {
+  const k = 8, P = [], I = [];
   for (const rad of [from, to]) {
     for (let i = 0; i < k; i++) {
       const t = (i / k) * TAU;
@@ -91,12 +88,12 @@ function prong(a: number, f: number, from = 9.2, to = 11.9, radius = 0.28): Shap
 }
 
 /** A .3dm file: metal on "Metal 01", stones on "Gem", as MatrixGold saves them. Call loadRhino() first. */
-export function file3dm(metal: Shape[], gems: Shape[]): Uint8Array {
+export function file3dm(metal, gems) {
   const doc = new r.File3dm();
   doc.settings().modelUnitSystem = r.UnitSystem.Millimeters;
-  const layer = (name: string) => { const l = new r.Layer(); l.name = name; return doc.layers().add(l); };
+  const layer = (name) => { const l = new r.Layer(); l.name = name; return doc.layers().add(l); };
   const mi = layer('Metal 01'), gi = layer('Gem');
-  const add = (s: Shape, layerIndex: number) => {
+  const add = (s, layerIndex) => {
     const mesh = r.Mesh.createFromThreejsJSON({
       data: { attributes: { position: { itemSize: 3, type: 'Float32Array', array: s.P } }, index: { type: 'Uint32Array', array: s.I } },
     });
@@ -110,8 +107,8 @@ export function file3dm(metal: Shape[], gems: Shape[]): Uint8Array {
 }
 
 /** The band: n stones (sizes(i) wide) with their pavilions pavilion deep (negative: upside down). */
-export function eternityBand({ n = 16, sizes = (_i: number) => STONE, pavilion = PAVILION } = {}): Uint8Array {
-  const step = TAU / n, metal = [rail()], gems: Shape[] = [];
+export function eternityBand({ n = 16, sizes = (_i) => STONE, pavilion = PAVILION } = {}) {
+  const step = TAU / n, metal = [rail()], gems = [];
   for (let i = 0; i < n; i++) {
     gems.push(stone(i * step, sizes(i), pavilion));
     metal.push(prong((i + 0.5) * step, 1.25), prong((i + 0.5) * step, -1.25));

@@ -9,13 +9,16 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { MetalType } from '@jewelry/db';
+import { prisma, type MetalType, type PrismaClient } from '@jewelry/db';
+import { cadStorage, convertedKey, type CadStorage } from './cad-storage';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the engine is untyped JavaScript */
 interface Engine {
   ring: { buildRing(o: Record<string, unknown>): any; DEFAULT_RING: Record<string, unknown> };
   band: { buildBand(o: Record<string, unknown>): any };
   eternity: { buildEternity(o: Record<string, unknown>): any };
+  /** Eternity bands from a store's own style (loaded only for those). */
+  cadEternity?: { eternityStyle(data: unknown, bytes: Uint8Array): Promise<any>; buildCadEternity(style: any, o: Record<string, unknown>): any };
   maker: {
     makerSheet(kind: MakerKind, built: any): Sheet;
     binaryStl(geometries: any[], name?: string): Uint8Array;
@@ -111,23 +114,54 @@ export function engineDesign(order: OrderDesign): { kind: MakerKind; design: Rec
   };
 }
 
-async function build(kind: MakerKind, design: Record<string, unknown>) {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Where eternity styles are read from: by default the dashboard's database and CAD storage. */
+export interface MakerDeps {
+  db: PrismaClient;
+  storage: CadStorage;
+}
+
+/**
+ * An eternity band from a store's style (an order from the eternity builder): built from the
+ * style's files in CAD storage, as cast, with the setter's posts at full length.
+ */
+async function buildFromStyle(e: Engine, styleId: string, design: Record<string, unknown>, deps?: MakerDeps) {
+  const style = await (deps?.db ?? prisma).eternityStyle.findUnique({ where: { id: styleId }, select: { name: true, tenantId: true, cad: { select: { sha256: true } } } });
+  if (!style) throw new Error('Its eternity style was removed from the design library, so its model cannot be made again.');
+  const storage = deps?.storage ?? cadStorage();
+  const [json, b64] = await Promise.all([
+    storage.get(convertedKey(style.tenantId, style.cad.sha256, 'eternity.json')),
+    storage.get(convertedKey(style.tenantId, style.cad.sha256, 'eternity.b64.txt')),
+  ]);
+  e.cadEternity ??= await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ pathToFileURL(join(builderDir(), 'engine', 'cadEternity.mjs')).href);
+  const loaded = await e.cadEternity!.eternityStyle(
+    JSON.parse(new TextDecoder().decode(json)),
+    new Uint8Array(Buffer.from(new TextDecoder().decode(b64).trim(), 'base64')),
+  );
+  const built = e.cadEternity!.buildCadEternity(loaded, { ...design, finished: false });
+  built.specs.styleLabel = style.name;
+  return built;
+}
+
+async function build(kind: MakerKind, design: Record<string, unknown>, deps?: MakerDeps) {
   const e = await loadEngine();
   if (kind === 'band') return { e, built: e.band.buildBand(design) };
+  if (kind === 'eternity' && typeof design.style === 'string' && UUID.test(design.style)) return { e, built: await buildFromStyle(e, design.style, design, deps) };
   if (kind === 'eternity') return { e, built: e.eternity.buildEternity(design) };
   return { e, built: e.ring.buildRing({ ...e.ring.DEFAULT_RING, ...design }) };
 }
 
 /** The measurement sheet and the model's grams for an engine design. */
-export async function makerSheet(kind: MakerKind, design: Record<string, unknown>): Promise<Sheet & { grams: number }> {
-  const { e, built } = await build(kind, design);
+export async function makerSheet(kind: MakerKind, design: Record<string, unknown>, deps?: MakerDeps): Promise<Sheet & { grams: number }> {
+  const { e, built } = await build(kind, design, deps);
   const grams = Number(kind === 'ring' ? built.specs.metal.grams : built.specs.grams);
   return { ...e.maker.makerSheet(kind, built), grams };
 }
 
 /** One of the model's files as binary STL: the metal, or the stones in their seats. */
-export async function makerStl(kind: MakerKind, design: Record<string, unknown>, file: MakerFile, name: string): Promise<Uint8Array> {
-  const { e, built } = await build(kind, design);
+export async function makerStl(kind: MakerKind, design: Record<string, unknown>, file: MakerFile, name: string, deps?: MakerDeps): Promise<Uint8Array> {
+  const { e, built } = await build(kind, design, deps);
   const geometries = file === 'metal' ? e.maker.metalGeometries(built) : [e.maker.stoneGeometry(built)];
   return e.maker.binaryStl(geometries, `${name} ${file}`);
 }

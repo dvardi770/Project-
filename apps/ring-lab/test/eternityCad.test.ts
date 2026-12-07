@@ -5,7 +5,7 @@ import {
   eternityStyle, buildCadEternity, cadEternityOptions, stoneSizes, CAD_ETERNITY_SHAPES,
   // @ts-expect-error plain JavaScript module without type declarations
 } from '../configurator/engine/cadEternity.mjs';
-import { eternityBand as band, file3dm, loadRhino, rail, PAVILION, RAIL, STONE, TUBE } from './eternity-fixture';
+import { eternityBand as band, file3dm, loadRhino, rail, PAVILION, RAIL, STONE, TUBE } from './eternity-fixture.mjs';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let converted: any, style: any;

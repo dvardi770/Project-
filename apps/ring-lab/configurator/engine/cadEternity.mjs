@@ -69,7 +69,7 @@ export async function eternityStyle(data, bytes) {
 // ─── Flat plane helpers ─────────────────────────────────────────────────────
 
 /** Signed distance from point p to a closed polygon (positive outside). */
-function polyDist(poly, p) {
+export function polyDist(poly, p) {
   let best = Infinity, inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[j], b = poly[i];
@@ -225,16 +225,24 @@ function flatten(P, N, rs, mu, mw) {
   return { F, M };
 }
 
+/**
+ * A style from a section already in memory: data as eternity.json has it (the stone, n, R, Rg,
+ * outer, zmin, zmax) and pieces { name, role, P, N, I } in stage coordinates. Sections made by
+ * the engine itself (eternityStyles.mjs) may say what the shapes cannot: data.posts (whether its
+ * prongs are setter's posts), and on a prong, post and shared.
+ */
+export const eternitySection = (data, pieces) => prepare(data, pieces);
+
 function prepare(data, raw) {
   const st = data.stone, rs = data.Rg;
   const pitch = (TAU * rs) / data.n;
   const ex = extent(st.outline);
   const outline = st.outline.map(([u, w]) => [u - ex.mu, w - ex.mw]);
   // Setter's posts: only when the design leaves its prongs well above the stones.
-  const posts = data.outer - (rs + st.top) > 0.7;
+  const posts = data.posts ?? data.outer - (rs + st.top) > 0.7;
   const pieces = raw.map((p) => {
     const { F, M } = flatten(p.P, p.N, rs, ex.mu, ex.mw);
-    const piece = { name: p.name, role: p.role, I: p.I, F, M, post: p.role === 'prong' && posts && isPost(p, data) };
+    const piece = { name: p.name, role: p.role, I: p.I, F, M, post: p.role === 'prong' && posts && (p.post ?? isPost(p, data)) };
     if (p.role === 'prong') {
       // Where it holds the stone: its middle at the girdle's height (or as near as it comes).
       // The middle of its cross-section at the girdle's height, cut through its triangles (so
@@ -260,7 +268,7 @@ function prepare(data, raw) {
       const uc = (b[0] + b[1]) / 2, wc = (b[2] + b[3]) / 2;
       // Shared: on the line between two stones. Otherwise it belongs to the nearer stone.
       const side = uc >= 0 ? 1 : -1;
-      const shared = Math.abs(uc - (side * pitch) / 2) < 0.2 * (uHi - uLo);
+      const shared = p.shared ?? Math.abs(uc - (side * pitch) / 2) < 0.2 * (uHi - uLo);
       const owner = shared ? 0 : Math.round(uc / pitch);
       const near = (q) => (shared ? Math.min(polyDist(outline, q), polyDist(outline, [q[0] - side * pitch, q[1]])) : polyDist(outline, [q[0] - owner * pitch, q[1]]));
       piece.prong = { uc, wc, shared, side, owner, clearance: near([uc, wc]) };
@@ -313,6 +321,113 @@ export function cadEternityOptions(style, input = {}) {
   if (!GEMS[o.stoneColour]) o.stoneColour = 'diamond';
   o.finished = o.finished !== false && o.finished !== 'false';
   return o;
+}
+
+// ─── Weight ─────────────────────────────────────────────────────────────────
+
+/**
+ * One stone's share of the band's metal, counting overlapping pieces once. Rays go straight out
+ * from the finger through the share (round the band from half a pitch before the stone to half
+ * a pitch after it, across the whole width), a grid `step` apart; along each, every piece (this
+ * share's and its copies in the neighbouring shares) is inside between its own crossings, and
+ * the metal is wherever any piece is. Pieces are closed meshes bent onto the band: positions
+ * (x, y, z) and triangles. A ray at height h above the girdle's circle (radius rg) stands for a
+ * little column whose width grows with the radius, hence (rg + h) / rg.
+ */
+function unionVolume(pieces, N, rg, step) {
+  const a = TAU / N, pitch = rg * a;
+  // Every triangle flat (u round, w across, h up), with which piece (and copy) it belongs to. A
+  // section's pieces come with their neighbours' copies, which may reach into this stone's share;
+  // a piece all the way round is there once (only its triangles near this share matter).
+  const T = [];
+  let w0 = Infinity, w1 = -Infinity;
+  pieces.forEach((p, k) => {
+    const n = p.P.length / 3, F = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const x = p.P[i * 3], y = p.P[i * 3 + 1], z = p.P[i * 3 + 2];
+      F[i * 3] = rg * Math.atan2(x, y); F[i * 3 + 1] = z; F[i * 3 + 2] = Math.hypot(x, y) - rg;
+      w0 = Math.min(w0, z); w1 = Math.max(w1, z);
+    }
+    for (let j = p.whole ? 0 : -1; j <= (p.whole ? 0 : 1); j++) {
+      const id = k * 3 + j + 1, du = j * pitch;
+      for (let t = 0; t < p.I.length; t += 3) {
+        const A = p.I[t] * 3, B = p.I[t + 1] * 3, C = p.I[t + 2] * 3;
+        // A triangle across the back of the ring (where round angles wrap) is far from this share.
+        if (p.whole && Math.max(F[A], F[B], F[C]) - Math.min(F[A], F[B], F[C]) > Math.PI * rg) continue;
+        T.push([F[A] + du, F[A + 1], F[A + 2], F[B] + du, F[B + 1], F[B + 2], F[C] + du, F[C + 1], F[C + 2], id]);
+      }
+    }
+  });
+  // Triangles by the grid cells their shadow (u, w) covers.
+  const cell = step * 4, u0 = -pitch / 2, nu = Math.ceil(pitch / cell), nw = Math.max(1, Math.ceil((w1 - w0) / cell));
+  const bins = Array.from({ length: nu * nw }, () => []);
+  for (const t of T) {
+    const ua = Math.min(t[0], t[3], t[6]), ub = Math.max(t[0], t[3], t[6]), wa = Math.min(t[1], t[4], t[7]), wb = Math.max(t[1], t[4], t[7]);
+    if (ub < u0 || ua > u0 + pitch) continue;
+    const i0 = clamp(Math.floor((ua - u0) / cell), 0, nu - 1), i1 = clamp(Math.floor((ub - u0) / cell), 0, nu - 1);
+    const j0 = clamp(Math.floor((wa - w0) / cell), 0, nw - 1), j1 = clamp(Math.floor((wb - w0) / cell), 0, nw - 1);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) bins[i * nw + j].push(t);
+  }
+  // Rays a little off the grid's round numbers, so they never run exactly along an edge.
+  let total = 0;
+  const hits = new Map();
+  for (let u = u0 + step * 0.5137; u < u0 + pitch; u += step) {
+    const bi = clamp(Math.floor((u - u0) / cell), 0, nu - 1);
+    for (let w = w0 + step * 0.4719; w < w1; w += step) {
+      const bin = bins[bi * nw + clamp(Math.floor((w - w0) / cell), 0, nw - 1)];
+      hits.clear();
+      for (const t of bin) {
+        const d1u = t[3] - t[0], d1w = t[4] - t[1], d2u = t[6] - t[0], d2w = t[7] - t[1];
+        const det = d1u * d2w - d2u * d1w;
+        if (Math.abs(det) < 1e-14) continue;
+        const pu = u - t[0], pw = w - t[1];
+        const b1 = (pu * d2w - d2u * pw) / det, b2 = (d1u * pw - pu * d1w) / det;
+        if (b1 < 0 || b2 < 0 || b1 + b2 > 1) continue;
+        const h = t[2] + b1 * (t[5] - t[2]) + b2 * (t[8] - t[2]);
+        let list = hits.get(t[9]);
+        if (!list) hits.set(t[9], (list = []));
+        list.push(h);
+      }
+      if (!hits.size) continue;
+      // Each piece's insides, then all of them joined.
+      const spans = [];
+      for (const list of hits.values()) {
+        list.sort((x, y) => x - y);
+        for (let i = 0; i + 1 < list.length; i += 2) spans.push([list[i], list[i + 1]]);
+      }
+      spans.sort((x, y) => x[0] - y[0]);
+      let lo = spans[0][0], hi = spans[0][1];
+      const add = (p, q) => { total += q - p + (q * q - p * p) / (2 * rg); };
+      for (let i = 1; i < spans.length; i++) {
+        if (spans[i][0] > hi) { add(lo, hi); lo = spans[i][0]; hi = spans[i][1]; } else hi = Math.max(hi, spans[i][1]);
+      }
+      add(lo, hi);
+    }
+  }
+  return total * step * step;
+}
+
+/** Whether a mesh is closed (every edge, by position, has a face on each side): only then can it be weighed by rays. */
+function closedMesh(P, I) {
+  const ids = new Map(), at = new Int32Array(P.length / 3);
+  for (let i = 0; i < at.length; i++) {
+    const key = `${Math.round(P[i * 3] * 1e4)},${Math.round(P[i * 3 + 1] * 1e4)},${Math.round(P[i * 3 + 2] * 1e4)}`;
+    let id = ids.get(key);
+    if (id === undefined) ids.set(key, (id = ids.size));
+    at[i] = id;
+  }
+  const edges = new Map();
+  for (let t = 0; t < I.length; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const x = at[I[t + e]], y = at[I[t + ((e + 1) % 3)]];
+      if (x === y) continue;
+      const key = x < y ? x * 2 ** 26 + y : y * 2 ** 26 + x;
+      edges.set(key, (edges.get(key) ?? 0) + (x < y ? 1 : -1));
+    }
+  }
+  // Each edge is used once each way round.
+  for (const c of edges.values()) if (c !== 0) return false;
+  return true;
 }
 
 // ─── Building ───────────────────────────────────────────────────────────────
@@ -431,6 +546,7 @@ export function buildCadEternity(style, input = {}) {
   // One section, bent: positions and normals for drawing, and the cast (unfinished) volume.
   const cellP = [], cellN = [], cellI = [];
   let cellVolume = 0, aroundP = [], aroundN = [], aroundI = [], aroundVolume = 0;
+  const castPieces = [];
   const bend = (F, M, I, how, outP, outN, outI) => {
     const base = outP.length / 3;
     for (let i = 0; i < F.length; i += 3) {
@@ -500,8 +616,9 @@ export function buildCadEternity(style, input = {}) {
     const cast = [];
     bend(F, M, p.I, how, cast, null, null);
     const v = volumeOf(cast, p.I);
-    if (p.role === 'around') { aroundVolume += v; bend(F, M, p.I, how, aroundP, aroundN, aroundI); continue; }
+    if (p.role === 'around') { aroundVolume += v; castPieces.push({ P: cast, I: p.I, whole: true }); bend(F, M, p.I, how, aroundP, aroundN, aroundI); continue; }
     cellVolume += v;
+    castPieces.push({ P: cast, I: p.I });
     if (!shown) { const base = cellP.length / 3; for (let i = 0; i < cast.length; i++) cellP.push(cast[i]); bend(F, M, p.I, how, [], cellN, null); for (const t of p.I) cellI.push(t + base); }
     else bend(shown.F, shown.N, p.I, how, cellP, cellN, cellI);
   }
@@ -549,7 +666,12 @@ export function buildCadEternity(style, input = {}) {
   for (const m of matrices) m[14] -= zMid;
   rTop = Math.max(rTop, Rg2 + topN);
 
-  const volume = cellVolume * N + aroundVolume;
+  // Where pieces overlap (a prong through a rail, neighbouring seats meeting), metal is cast once.
+  // The engine's own styles are always closed; a style from a file only when every piece is.
+  style.closed ??= style.union || castPieces.every((p) => closedMesh(p.P, p.I));
+  const volume = style.closed
+    ? unionVolume(castPieces, N, Rg2, clamp(Math.sqrt(W * L) / 130, 0.015, 0.06)) * N
+    : cellVolume * N + aroundVolume;
   const gem = o.stoneColour;
   const carats = caratsOf(shape, W, GEMS[gem]?.density ?? GEMS.diamond.density) * (L / (W * c.ratio)) * N;
   const grams = round(gramsOf(volume, o.metal, o.karat));

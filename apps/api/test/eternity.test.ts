@@ -1,13 +1,15 @@
 /**
  * The eternity builder's styles: the list a store's builder shows (with its publishable key, or on
  * the store's own website), each style's files, and eternity bands priced on the server and ordered
- * through the website. The band is the ring lab's test fixture, converted with the real converter.
+ * through the website. Every store has the engine's own styles; a store's uploaded style is the ring
+ * lab's test fixture, converted with the real converter.
  * Skipped unless TEST_DATABASE_URL points at a migrated, disposable database.
  */
 import type { FastifyInstance } from 'fastify';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@jewelry/db';
 import { convertEternity } from '../../ring-lab/src/eternityCore.mjs';
@@ -19,9 +21,18 @@ import { hashApiKey } from '../src/common/tenantAuth';
 import { loadConfig } from '../src/config/env';
 import { buildServer } from '../src/server';
 import { DEFAULT_BUILDER_DIR, InvalidDesign, priceDesign } from '../src/services/customDesign';
-import { eternityStyleLoader } from '../src/services/eternityStyles';
+import { BUILT_IN_ETERNITY_STYLES, eternityStyleLoader } from '../src/services/eternityStyles';
 
 const url = process.env.TEST_DATABASE_URL;
+
+describe('the engine’s own eternity styles', () => {
+  it('are the ones the engine makes', async () => {
+    const engine = (await import(pathToFileURL(join(DEFAULT_BUILDER_DIR, 'engine/eternityStyles.mjs')).href)) as { BUILT_IN_ETERNITY: { id: string; name: string; shape: string }[] };
+    const strip = ({ id, name, shape }: { id: string; name: string; shape: string | null }) => ({ id, name, shape });
+    expect(BUILT_IN_ETERNITY_STYLES.map(strip)).toEqual(engine.BUILT_IN_ETERNITY.map(strip));
+  });
+});
+
 const base = { NODE_ENV: 'test', BUNDLE_SIGNING_SECRET: 'eternity-test-secret-eternity-test-secret', RATE_LIMIT_PER_MINUTE: '100000', SEARCH_CACHE_TTL_SECONDS: '0' };
 const SHA = 'cd'.repeat(32);
 const READY = new Date(1765100000000);
@@ -58,7 +69,7 @@ describe.skipIf(!url)('eternity builder styles', () => {
       data: { tenantId, name: 'ROUND ETERNITY 3DM', kind: 'BAND', kindReason: 'test', status: 'READY', sha256: SHA, sizeBytes: 10, storageKey: `cad/${tenantId}/${SHA}.3dm` },
     });
     cadId = file.id;
-    styleId = (await db.eternityStyle.create({ data: { tenantId, cadId, name: 'Classic two-prong', shape: 'round', readyAt: READY } })).id;
+    styleId = (await db.eternityStyle.create({ data: { tenantId, cadId, name: 'House two-prong', shape: 'round', readyAt: READY } })).id;
     // One waiting and one switched off: neither is offered.
     const other = await db.cadFile.create({ data: { tenantId, name: 'Other', kind: 'BAND', kindReason: 'test', status: 'READY', sha256: 'ef'.repeat(32), sizeBytes: 10 } });
     await db.eternityStyle.create({ data: { tenantId, cadId: other.id, name: 'Waiting' } });
@@ -72,13 +83,15 @@ describe.skipIf(!url)('eternity builder styles', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  const listing = { styles: [{ id: '', name: 'Classic two-prong', shape: 'round', url: '' }] };
+  // The engine's own styles first, then the store's own.
+  const own = { id: '', name: 'House two-prong', shape: 'round', url: '' };
+  const listing = { styles: [...BUILT_IN_ETERNITY_STYLES, own] };
   beforeAll(() => {
-    listing.styles[0]!.id = styleId;
-    listing.styles[0]!.url = `/builder/eternity/${styleId}/${READY.getTime()}/`;
+    own.id = styleId;
+    own.url = `/builder/eternity/${styleId}/${READY.getTime()}/`;
   });
 
-  it('lists the ready styles for the builder, by publishable key or on the store website', async () => {
+  it('lists the engine’s styles and the store’s ready ones, by publishable key or on the store website', async () => {
     const byKey = await app.inject({ method: 'GET', url: '/builder/eternity/styles?key=pk_test_eternity' });
     expect(byKey.statusCode).toBe(200);
     expect(byKey.json()).toEqual(listing);
@@ -111,7 +124,7 @@ describe.skipIf(!url)('eternity builder styles', () => {
     const p = await priceDesign(DEFAULT_BUILDER_DIR, 'eternity', { style: styleId, shape: 'oval', stoneSize: 3.5, orientation: 'east-west', metal: 'yellow', karat: '18k', size: 54, price: 1 }, opts);
     expect(p.total).toBeGreaterThan(0);
     expect(p.design).toEqual({ style: styleId, shape: 'oval', stoneSize: 3.5, orientation: 'east-west', metal: 'yellow', karat: '18k', size: 54, stoneColour: 'diamond' });
-    expect(p.properties).toMatchObject({ Style: 'Classic two-prong', Direction: 'Along the band', Metal: '18k Yellow gold', 'Ring size': 'EU 54' });
+    expect(p.properties).toMatchObject({ Style: 'House two-prong', Direction: 'Along the band', Metal: '18k Yellow gold', 'Ring size': 'EU 54' });
     expect(p.metal).toBe('YELLOW_GOLD_18K');
     expect(JSON.stringify(p)).not.toContain(cadId);
 
@@ -120,10 +133,25 @@ describe.skipIf(!url)('eternity builder styles', () => {
     await expect(priceDesign(DEFAULT_BUILDER_DIR, 'eternity', { style: 'nonsense' }, opts)).rejects.toThrow(InvalidDesign);
   });
 
+  it('prices the engine’s own styles for every store, with no file anywhere', async () => {
+    const design = { style: 'shared-prong', shape: 'cushion', stoneSize: 4.5, metal: 'yellow', karat: '18k', size: 54 };
+    // No style loader at all: nothing is read from the library.
+    const p = await priceDesign(DEFAULT_BUILDER_DIR, 'eternity', design);
+    expect(p.total).toBeGreaterThan(0);
+    expect(p.design).toEqual({ ...design, orientation: 'north-south', stoneColour: 'diamond' });
+    expect(p.properties).toMatchObject({ Style: 'Shared prong', Metal: '18k Yellow gold', 'Ring size': 'EU 54' });
+    expect(p.title).toMatch(/^Eternity band: Shared prong, \d+ cushion stones in 18k Yellow gold$/);
+    // Every built-in style builds in another shape too.
+    for (const s of BUILT_IN_ETERNITY_STYLES) {
+      const q = await priceDesign(DEFAULT_BUILDER_DIR, 'eternity', { style: s.id, shape: 'pear', stoneSize: 4 });
+      expect(q.properties).toMatchObject({ Style: s.name });
+    }
+  });
+
   it('takes an eternity band through the store website’s bag to a workshop order', async () => {
     await db.metalPrice.deleteMany();
     await db.metalPrice.create({ data: { metal: 'GOLD', usdPerOunce: '2400', source: 'manual' } });
-    const design = { style: styleId, shape: 'round', stoneSize: 3.8, size: 52 };
+    const design = { style: 'classic-two-prong', shape: 'round', stoneSize: 3.8, size: 52 };
     const quote = await app.inject({ method: 'POST', url: '/site/api/v1/custom/quote', payload: { kind: 'eternity', design } });
     expect(quote.statusCode).toBe(200);
     const q = quote.json();
@@ -144,9 +172,11 @@ describe.skipIf(!url)('eternity builder styles', () => {
     const page = (await app.inject({ method: 'GET', url: `/site/api/v1/orders/${body.ref}` })).json();
     expect(page.items[0]).toMatchObject({ kind: 'eternity', ringSize: 'EU 52' });
 
-    // A style taken out of the builder can no longer be bought.
+    // The store's own style is sold the same way, until it is taken out of the builder.
+    const house = { ...design, style: styleId };
+    expect((await app.inject({ method: 'POST', url: '/site/api/v1/custom/quote', payload: { kind: 'eternity', design: house } })).json().title).toMatch(/^Eternity band: House two-prong, /);
     await db.eternityStyle.update({ where: { id: styleId }, data: { isActive: false } });
-    expect((await app.inject({ method: 'POST', url: '/site/api/v1/custom/quote', payload: { kind: 'eternity', design } })).statusCode).toBe(422);
-    expect((await app.inject({ method: 'GET', url: '/site/api/v1/eternity-styles' })).json()).toEqual({ styles: [] });
+    expect((await app.inject({ method: 'POST', url: '/site/api/v1/custom/quote', payload: { kind: 'eternity', design: house } })).statusCode).toBe(422);
+    expect((await app.inject({ method: 'GET', url: '/site/api/v1/eternity-styles' })).json()).toEqual({ styles: BUILT_IN_ETERNITY_STYLES });
   });
 });

@@ -33,7 +33,7 @@ diamond feeds (Nivoda, RapNet) through an embeddable ring builder.
 │   │           ├── supplierHolds.ts # optional: reserve ordered stones with Nivoda
 │   │           ├── cartCleanup.ts  # expires checkout sessions, removes one-off cart products
 │   │           ├── cadShop.ts      # library rings in the shop: their 3D and prices
-│   │           └── eternityStyles.ts # library eternity bands as eternity builder styles
+│   │           └── eternityStyles.ts # the eternity builder's styles: the engine's, then the store's own
 │   ├── dashboard/              # merchant admin (Next.js App Router)
 │   │   ├── src/app/
 │   │   │   ├── login/              # sign in with the account's secret key
@@ -61,7 +61,7 @@ diamond feeds (Nivoda, RapNet) through an embeddable ring builder.
 │   ├── site/                   # the store's own website (Meloré): shop, 3D builders, bag, served by the API
 │   │   ├── configurator/ring-builder.html  # engagement ring builder: shape, carat, gem, head, shank, metals
 │   │   ├── configurator/band-builder.html  # wedding band pair builder: profile, width, metals, diamonds, engraving
-│   │   ├── configurator/eternity-builder.html # eternity bands from the store's own CAD styles
+│   │   ├── configurator/eternity-builder.html # eternity bands in the engine's styles and the store's own
 │   │   ├── src/eternityCore.mjs    # eternity band .3dm -> one stone's section (a style)
 │   │   ├── configurator/engine/            # parametric cuts, heads, shanks and bands; 60 fps stage; prices
 │   │   ├── src/convert.mjs         # .3dm -> compressed head/shank meshes, baked occlusion, stone facets
@@ -143,8 +143,8 @@ stone, in another metal than the band: a white or platinum head on a yellow or r
 rose head on a white or platinum band). Prices follow the making price: the engine weighs each ring
 (1 ct round, US 6; head and band each in its own metal) at sample metal prices (gold $4,000, platinum
 $1,600 an ounce), plus 30%, plus its accent diamonds at $900 a carat. Wedding and eternity bands are not
-in the shop; they stay in the band and eternity builders (the practice store has no eternity styles
-until you add your own band files: see From the library to the eternity builder). Every start-up (`--ensure`) weighs all 273 again (about
+in the shop; they stay in the band and eternity builders (the eternity builder has the engine's own
+styles, see Eternity styles). Every start-up (`--ensure`) weighs all 273 again (about
 15 seconds on a laptop) and writes only what changed, so when the ring builder's designs change, the
 shop's weights, prices and side stones follow on the next deploy. The Docker image (`infra/docker/Dockerfile`) and `render.yaml` start a
 practice server with `PRACTICE_SITE` set. Step by step for WordPress:
@@ -336,12 +336,27 @@ later. "Take out of the shop" switches a setting off (it is never deleted: order
 
 The API and the worker need the same CAD storage settings as the dashboard (`render.yaml` copies them).
 
-### From the library to the eternity builder
+### Eternity styles
 
-One eternity band file gives a whole style: the eternity builder makes that band with any stone
-shape (round, oval, cushion, emerald, princess, radiant, asscher, pear, marquise, heart, baguette,
-trillion), any stone
-size and any ring size, so a designer never sends a file per shape or size.
+The eternity builder makes each style with any stone shape (round, oval, cushion, emerald, princess,
+radiant, asscher, pear, marquise, heart, baguette, trillion), any stone size and any ring size.
+
+- **The engine's own styles.** Every store has three, made from measurements with no files at all
+  (`apps/ring-lab/configurator/engine/eternityStyles.mjs`): **Classic two-prong** (round stones on
+  rounded seats, two prongs shared by every two stones), **Shared prong** (cushion stones on tall shared
+  prongs over an open gallery) and **Three-prong heart** (three prongs to each stone, one at its point and
+  two at its top). Each is drawn from three designer bands, measured once; the numbers in the file are
+  in proportion to the stone, so any shape and size gets the same look. For each band the engine makes
+  one stone's share of the metal (seats, rails, bridges, prongs) at exactly the chosen stone and ring
+  size and hands it to `engine/cadEternity.mjs`, which lays it round the finger. Shoppers see finished
+  prongs; the maker pack and the weight use the band as cast (`finished: false`). Overlapping metal (a
+  prong through a rail, neighbouring seats meeting) is weighed once, so the grams are the band's real
+  weight and the making price follows from them. The classic two-prong in 3.9 mm round stones, EU 52,
+  14K gold weighs about 3.1 g. The API knows the same list (`BUILT_IN_ETERNITY_STYLES` in
+  `apps/api/src/services/eternityStyles.ts`; its test checks the two agree).
+
+A store may also make its own styles from eternity band files in its design library. This is
+optional: one file gives a whole style, so a designer never sends a file per shape or size.
 
 - **Adding a style.** On the Bands tab of the Designs page, "Use in the eternity builder" on a band's
   `.3dm` (`src/lib/eternity.ts`). It needs stones all the way round (6 or more) and the `.3dm`: an STL
@@ -357,12 +372,15 @@ size and any ring size, so a designer never sends a file per shape or size.
   as the chosen stones fit (bigger stones or a smaller finger: fewer stones), reshapes each seat and
   its prongs to the chosen shape and size, and bends the metal round the finger. Shoppers see the
   prongs finished (shortened and rounded over the stones). The Workshop's maker pack and the weight
-  (and so the making price) use the band as cast: prongs at full length, for the setter to cut.
-- **In a store.** The API lists a store's ready styles at `GET /builder/eternity/styles?key=<publishable
-  key>` (secret keys are refused) and on the store website at `/site/api/v1/eternity-styles`, and
-  serves each style's two files at `/builder/eternity/<style>/<version>/` (never the CAD file or its
-  id). Prices are worked out on the server from the same files (`kind: 'eternity'` in
-  `services/customDesign.ts`); only the store's own styles can be bought. The WordPress shortcode is
+  (and so the making price) use the band as cast: prongs at full length, for the setter to cut. When
+  every piece of the file is closed, overlapping metal is weighed once, as for the engine's styles;
+  otherwise the pieces' weights are added up.
+- **In a store.** The API lists the engine's styles and then a store's ready ones at `GET
+  /builder/eternity/styles?key=<publishable key>` (secret keys are refused) and on the store website at
+  `/site/api/v1/eternity-styles`, and serves each of the store's styles' two files at
+  `/builder/eternity/<style>/<version>/` (never the CAD file or its id). Prices are worked out on the
+  server with the same engine (`kind: 'eternity'` in `services/customDesign.ts`): the engine's styles,
+  or the store's own from the same files; no other store's style can be bought. The WordPress shortcode is
   `[jewelry_eternity_builder]`; Meloré's page is `/eternity-builder`.
 - **Taking a style out** switches it off (orders may point at it). A band file that an eternity band
   on order is made from cannot be removed from the library: the Workshop makes the band from it.
@@ -453,7 +471,7 @@ that off), so a single Render service runs both.
 - **cad-shop** (every minute) prepares the 3D of rings added to the shop from the design library and
   keeps their prices on the metal price (see From the library to the shop).
 - **eternity-styles** (every minute) prepares eternity band files chosen for the eternity builder
-  (see From the library to the eternity builder).
+  (see Eternity styles).
 
 ## Embedding the ring builder
 
@@ -494,9 +512,9 @@ choice fits any other without CAD files (see the ring lab's README):
   thickness, shape and size; metals (two-tone layouts) and finishes (polished, satin, matte, hammered);
   diamonds; engraving inside, shown in 3D. It opens on a plain polished 4 mm comfort band in 14K yellow
   gold.
-- **Eternity builder** (`eternity-builder.html`): the store's own eternity band styles (from its design
-  library, see From the library to the eternity builder) in any stone shape, stone size (and, for long
-  shapes, along or across the band), ring size (EU), metal and stone colour. It shows the number of
+- **Eternity builder** (`eternity-builder.html`): the engine's three eternity band styles and any of the
+  store's own (see Eternity styles; `?styles=<url>` lists the store's) in any stone shape, stone size
+  (and, for long shapes, along or across the band), ring size (EU), metal and stone colour. It shows the number of
   stones, total carats and grams. Prices come from `engine/pricing.mjs` like the other builders.
 
 Both keep the design in the link (share), work embedded (`?embed`), and hand the design, specs and price

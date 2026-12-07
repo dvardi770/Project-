@@ -17,6 +17,8 @@ interface Engine {
   ring: { buildRing(o: Record<string, unknown>): any; DEFAULT_RING: Record<string, unknown> };
   band: { buildBand(o: Record<string, unknown>): any };
   eternity: { buildEternity(o: Record<string, unknown>): any };
+  /** Eternity bands in the engine's own styles (loaded only for those). */
+  eternityStyles?: { isBuiltInEternity(id: string): boolean; buildBuiltInEternity(id: string, o: Record<string, unknown>): any };
   /** Eternity bands from a store's own style (loaded only for those). */
   cadEternity?: { eternityStyle(data: unknown, bytes: Uint8Array): Promise<any>; buildCadEternity(style: any, o: Record<string, unknown>): any };
   maker: {
@@ -148,6 +150,11 @@ async function build(kind: MakerKind, design: Record<string, unknown>, deps?: Ma
   const e = await loadEngine();
   if (kind === 'band') return { e, built: e.band.buildBand(design) };
   if (kind === 'eternity' && typeof design.style === 'string' && UUID.test(design.style)) return { e, built: await buildFromStyle(e, design.style, design, deps) };
+  if (kind === 'eternity' && typeof design.style === 'string') {
+    // One of the engine's own styles (the eternity builder's first ones), as cast.
+    e.eternityStyles ??= await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ pathToFileURL(join(builderDir(), 'engine', 'eternityStyles.mjs')).href);
+    if (e.eternityStyles!.isBuiltInEternity(design.style)) return { e, built: e.eternityStyles!.buildBuiltInEternity(design.style, { ...design, finished: false }) };
+  }
   if (kind === 'eternity') return { e, built: e.eternity.buildEternity(design) };
   return { e, built: e.ring.buildRing({ ...e.ring.DEFAULT_RING, ...design }) };
 }

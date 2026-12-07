@@ -1,8 +1,10 @@
 /**
- * Eternity builder styles (EternityStyle): a store's eternity band files from its design library,
- * converted once by the worker (eternity.json and eternity.b64.txt in CAD storage, beside the
- * file). The builder page lists a store's styles and draws each from its files; the server loads
- * the same files to price a band (services/customDesign), so the price is the one the shopper saw.
+ * Eternity builder styles. Every store has the engine's own (classic two-prong, shared prong,
+ * three-prong heart: engine/eternityStyles.mjs), made from measurements with no files. A store may
+ * add its own (EternityStyle): eternity band files from its design library, converted once by the
+ * worker (eternity.json and eternity.b64.txt in CAD storage, beside the file). The builder page
+ * lists them and draws each from its files; the server loads the same files to price a band
+ * (services/customDesign), so the price is the one the shopper saw.
  *
  * A style's files are one stone's section of the band, which is what any 3D view hands the browser
  * anyway. The CAD file, its id and the store's library are never served.
@@ -19,18 +21,35 @@ export interface EternityStyleEntry {
   name: string;
   /** The stone shape it was designed with (the builder's icon for it). */
   shape: string | null;
-  /** The folder of its files; the version in it changes whenever they are made again. */
-  url: string;
+  /** A store's own style: the folder of its files; the version in it changes whenever they are made again. */
+  url?: string;
+  /** One of the engine's own styles, made in the browser with no files. */
+  builtIn?: true;
 }
 
-/** The styles a store's eternity builder offers: switched on and ready, in the store's order. */
+/**
+ * The engine's own styles, as engine/eternityStyles.mjs lists them (BUILT_IN_ETERNITY); the API's
+ * tests check the two agree.
+ */
+export const BUILT_IN_ETERNITY_STYLES: readonly EternityStyleEntry[] = [
+  { id: 'classic-two-prong', name: 'Classic two-prong', shape: 'round', builtIn: true },
+  { id: 'shared-prong', name: 'Shared prong', shape: 'cushion', builtIn: true },
+  { id: 'three-prong-heart', name: 'Three-prong heart', shape: 'heart', builtIn: true },
+];
+
+/** The styles a store's eternity builder offers: the engine's, then the store's own switched on and ready, in its order. */
 export async function eternityStyleList(db: PrismaClient, tenantId: string): Promise<{ styles: EternityStyleEntry[] }> {
   const rows = await db.eternityStyle.findMany({
     where: { tenantId, isActive: true, readyAt: { not: null } },
     select: { id: true, name: true, shape: true, readyAt: true },
     orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
   });
-  return { styles: rows.map((s) => ({ id: s.id, name: s.name, shape: s.shape, url: `${ETERNITY_PATH}/${s.id}/${s.readyAt!.getTime()}/` })) };
+  return {
+    styles: [
+      ...BUILT_IN_ETERNITY_STYLES,
+      ...rows.map((s) => ({ id: s.id, name: s.name, shape: s.shape, url: `${ETERNITY_PATH}/${s.id}/${s.readyAt!.getTime()}/` })),
+    ],
+  };
 }
 
 export interface EternityStyleFiles {

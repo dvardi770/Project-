@@ -1,6 +1,6 @@
 <title>Eternity Builder</title>
 <meta name="color-scheme" content="only light">
-<meta name="description" content="Design an eternity band in live 3D from the jeweller's own styles: any stone shape, stone size, ring size and metal.">
+<meta name="description" content="Design an eternity band in live 3D: classic two-prong, shared prong or three-prong heart, in any stone shape, stone size, ring size and metal.">
 <style>
   :root {
     --bg: #ffffff; --ink: #1d1c1a; --muted: #6f6a64; --faint: #a39d96; --line: #e9e5df; --chip: #f6f4f1;
@@ -139,7 +139,6 @@
   .facts div { background: var(--card); border-radius: 10px; padding: 8px 4px; }
   .facts b { display: block; font: 400 17px/1.2 Georgia, "Times New Roman", serif; }
   .facts small { color: var(--muted); font-size: 11px; }
-  .empty { padding: 24px 16px; color: var(--muted); }
 </style>
 
 <div class="app">
@@ -198,14 +197,16 @@
 </script>
 <script type="module">
 /*
- * Eternity bands from the jeweller's own designs. Each style is one of their CAD files (an
- * eternity band, converted once by the server); the shopper picks the style, then any stone
- * shape, stone size, ring size and metal, and the band is made from that style in 3D
- * (engine/cadEternity.mjs). The styles come from ?styles=<url>: { styles: [{ id, name, url }] },
- * each url the folder holding that style's eternity.json and eternity.b64.txt.
+ * Eternity bands in the engine's own styles (engine/eternityStyles.mjs: classic two-prong, shared
+ * prong, three-prong heart), which every shop has, and in any styles a shop made from its own CAD
+ * files (engine/cadEternity.mjs). The shopper picks the style, then any stone shape, stone size,
+ * ring size and metal, and the band is made in 3D. A shop's own styles come from ?styles=<url>:
+ * { styles: [{ id, name, url }] }, each url the folder holding that style's eternity.json and
+ * eternity.b64.txt; entries marked builtIn are the engine's and need no files.
  */
 import { Stage } from './engine/stage.mjs';
 import { loadEternityStyle, buildCadEternity, stoneSizes, CAD_ETERNITY_SHAPES } from './engine/cadEternity.mjs';
+import { BUILT_IN_ETERNITY, buildBuiltInEternity, builtInSizes } from './engine/eternityStyles.mjs';
 import { ORIENTATIONS } from './engine/eternity.mjs';
 import { cut } from './engine/cuts.mjs';
 import { EU_SIZES } from './engine/band.mjs';
@@ -215,7 +216,7 @@ import { priceEternity, money } from './engine/pricing.mjs';
 
 const params = new URLSearchParams(location.search);
 if (params.has('embed')) document.documentElement.classList.add('embed');
-const STYLES_URL = new URL(params.get('styles') || './eternity-styles.json', location.href);
+const STYLES_URL = params.get('styles') ? new URL(params.get('styles'), location.href) : null;
 
 const DIRECTION = { 'north-south': { label: 'Across the finger', note: 'Each stone’s length runs across the finger (north–south).' }, 'east-west': { label: 'Along the band', note: 'Each stone’s length runs round the band (east–west).' } };
 const STONES = ['diamond', 'lab', 'sapphire', 'ruby', 'emerald', 'pinkdiamond', 'yellowdiamond', 'blackdiamond'];
@@ -246,9 +247,12 @@ let built = null, price = null, style = null;
 async function update({ panel = true, refit = false } = {}) {
   const e = entry();
   if (!e) return;
-  style = await styleData(e);
-  if (entry() !== e) return; // another style was picked meanwhile
-  built = buildCadEternity(style, state.design);
+  if (e.builtIn) built = buildBuiltInEternity(e.id, state.design);
+  else {
+    style = await styleData(e);
+    if (entry() !== e) return; // another style was picked meanwhile
+    built = buildCadEternity(style, state.design);
+  }
   // The engine's choices (the style's own shape and size, sizes kept in range) become the design's.
   for (const k of ['shape', 'stoneSize', 'orientation', 'metal', 'karat', 'size', 'stoneColour']) state.design[k] = built.options[k];
   price = priceEternity(built.specs);
@@ -320,7 +324,7 @@ const gemSwatches = (current, onPick) => radios('swatches', STONES.map((g) => [g
 
 /** Stone size: −/+ in 0.1 mm steps and a slider over the sizes this style is made in. */
 function sizeControl() {
-  const d = state.design, range = stoneSizes(style, d.shape);
+  const d = state.design, range = entry().builtIn ? builtInSizes(d.style, d.shape) : stoneSizes(style, d.shape);
   const long = Math.abs(cut(d.shape).ratio - 1) > 0.04 || built.specs.stoneLength !== d.stoneSize;
   const each = () => built.specs.stones.carats / built.specs.stones.count;
   const show = () => {
@@ -420,21 +424,21 @@ try {
   throw e;
 }
 renderSettings();
-try {
-  const list = await (await fetch(STYLES_URL)).json();
-  styles = (list.styles ?? []).filter((x) => x && x.id && x.url);
-} catch { styles = []; }
-if (!styles.length) {
-  document.getElementById('loading').textContent = 'No eternity styles yet.';
-  panel.replaceChildren(el('p', { class: 'empty' }, 'This shop has not added any eternity styles yet.'));
-} else {
-  if (!entry()) state.design.style = styles[0].id;
+// The engine's styles first, then the shop's own.
+let own = [];
+if (STYLES_URL) {
   try {
-    await update({ refit: true });
-  } catch (e) {
-    document.getElementById('loading').textContent = 'This style could not be loaded. Please try again later.';
-    throw e;
-  }
+    const list = await (await fetch(STYLES_URL)).json();
+    own = (list.styles ?? []).filter((x) => x && x.id && x.url && !x.builtIn);
+  } catch { /* the list is out of reach: the engine's styles alone */ }
+}
+styles = [...BUILT_IN_ETERNITY.map((x) => ({ ...x, builtIn: true })), ...own];
+if (!entry()) state.design.style = styles[0].id;
+try {
+  await update({ refit: true });
+} catch (e) {
+  document.getElementById('loading').textContent = 'This style could not be loaded. Please try again later.';
+  throw e;
 }
 
 if (params.has('stats')) {

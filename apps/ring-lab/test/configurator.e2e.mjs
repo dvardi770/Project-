@@ -2,8 +2,8 @@
  * Browser test for the ring, band and eternity builders (configurator/*.html), in headless
  * Chromium. Serves the pages, answers the CDN's three.js requests from node_modules, and drives the
  * choices: the 3D stage must draw, choices must change the design, price and link, and the
- * cart hand-off must carry the design. The eternity builder's style is the test band
- * (test/eternity-fixture.mjs), converted here as the server's worker would.
+ * cart hand-off must carry the design. The eternity builder has the engine's own styles; a shop's
+ * own style is the test band (test/eternity-fixture.mjs), converted here as the server's worker would.
  *
  *   pnpm --filter @jewelry/ring-lab test:e2e
  *   SCREENSHOTS=/some/dir node test/configurator.e2e.mjs
@@ -303,21 +303,31 @@ console.log('band builder on a phone, framed in a store page');
 
 console.log('eternity builder');
 {
-  const { p, errors } = await open('eternity-builder.html?styles=/eternity-test/styles.json');
+  const { p, errors } = await open('eternity-builder.html');
   await p.evaluate(() => window.eternityBuilder.stage.setAutoRotate(false));
   const design = () => p.evaluate(() => ({ ...window.eternityBuilder.state.design }));
   const count = () => p.evaluate(() => window.eternityBuilder.built.specs.stones.count);
 
-  await test('draws the store’s style as it was designed: 16 round stones in EU 52', async () => {
+  await test('starts with the engine’s classic two-prong: 16 round stones of 3.9 mm in EU 52', async () => {
     const share = await drawnShare(p, 'eternityBuilder');
     assert.ok(share > 0.03 && share < 0.6, `the band covers ${(share * 100).toFixed(1)}% of the stage`);
     // (A direction is kept for every shape; the page offers it only for long ones.)
     const { orientation, ...rest } = await design();
-    assert.deepEqual(rest, { style: 'two-prong', shape: 'round', stoneSize: 3.8, metal: 'white', karat: '14k', size: 52, stoneColour: 'diamond' });
+    assert.deepEqual(rest, { style: 'classic-two-prong', shape: 'round', stoneSize: 3.9, metal: 'white', karat: '14k', size: 52, stoneColour: 'diamond' });
     assert.equal(await p.getByRole('heading', { name: /^Direction/ }).count(), 0, `round stones offered a direction (${orientation})`);
     assert.equal(await count(), 16);
-    // One style: no style menu.
-    assert.equal(await p.getByRole('heading', { name: /^Style/ }).count(), 0);
+    // Every shop has the engine's three styles, with no files at all.
+    for (const name of ['Classic two-prong', 'Shared prong', 'Three-prong heart']) await p.getByRole('radio', { name: new RegExp(`^${name}`) }).waitFor();
+  });
+
+  await test('each style starts in the shape it was designed for', async () => {
+    await p.getByRole('radio', { name: /^Shared prong/ }).click();
+    assert.equal((await design()).shape, 'cushion');
+    await p.getByRole('radio', { name: /^Three-prong heart/ }).click();
+    assert.equal((await design()).shape, 'heart');
+    assert.ok(await p.evaluate(() => window.eternityBuilder.built.specs.cad), 'the heart style has posts for the setter');
+    await p.getByRole('radio', { name: /^Classic two-prong/ }).click();
+    assert.equal((await design()).shape, 'round');
   });
 
   await test('makes the style in another stone shape, along or across the band', async () => {
@@ -346,7 +356,7 @@ console.log('eternity builder');
     await p.getByRole('radio', { name: 'Yellow gold' }).click();
     const total = await p.evaluate(() => window.eternityBuilder.price.total);
     assert.equal((await p.locator('#total').textContent()).replace(/\D/g, ''), String(total));
-    assert.match(await p.locator('#each').textContent(), new RegExp(`^${await count()} × round · EU\u00a062 · `));
+    assert.match(await p.locator('#each').textContent(), new RegExp(`^${await count()} × round · EU 62 · `));
   });
 
   await test('add to cart hands over the design with its style; the link keeps it', async () => {
@@ -356,10 +366,10 @@ console.log('eternity builder');
     }));
     assert.equal(detail.type, 'eternity-builder:add-to-cart');
     assert.deepEqual(detail.design, await design());
-    assert.equal(detail.design.style, 'two-prong');
+    assert.equal(detail.design.style, 'classic-two-prong');
     assert.ok(detail.specs.grams > 1 && detail.price.total > 0);
     // The same page opened again from its address.
-    await p.reload();
+    await p.reload({ waitUntil: 'domcontentloaded' });
     await p.waitForFunction(() => window.eternityBuilder?.built, null, { timeout: 120_000 });
     assert.deepEqual(await design(), detail.design);
   });
@@ -369,9 +379,35 @@ console.log('eternity builder');
   await p.close();
 }
 
+console.log('eternity builder with the shop’s own style');
+{
+  const { p, errors } = await open('eternity-builder.html?styles=/eternity-test/styles.json');
+  const design = () => p.evaluate(() => ({ ...window.eternityBuilder.state.design }));
+
+  await test('offers the shop’s style after the engine’s, and draws it as it was designed', async () => {
+    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart', 'two-prong']);
+    await p.getByRole('radio', { name: /^Two-prong/ }).click();
+    // Its files load, then it is drawn at its own stone size (the engine's classic is 3.9 mm).
+    await p.waitForFunction(() => window.eternityBuilder.built?.specs.stoneSize === 3.8, null, { timeout: 60_000 });
+    assert.equal(await p.evaluate(() => window.eternityBuilder.built.specs.stones.count), 16);
+    const { orientation: _, ...rest } = await design();
+    assert.deepEqual(rest, { style: 'two-prong', shape: 'round', stoneSize: 3.8, metal: 'white', karat: '14k', size: 52, stoneColour: 'diamond' });
+  });
+
+  await test('add to cart hands over the shop’s style', async () => {
+    const detail = await p.evaluate(() => new Promise((resolve) => {
+      window.addEventListener('eternity-builder:add-to-cart', (e) => resolve(e.detail), { once: true });
+      document.getElementById('next').click();
+    }));
+    assert.equal(detail.design.style, 'two-prong');
+  });
+  await test('no errors on the page', async () => assert.deepEqual(errors, []));
+  await p.close();
+}
+
 console.log('eternity builder on a phone');
 {
-  const { p, errors } = await open('eternity-builder.html?styles=/eternity-test/styles.json', { width: 375, height: 667, touch: true });
+  const { p, errors } = await open('eternity-builder.html', { width: 375, height: 667, touch: true });
   await test('fits the screen without scrolling sideways', async () => {
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   });
@@ -381,12 +417,12 @@ console.log('eternity builder on a phone');
   await p.close();
 }
 
-console.log('eternity builder in a shop with no styles yet');
+console.log('eternity builder in a shop with no styles of its own');
 {
   const { p, errors } = await open('eternity-builder.html?styles=/eternity-test/none.json');
-  await test('says so, and offers nothing to buy', async () => {
-    await p.getByText('This shop has not added any eternity styles yet.').waitFor();
-    assert.equal(await p.evaluate(() => window.eternityBuilder.built), null);
+  await test('offers the engine’s styles', async () => {
+    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart']);
+    assert.equal(await p.evaluate(() => window.eternityBuilder.built.specs.stones.count), 16);
   });
   await test('no errors on the page', async () => assert.deepEqual(errors, []));
   await p.close();

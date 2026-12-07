@@ -96,7 +96,8 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
         <section className="card" aria-labelledby="eternity-builder">
           <h2 id="eternity-builder">Eternity builder</h2>
           <p className="muted small" style={{ marginTop: 0, marginBottom: 0 }}>
-            An eternity band with one size of stone all the way round can be a style in your eternity builder. Shoppers
+            Your eternity builder already has three styles (classic two-prong, shared prong, three-prong heart). If you
+            want more, an eternity band with one size of stone all the way round can be a style of your own. Shoppers
             then choose any stone shape, stone size, ring size and metal, and the band is made in that style: one file is
             enough for every shape and size. The builder shows finished prongs; the model maker gets the band as cast.
           </p>

@@ -71,8 +71,9 @@ Make more pages the same way, one with each shortcode:
 
 - `[jewelry_ring_builder]`: design an engagement ring in 3D (shape, carat, head, side stones, band, metals).
 - `[jewelry_band_builder]`: design wedding bands, one or a pair, with stones and engraving.
-- `[jewelry_eternity_builder]`: eternity bands in your own styles, in any stone shape, stone size and
-  ring size. It is empty until you add a style: in the dashboard's **Designs** page, upload an eternity
+- `[jewelry_eternity_builder]`: eternity bands in any stone shape, stone size and ring size. It comes
+  with three styles ready (classic two-prong, shared prong, three-prong heart), with no files to upload.
+  If you want, you can add your own styles too: in the dashboard's **Designs** page, upload an eternity
   band's `.3dm`, open the **Bands** tab and press **Use in the eternity builder**. A minute later the
   style is in the builder (or the page says why the file could not be used).
 

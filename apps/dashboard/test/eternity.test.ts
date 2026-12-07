@@ -51,6 +51,27 @@ describe('which library files can be an eternity style', () => {
   });
 });
 
+describe('the maker pack for the engine’s own eternity styles', () => {
+  it('makes the band as cast, with no file and no database', async () => {
+    const heart = { style: 'three-prong-heart', shape: 'heart', stoneSize: 6, metal: 'yellow', karat: '18k', size: 54 };
+    const sheet = await makerSheet('eternity', heart);
+    expect(sheet.title).toBe('Three-prong heart eternity band');
+    expect(sheet.grams).toBeGreaterThan(1);
+    const rows = sheet.sections.flatMap((s) => s.rows);
+    expect(rows).toContainEqual(['Setting', 'Three-prong heart']);
+    expect(rows).toContainEqual(['Prongs', 'Cast at full length; the setter cuts and rounds them over the stones']);
+    const stl = await makerStl('eternity', heart, 'metal', 'JB-ET-2');
+    const triangles = new DataView(stl.buffer, stl.byteOffset).getUint32(80, true);
+    expect(triangles).toBeGreaterThan(1000);
+    expect(stl.length).toBe(84 + triangles * 50);
+
+    // The classic style's prongs are made finished: nothing for the setter to cut.
+    const classic = await makerSheet('eternity', { style: 'classic-two-prong', shape: 'round', stoneSize: 3.9, size: 54 });
+    expect(classic.sections.flatMap((s) => s.rows).find((r) => r[0] === 'Prongs')).toBeUndefined();
+    expect(classic.grams).toBeGreaterThan(1);
+  }, 60_000);
+});
+
 const url = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!url)('eternity builder styles from the library', () => {

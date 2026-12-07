@@ -1,8 +1,9 @@
 /**
- * Browser test for the ring and band builders (configurator/*.html), in headless Chromium.
- * Serves the pages, answers the CDN's three.js requests from node_modules, and drives the
+ * Browser test for the ring, band and eternity builders (configurator/*.html), in headless
+ * Chromium. Serves the pages, answers the CDN's three.js requests from node_modules, and drives the
  * choices: the 3D stage must draw, choices must change the design, price and link, and the
- * cart hand-off must carry the design.
+ * cart hand-off must carry the design. The eternity builder's style is the test band
+ * (test/eternity-fixture.mjs), converted here as the server's worker would.
  *
  *   pnpm --filter @jewelry/ring-lab test:e2e
  *   SCREENSHOTS=/some/dir node test/configurator.e2e.mjs
@@ -13,14 +14,27 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { convertEternity } from '../src/eternityCore.mjs';
+import { eternityBand, loadRhino } from './eternity-fixture.mjs';
 
 const root = fileURLToPath(new URL('../configurator/', import.meta.url));
 const modules = fileURLToPath(new URL('../node_modules/', import.meta.url));
 const shots = process.env.SCREENSHOTS;
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript' };
 
+// One eternity style, as the API lists and serves a store's styles.
+await loadRhino();
+const style = await convertEternity(eternityBand(), { label: 'Two-prong' });
+const ETERNITY = {
+  '/eternity-test/styles.json': JSON.stringify({ styles: [{ id: 'two-prong', name: 'Two-prong', shape: 'round', url: '/eternity-test/two-prong/' }] }),
+  '/eternity-test/none.json': JSON.stringify({ styles: [] }),
+  '/eternity-test/two-prong/eternity.json': JSON.stringify(style.json),
+  '/eternity-test/two-prong/eternity.b64.txt': style.b64,
+};
+
 const server = createServer((req, res) => {
   const path = decodeURIComponent(req.url.split('?')[0].split('#')[0]);
+  if (ETERNITY[path]) return res.writeHead(200, { 'content-type': path.endsWith('.json') ? 'application/json' : 'text/plain' }).end(ETERNITY[path]);
   const file = join(root, path);
   if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) return res.writeHead(404).end();
   let body = readFileSync(file);
@@ -47,7 +61,7 @@ async function open(page, { width = 1280, height = 800, touch = false } = {}) {
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await p.goto(`${base}/${page}`);
-  await p.waitForFunction(() => window.ringBuilder || window.bandBuilder, null, { timeout: 120_000 });
+  await p.waitForFunction(() => window.ringBuilder || window.bandBuilder || window.eternityBuilder, null, { timeout: 120_000 });
   return { p, errors };
 }
 
@@ -124,7 +138,7 @@ console.log('ring builder');
 
   await test('a choice changes the design, its heading, the price and the link', async () => {
     const before = await p.evaluate(() => window.ringBuilder.price.total);
-    await p.getByRole('radio', { name: 'Oval' }).click();
+    await p.getByRole('radio', { name: 'Oval', exact: true }).click();
     await p.getByRole('heading', { name: 'Shape: Oval' }).waitFor();
     assert.equal(await p.evaluate(() => window.ringBuilder.design.specs.centre.shape), 'oval');
     assert.match(await p.evaluate(() => location.hash), /shape=oval/);
@@ -282,6 +296,97 @@ console.log('band builder on a phone, framed in a store page');
       menu: document.querySelector('.scroller').getBoundingClientRect().top,
     }));
     assert.ok(Math.abs(at.menu - at.stage) <= 1, `menu starts at ${at.menu}, 3D ends at ${at.stage}`);
+  });
+  await test('no errors on the page', async () => assert.deepEqual(errors, []));
+  await p.close();
+}
+
+console.log('eternity builder');
+{
+  const { p, errors } = await open('eternity-builder.html?styles=/eternity-test/styles.json');
+  await p.evaluate(() => window.eternityBuilder.stage.setAutoRotate(false));
+  const design = () => p.evaluate(() => ({ ...window.eternityBuilder.state.design }));
+  const count = () => p.evaluate(() => window.eternityBuilder.built.specs.stones.count);
+
+  await test('draws the store’s style as it was designed: 16 round stones in EU 52', async () => {
+    const share = await drawnShare(p, 'eternityBuilder');
+    assert.ok(share > 0.03 && share < 0.6, `the band covers ${(share * 100).toFixed(1)}% of the stage`);
+    // (A direction is kept for every shape; the page offers it only for long ones.)
+    const { orientation, ...rest } = await design();
+    assert.deepEqual(rest, { style: 'two-prong', shape: 'round', stoneSize: 3.8, metal: 'white', karat: '14k', size: 52, stoneColour: 'diamond' });
+    assert.equal(await p.getByRole('heading', { name: /^Direction/ }).count(), 0, `round stones offered a direction (${orientation})`);
+    assert.equal(await count(), 16);
+    // One style: no style menu.
+    assert.equal(await p.getByRole('heading', { name: /^Style/ }).count(), 0);
+  });
+
+  await test('makes the style in another stone shape, along or across the band', async () => {
+    await p.getByRole('radio', { name: 'Oval', exact: true }).click();
+    await p.getByRole('radio', { name: 'Along the band' }).click();
+    const d = await design();
+    assert.equal(d.shape, 'oval');
+    assert.equal(d.orientation, 'east-west');
+    assert.ok(await p.evaluate(() => window.eternityBuilder.built.specs.stoneLength > window.eternityBuilder.built.specs.stoneSize));
+  });
+
+  await test('stone size moves in steps of 0.1 mm; bigger stones, fewer of them', async () => {
+    await p.getByRole('radio', { name: 'Round', exact: true }).click();
+    const before = await design(), stones = await count();
+    for (let i = 0; i < 5; i++) await p.getByRole('button', { name: 'Larger by 0.1 mm' }).click();
+    await p.getByRole('button', { name: 'Smaller by 0.1 mm' }).click();
+    assert.equal((await design()).stoneSize, Math.round((before.stoneSize + 0.4) * 10) / 10);
+    assert.ok((await count()) < stones, `${await count()} stones of ${(await design()).stoneSize} mm, ${stones} of ${before.stoneSize} mm`);
+  });
+
+  await test('a bigger ring size takes more stones, and the price and summary follow', async () => {
+    const stones = await count();
+    await p.getByLabel('Ring size').selectOption('62');
+    assert.equal((await design()).size, 62);
+    assert.ok((await count()) > stones);
+    await p.getByRole('radio', { name: 'Yellow gold' }).click();
+    const total = await p.evaluate(() => window.eternityBuilder.price.total);
+    assert.equal((await p.locator('#total').textContent()).replace(/\D/g, ''), String(total));
+    assert.match(await p.locator('#each').textContent(), new RegExp(`^${await count()} × round · EU\u00a062 · `));
+  });
+
+  await test('add to cart hands over the design with its style; the link keeps it', async () => {
+    const detail = await p.evaluate(() => new Promise((resolve) => {
+      window.addEventListener('eternity-builder:add-to-cart', (e) => resolve(e.detail), { once: true });
+      document.getElementById('next').click();
+    }));
+    assert.equal(detail.type, 'eternity-builder:add-to-cart');
+    assert.deepEqual(detail.design, await design());
+    assert.equal(detail.design.style, 'two-prong');
+    assert.ok(detail.specs.grams > 1 && detail.price.total > 0);
+    // The same page opened again from its address.
+    await p.reload();
+    await p.waitForFunction(() => window.eternityBuilder?.built, null, { timeout: 120_000 });
+    assert.deepEqual(await design(), detail.design);
+  });
+
+  if (shots) await p.screenshot({ path: join(shots, 'eternity-builder.png') });
+  await test('no errors on the page', async () => assert.deepEqual(errors, []));
+  await p.close();
+}
+
+console.log('eternity builder on a phone');
+{
+  const { p, errors } = await open('eternity-builder.html?styles=/eternity-test/styles.json', { width: 375, height: 667, touch: true });
+  await test('fits the screen without scrolling sideways', async () => {
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  });
+  await phoneScreenTests(p, '.scroller');
+  if (shots) await p.screenshot({ path: join(shots, 'eternity-builder-phone.png') });
+  await test('no errors on the page', async () => assert.deepEqual(errors, []));
+  await p.close();
+}
+
+console.log('eternity builder in a shop with no styles yet');
+{
+  const { p, errors } = await open('eternity-builder.html?styles=/eternity-test/none.json');
+  await test('says so, and offers nothing to buy', async () => {
+    await p.getByText('This shop has not added any eternity styles yet.').waitFor();
+    assert.equal(await p.evaluate(() => window.eternityBuilder.built), null);
   });
   await test('no errors on the page', async () => assert.deepEqual(errors, []));
   await p.close();

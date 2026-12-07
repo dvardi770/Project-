@@ -25,7 +25,9 @@ let loaded;
 const rhino = () => (loaded ??= rhino3dm());
 
 /** A file that cannot be used as an eternity style; the message says why. */
-export class NotAnEternity extends Error {}
+export class NotAnEternity extends Error {
+  name = 'NotAnEternity';
+}
 
 const TAU = 2 * Math.PI;
 const toStage = ([x, y, z]) => [x, z, -y];

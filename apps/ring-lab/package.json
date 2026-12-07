@@ -8,6 +8,10 @@
     "./convert": {
       "types": "./src/convertCore.d.mts",
       "default": "./src/convertCore.mjs"
+    },
+    "./eternity": {
+      "types": "./src/eternityCore.d.mts",
+      "default": "./src/eternityCore.mjs"
     }
   },
   "scripts": {

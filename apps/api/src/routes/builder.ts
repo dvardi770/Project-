@@ -2,6 +2,7 @@
  * GET /builder/ring-builder.html, /builder/band-builder.html and their engine (/builder/engine/*.mjs):
  * the 3D builders, served by the API so a store can show them in a frame (the WordPress plugin's
  * [jewelry_ring_builder] and [jewelry_band_builder]) without hosting them anywhere else.
+ * GET /builder/eternity-builder.html: eternity bands from the store's own styles (routes/eternity.ts).
  * GET /builder/viewer.html: one setting in live 3D, and the photo studio that draws the shop's
  * photos (Setting.live).
  * Only these files are served; nothing else in the folder.
@@ -12,7 +13,7 @@ import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppDeps } from '../common/context';
 
-const PAGES = new Set(['ring-builder.html', 'band-builder.html', 'viewer.html']);
+const PAGES = new Set(['ring-builder.html', 'band-builder.html', 'eternity-builder.html', 'viewer.html']);
 /** The 3D engine's viewer and photo studio, which the shop frames for settings drawn live. */
 export const VIEWER_PATH = '/builder/viewer.html';
 

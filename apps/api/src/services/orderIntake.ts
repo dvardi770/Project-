@@ -44,7 +44,7 @@ function newJobBagNumber(now = new Date()): string {
 
 /** What a custom design (from the 3D builders) records about itself; see routes/custom.ts. */
 interface CustomDesignRecord {
-  kind: 'ring' | 'band';
+  kind: 'ring' | 'band' | 'eternity';
   title: string;
   metal: MetalType | null;
   hasStones: boolean;

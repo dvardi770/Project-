@@ -11,6 +11,7 @@
  *   pnpm --filter @jewelry/worker job metal-prices
  *   pnpm --filter @jewelry/worker job platform-charges
  *   pnpm --filter @jewelry/worker job cad-shop
+ *   pnpm --filter @jewelry/worker job eternity-styles
  */
 import { prisma } from '@jewelry/db';
 import { MemoryCache, RedisCache } from '@jewelry/shared/cache';
@@ -18,6 +19,7 @@ import { cadStorage } from '@jewelry/shared/cad-storage';
 import { loadConfig } from './config';
 import { runCadShop } from './jobs/cadShop';
 import { runCartCleanup } from './jobs/cartCleanup';
+import { runEternityStyles } from './jobs/eternityStyles';
 import { runFeedSync } from './jobs/feedSync';
 import { runMetalPrices } from './jobs/metalPrices';
 import { runPlatformCharges } from './jobs/platformCharges';
@@ -61,6 +63,17 @@ const jobs = {
         // The converter (three.js, rhino3dm) loads only when a ring is waiting for its 3D.
         convert: async (entries) => (await import('@jewelry/ring-lab/convert')).convertRings(entries),
         pricing: config.shopPricing,
+        log,
+      }),
+  },
+  'eternity-styles': {
+    everyMs: config.cadShopIntervalMs,
+    run: () =>
+      runEternityStyles({
+        db: prisma,
+        storage: process.env.CAD_STORAGE ? cadStorage() : null,
+        // The converter (rhino3dm) loads only when a style is waiting for its 3D.
+        convert: async (bytes, label) => (await import('@jewelry/ring-lab/eternity')).convertEternity(bytes, { label }),
         log,
       }),
   },

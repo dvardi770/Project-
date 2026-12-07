@@ -116,7 +116,9 @@ export async function metalParts(
   const custom = order.customDesign as { kind?: string; design?: { karat?: string }; specs?: Record<string, unknown> } | null;
   if (custom?.specs) {
     const karat = String(custom.design?.karat ?? '14k');
-    if (custom.kind === 'band') {
+    // Bands and eternity bands: grams per metal, as the engine weighed them (an eternity band's
+    // as cast, before the setter's posts are cut down).
+    if (custom.kind === 'band' || custom.kind === 'eternity') {
       const metals = (custom.specs as { metals?: { metal: string; grams: number }[] }).metals ?? [];
       return engineParts(metals, String((custom.specs as { karat?: string }).karat ?? karat));
     }

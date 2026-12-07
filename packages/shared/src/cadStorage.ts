@@ -26,14 +26,17 @@ export interface CadStorage {
 export const storageKey = (tenantId: string, sha256: string, format: 'RHINO' | 'STL' = 'RHINO') =>
   `cad/${tenantId}/${sha256}.${format === 'STL' ? 'stl' : '3dm'}`;
 
-/** The files the 3D engine draws a design from (apps/ring-lab's converter output). */
-export const CONVERTED_FILES = ['rings.json', 'rings.b64.txt'] as const;
+/** The files the 3D engine draws a ring from (apps/ring-lab's converter output). */
+export const RING_FILES = ['rings.json', 'rings.b64.txt'] as const;
+/** The files the eternity builder makes a band from (one stone's section of an eternity band). */
+export const ETERNITY_FILES = ['eternity.json', 'eternity.b64.txt'] as const;
+export const CONVERTED_FILES = [...RING_FILES, ...ETERNITY_FILES] as const;
 export type ConvertedFile = (typeof CONVERTED_FILES)[number];
 /** Where a design's converted file is kept, beside the design itself. */
 export const convertedKey = (tenantId: string, sha256: string, file: ConvertedFile) => `cad/${tenantId}/${sha256}.${file}`;
 
 function checkKey(key: string): string {
-  if (!/^cad\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(3dm|stl|rings\.json|rings\.b64\.txt)$/.test(key)) throw new Error('Bad storage key');
+  if (!/^cad\/[0-9a-f-]{36}\/[0-9a-f]{64}\.(3dm|stl|rings\.json|rings\.b64\.txt|eternity\.json|eternity\.b64\.txt)$/.test(key)) throw new Error('Bad storage key');
   return key;
 }
 

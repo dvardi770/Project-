@@ -32,11 +32,12 @@ define( 'JEWELRY_BUILDER_FILE', __FILE__ );
  */
 final class Jewelry_Builder_Plugin {
 
-	const SCRIPT_HANDLE = 'jewelry-configurator';
-	const SHORTCODE     = 'jewelry_builder_widget';
-	const RING_BUILDER  = 'jewelry_ring_builder';
-	const BAND_BUILDER  = 'jewelry_band_builder';
-	const SETTINGS_PAGE = 'jewelry-builder';
+	const SCRIPT_HANDLE    = 'jewelry-configurator';
+	const SHORTCODE        = 'jewelry_builder_widget';
+	const RING_BUILDER     = 'jewelry_ring_builder';
+	const BAND_BUILDER     = 'jewelry_band_builder';
+	const ETERNITY_BUILDER = 'jewelry_eternity_builder';
+	const SETTINGS_PAGE    = 'jewelry-builder';
 
 	/**
 	 * Singleton instance.
@@ -292,6 +293,7 @@ final class Jewelry_Builder_Plugin {
 			<p><code>[<?php echo esc_html( self::SHORTCODE ); ?>]</code> <?php esc_html_e( 'choose a setting and a diamond', 'jewelry-builder' ); ?></p>
 			<p><code>[<?php echo esc_html( self::RING_BUILDER ); ?>]</code> <?php esc_html_e( 'design an engagement ring in 3D', 'jewelry-builder' ); ?></p>
 			<p><code>[<?php echo esc_html( self::BAND_BUILDER ); ?>]</code> <?php esc_html_e( 'design wedding bands in 3D, one or a pair', 'jewelry-builder' ); ?></p>
+			<p><code>[<?php echo esc_html( self::ETERNITY_BUILDER ); ?>]</code> <?php esc_html_e( 'design an eternity band in 3D from your own styles (add them in the dashboard, Designs)', 'jewelry-builder' ); ?></p>
 			<p class="description"><?php esc_html_e( 'A full-width page template gives the builder the most room.', 'jewelry-builder' ); ?></p>
 		</div>
 		<?php
@@ -334,6 +336,7 @@ final class Jewelry_Builder_Plugin {
 		add_shortcode( self::SHORTCODE, array( $this, 'render_shortcode' ) );
 		add_shortcode( self::RING_BUILDER, array( $this, 'render_ring_builder' ) );
 		add_shortcode( self::BAND_BUILDER, array( $this, 'render_band_builder' ) );
+		add_shortcode( self::ETERNITY_BUILDER, array( $this, 'render_eternity_builder' ) );
 	}
 
 	/**
@@ -357,6 +360,16 @@ final class Jewelry_Builder_Plugin {
 	}
 
 	/**
+	 * Render [jewelry_eternity_builder]: eternity bands in 3D from the store's own styles.
+	 *
+	 * @param array|string $atts Shortcode attributes (height, go_to_cart, class).
+	 * @return string
+	 */
+	public function render_eternity_builder( $atts ) {
+		return $this->render_builder( 'eternity', $atts, self::ETERNITY_BUILDER );
+	}
+
+	/**
 	 * The 3D builders are pages served by the API; they are shown in a frame. When the shopper
 	 * presses "Add to cart" there, a small script on this page asks the API to price the design
 	 * (the API prices it itself) and make it a cart product, then adds that to the WooCommerce cart.
@@ -366,7 +379,7 @@ final class Jewelry_Builder_Plugin {
 	 *   go_to_cart  "yes" or "no"; overrides the setting for this placement.
 	 *   class       Extra CSS class for the wrapper.
 	 *
-	 * @param string       $kind  "ring" or "band".
+	 * @param string       $kind  "ring", "band" or "eternity".
 	 * @param array|string $atts  Shortcode attributes.
 	 * @param string       $tag   The shortcode's name.
 	 * @return string
@@ -400,13 +413,22 @@ final class Jewelry_Builder_Plugin {
 		// Only plain CSS lengths.
 		$height  = preg_match( '/^\d{2,4}(px|vh|em|rem)$/', (string) $atts['height'] ) ? $atts['height'] : '88vh';
 		$classes = trim( 'jewelry-builder-3d ' . implode( ' ', array_map( 'sanitize_html_class', preg_split( '/\s+/', (string) $atts['class'], -1, PREG_SPLIT_NO_EMPTY ) ) ) );
-		$page    = 'ring' === $kind ? 'ring-builder.html' : 'band-builder.html';
-		$title   = 'ring' === $kind ? __( 'Ring builder', 'jewelry-builder' ) : __( 'Wedding band builder', 'jewelry-builder' );
+		$pages   = array(
+			'ring'     => array( 'ring-builder.html', __( 'Ring builder', 'jewelry-builder' ) ),
+			'band'     => array( 'band-builder.html', __( 'Wedding band builder', 'jewelry-builder' ) ),
+			'eternity' => array( 'eternity-builder.html', __( 'Eternity band builder', 'jewelry-builder' ) ),
+		);
+		list( $page, $title ) = $pages[ $kind ];
+		$src = $settings['api_base'] . '/builder/' . $page . '?embed';
+		if ( 'eternity' === $kind ) {
+			// The store's styles, read with its publishable key.
+			$src .= '&styles=' . rawurlencode( $settings['api_base'] . '/builder/eternity/styles?key=' . rawurlencode( $settings['api_key'] ) );
+		}
 
 		$html = sprintf(
 			'<div class="%1$s"><iframe class="jewelry-builder-frame" src="%2$s" title="%3$s" data-go-to-cart="%4$s" style="width:100%%;height:%5$s;border:0;display:block" allow="fullscreen; clipboard-write; web-share" loading="lazy"></iframe></div>',
 			esc_attr( $classes ),
-			esc_url( $settings['api_base'] . '/builder/' . $page . '?embed', array( 'https' ) ),
+			esc_url( $src, array( 'https' ) ),
 			esc_attr( $title ),
 			$go_to_cart ? '1' : '0',
 			esc_attr( $height )
@@ -457,9 +479,9 @@ if(window.jQuery)window.jQuery(document.body).trigger('added_to_cart',[res.fragm
 }
 window.addEventListener('message',async function(e){
 var d=e.data;if(!d||typeof d!=='object'||e.origin!==origin)return;
-if(d.type!=='ring-builder:add-to-cart'&&d.type!=='band-builder:add-to-cart')return;
+if(d.type!=='ring-builder:add-to-cart'&&d.type!=='band-builder:add-to-cart'&&d.type!=='eternity-builder:add-to-cart')return;
 var frame=frameOf(e.source);if(!frame||busy)return;
-var items=d.type==='ring-builder:add-to-cart'?[{kind:'ring',design:d.design}]:(Array.isArray(d.rings)?d.rings:['her','his']).filter(function(r){return d[r]&&d[r].design}).map(function(r){return{kind:'band',design:d[r].design}});
+var items=d.type==='ring-builder:add-to-cart'?[{kind:'ring',design:d.design}]:d.type==='eternity-builder:add-to-cart'?[{kind:'eternity',design:d.design}]:(Array.isArray(d.rings)?d.rings:['her','his']).filter(function(r){return d[r]&&d[r].design}).map(function(r){return{kind:'band',design:d[r].design}});
 var reply=function(ok,m){e.source.postMessage({type:'builder:cart-result',ok:ok,message:m},origin)};
 busy=true;
 try{for(var i=0;i<items.length;i++){await add(items[i])}reply(true,c.added);

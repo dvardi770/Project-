@@ -89,11 +89,11 @@
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (e.origin !== location.origin || !d || typeof d !== 'object') return;
-    if (d.type !== 'ring-builder:add-to-cart' && d.type !== 'band-builder:add-to-cart') return;
+    if (d.type !== 'ring-builder:add-to-cart' && d.type !== 'band-builder:add-to-cart' && d.type !== 'eternity-builder:add-to-cart') return;
     var frame = Array.prototype.find.call(document.querySelectorAll('iframe.builder-frame'), function (f) { return f.contentWindow === e.source; });
     if (!frame) return;
-    var designs = d.type === 'ring-builder:add-to-cart'
-      ? [{ kind: 'ring', design: d.design }]
+    var designs = d.type === 'ring-builder:add-to-cart' ? [{ kind: 'ring', design: d.design }]
+      : d.type === 'eternity-builder:add-to-cart' ? [{ kind: 'eternity', design: d.design }]
       : (Array.isArray(d.rings) ? d.rings : ['her', 'his']).filter(function (r) { return d[r] && d[r].design; }).map(function (r) { return { kind: 'band', design: d[r].design, who: r }; });
     var reply = function (ok, message) { e.source.postMessage({ type: 'builder:cart-result', ok: ok, message: message }, location.origin); };
     Promise.all(designs.map(function (x) { return api('/custom/quote', { kind: x.kind, design: x.design }).then(function (q) { return { x: x, q: q }; }); }))
@@ -129,7 +129,7 @@
     var li = document.createElement('li'); li.className = 'line';
     var art = document.createElement('div'); art.className = 'line-art';
     if (photo(item.imageUrl)) { var img = document.createElement('img'); img.src = item.imageUrl; img.alt = ''; art.append(img); }
-    else { var s = document.createElement('span'); s.textContent = item.kind === 'band' ? 'II' : 'I'; art.append(s); }
+    else { var s = document.createElement('span'); s.textContent = item.kind === 'band' || item.kind === 'eternity' ? 'II' : 'I'; art.append(s); }
     var body = document.createElement('div');
     var h = document.createElement('h3'); h.textContent = item.title;
     body.append(h, details(item.details));

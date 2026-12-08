@@ -276,18 +276,73 @@ describe('ingestNivoda', () => {
       const offset = Number(query.match(/offset: (\d+)/)![1]);
       bands.push(`${sizes[1]}-${sizes[2]}@${offset}`);
       // The whole range holds 60,000 stones; each half fits in one search.
-      if (sizes[1] === '0.3' && sizes[2] === '5') return page([item(1)], 60_000);
-      if (sizes[1] === '0.3') return page([item(10 + offset)], 2);
+      if (sizes[1] === '0.3' && sizes[2] === '5') return page([item(1), item(2)], 60_000);
+      if (sizes[1] === '0.3') return page(offset < 4 ? [item(10 + offset), item(11 + offset)] : [item(14)], 5);
       return page([item(20)], 1);
     });
     const { db, upsert, updateMany } = fakeDb();
-    const result = await ingestNivoda(db, { ...base, origins: ['NATURAL'], pageSize: 1, fetch: fetchMock });
-    expect(bands).toEqual(['0.3-5@0', '0.3-2.649@0', '0.3-2.649@1', '2.65-5@0']);
-    expect(result).toMatchObject({ fetched: 3, upserted: 3 });
-    expect(upsert).toHaveBeenCalledTimes(3);
+    const result = await ingestNivoda(db, { ...base, origins: ['NATURAL'], pageSize: 2, fetch: fetchMock });
+    expect(bands).toEqual(['0.3-5@0', '0.3-2.649@0', '0.3-2.649@2', '0.3-2.649@4', '2.65-5@0']);
+    expect(result).toMatchObject({ fetched: 6, upserted: 6 });
+    expect(upsert).toHaveBeenCalledTimes(6);
     expect(updateMany).not.toHaveBeenCalled(); // one origin only: not a full run
     expect(quiet.info).toHaveBeenCalledWith(expect.stringMatching(/natural 0\.3-5 ct: 60000 stones.*splitting/));
-    expect(quiet.info).toHaveBeenCalledWith(expect.stringMatching(/natural 0\.3-2\.649 ct: 2 stones, 2 requests, about 1 min/));
+    expect(quiet.info).toHaveBeenCalledWith(expect.stringMatching(/natural 0\.3-2\.649 ct: 5 stones, 3 requests, about 2 min/));
+  });
+
+  it('keeps reading while pages come back full, when the total is only one page', async () => {
+    // Nivoda's test server answered a total of exactly one page (50) for every search.
+    const asked: string[] = [];
+    const reply = (countReply: () => Response) =>
+      vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+        const { query } = JSON.parse(String(init?.body)) as { query: string };
+        if (query.includes('authenticate')) return authOk();
+        if (query.includes('diamonds_by_query_count')) {
+          asked.push('count');
+          expect(query).toContain('diamonds_by_query_count(query: { labgrown: false, sizes: { from: 0.3, to: 5 }');
+          return countReply();
+        }
+        const offset = Number(query.match(/offset: (\d+)/)![1]);
+        asked.push(`@${offset}`);
+        // 5 stones in pages of 2, each page claiming a total of 2
+        return page(offset < 4 ? [item(offset + 1), item(offset + 2)] : [item(5)], 2);
+      });
+
+    const counted = fakeDb();
+    const a = await ingestNivoda(counted.db, {
+      ...base,
+      origins: ['NATURAL'],
+      pageSize: 2,
+      fetch: reply(() => json({ data: { as: { diamonds_by_query_count: 5 } } })),
+    });
+    expect(asked).toEqual(['@0', 'count', '@2', '@4']);
+    expect(a.fetched).toBe(5);
+    expect(quiet.info).toHaveBeenCalledWith(expect.stringMatching(/natural 0\.3-5 ct: 5 stones, 3 requests/));
+
+    // The count is not answered: the pages alone decide.
+    asked.length = 0;
+    const uncounted = fakeDb();
+    const b = await ingestNivoda(uncounted.db, {
+      ...base,
+      origins: ['NATURAL'],
+      pageSize: 2,
+      fetch: reply(() => json({ errors: [{ message: 'Cannot query field "diamonds_by_query_count"' }] })),
+    });
+    expect(asked).toEqual(['@0', 'count', '@2', '@4']);
+    expect(b.fetched).toBe(5);
+    expect(quiet.warn).toHaveBeenCalledWith(expect.stringMatching(/could not count the stones/));
+
+    // A real total of exactly one page costs one more request, which comes back empty.
+    const exact = vi
+      .fn()
+      .mockResolvedValueOnce(authOk())
+      .mockResolvedValueOnce(page([item(1), item(2)], 2))
+      .mockResolvedValueOnce(page([], 2));
+    const client = new NivodaClient({ ...base, pageSize: 2, fetch: exact });
+    const pages = [];
+    for await (const p of client.paginate({ origin: 'NATURAL' })) pages.push(p);
+    expect(pages).toHaveLength(1);
+    expect(exact).toHaveBeenCalledTimes(3);
   });
 
   it('judges plausibility per origin, on the median', () => {

@@ -109,7 +109,10 @@ generate SQL with `prisma migrate diff --from-url "$DATABASE_URL" --to-schema-da
 - Vendor integrations were checked against primary sources, not live accounts: Nivoda's published
   examples (bitbucket.org/nivoda/nivoda-api) and its GraphQL API Installation & Setup Guide (v2.0,
   April 2026: `as(token:)`, 50 stones a request and 50,000 a search, 30 s between requests, holds by
-  offer id), the Shopify Admin GraphQL schema and `@shopify/shopify-api`,
+  offer id). The feed sync has run against Nivoda's test server (staging, the guide's test account): login,
+  `as(token:)`, the range filters and the cents price check all passed, but `total_count` came back as 50
+  (one page) for both searches, so paging follows full pages and asks `diamonds_by_query_count` when a total
+  is one page. Also checked against the Shopify Admin GraphQL schema and `@shopify/shopify-api`,
   Wix's SDK packages, and WooCommerce's source. None has been run against a real store or account.
 - Not established by any source: whether Nivoda's `price` is in cents (assumed; `NIVODA_PRICE_UNIT`).
   Nivoda documents cents for its price *filters* only (the setup guide too). The feed sync refuses to write anything if the

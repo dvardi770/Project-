@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NivodaClient, assertPlausiblePrices, ingestNivoda, normalizeNivodaItem, type NivodaItem } from './nivodaIngestor';
+import {
+  NivodaClient,
+  assertPlausiblePrices,
+  ingestNivoda,
+  normalizeNivodaItem,
+  splitBand,
+  type NivodaItem,
+} from './nivodaIngestor';
 
 function item(n: number, overrides: Partial<NivodaItem> = {}): NivodaItem {
   return {
@@ -36,8 +43,10 @@ function item(n: number, overrides: Partial<NivodaItem> = {}): NivodaItem {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const authOk = () => json({ data: { authenticate: { username_and_password: { token: 'tok-1' } } } });
+// Queries run inside `as(token: $token)`, so their answers come under `as` (Nivoda's guide, §4.2).
 const page = (items: NivodaItem[], total: number) =>
-  json({ data: { diamonds_by_query: { total_count: total, items } } });
+  json({ data: { as: { diamonds_by_query: { total_count: total, items } } } });
+const sent = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string) as { query: string; variables?: { token?: string } };
 
 function fakeDb() {
   const upsert = vi.fn((args: unknown) => args);
@@ -94,13 +103,29 @@ describe('NivodaClient', () => {
     for await (const p of client.paginate({ origin: 'LAB_GROWN' })) pages.push(p);
 
     expect(pages.map((p) => p.items.length)).toEqual([2, 1]);
-    const queries = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).query as string);
+    const queries = fetchMock.mock.calls.map((c) => sent(c).query);
     expect(queries[0]).toContain('username: "u\\"ser"');
     expect(queries[0]).toContain('password: "p\\\\w"');
     expect(fetchMock.mock.calls[0]![1].headers.authorization).toBeUndefined();
+    expect(sent(fetchMock.mock.calls[0]!).variables).toBeUndefined();
+    // The token goes to as(token: $token) as a variable, as Nivoda's guide shows, and as a Bearer header.
+    expect(queries[1]).toMatch(/^query \(\$token: String!\) \{\s+as\(token: \$token\) \{\s+diamonds_by_query\(/);
+    expect(sent(fetchMock.mock.calls[1]!).variables).toEqual({ token: 'tok-1' });
     expect(fetchMock.mock.calls[1]![1].headers.authorization).toBe('Bearer tok-1');
     expect(queries[1]).not.toContain('tok-1');
-    expect(queries[1]).toContain('labgrown: true');
+    // Only stones for sale now, within the builder's range.
+    for (const filter of [
+      'labgrown: true',
+      'sizes: { from: 0.3, to: 5 }',
+      'availability: AVAILABLE',
+      'hide_memo: true',
+      'color: [D, E, F, G, H, I, J]',
+      'clarity: [FL, IF, VVS1, VVS2, VS1, VS2, SI1, SI2]',
+      'certificate_lab: [GIA, IGI]',
+      'has_image: true',
+    ]) {
+      expect(queries[1]).toContain(filter);
+    }
     expect(queries[1]).toMatch(/offset: 0,\s+limit: 2/);
     expect(queries[2]).toMatch(/offset: 2,/);
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -134,20 +159,60 @@ describe('NivodaClient', () => {
     expect(down).toHaveBeenCalledTimes(3);
   });
 
-  it('places a hold with the diamond id and reports a refusal', async () => {
+  it('holds a stone by its current offer id, not its diamond id, and reports a refusal', async () => {
+    const id = '32cd4f24-4b24-4c13-9f5e-8d561aed3978';
+    const offer = '5c215e94-e1ad-474d-a6da-8fe047214c7c';
+    const found = (availability: string) =>
+      json({ data: { as: { get_diamond_by_id: { id: offer, diamond: { availability } } } } });
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(authOk())
-      .mockResolvedValueOnce(json({ data: { create_hold: { id: 'hold-1', denied: false, until: '2026-11-20T10:00:00Z' } } }))
-      .mockResolvedValueOnce(json({ data: { create_hold: { id: 'hold-2', denied: true, until: null } } }));
+      .mockResolvedValueOnce(found('AVAILABLE'))
+      .mockResolvedValueOnce(json({ data: { as: { create_hold: { id: 'hold-1', denied: false, until: '2026-11-20T10:00:00Z' } } } }))
+      .mockResolvedValueOnce(found('AVAILABLE'))
+      .mockResolvedValueOnce(json({ data: { as: { create_hold: { id: 'hold-2', denied: true, until: null } } } }))
+      // sold, or gone from Nivoda: declined without asking for a hold
+      .mockResolvedValueOnce(found('ON_HOLD'))
+      .mockResolvedValueOnce(json({ data: { as: { get_diamond_by_id: null } } }));
     const client = new NivodaClient({ ...base, fetch: fetchMock });
-    const id = '32cd4f24-4b24-4c13-9f5e-8d561aed3978';
     expect(await client.createHold(id)).toEqual({ id: 'hold-1', denied: false, until: '2026-11-20T10:00:00Z' });
-    const sentQuery = JSON.parse(fetchMock.mock.calls[1]![1].body).query as string;
-    expect(sentQuery).toContain(`create_hold(ProductId: "${id}", ProductType: Diamond)`);
-    expect(fetchMock.mock.calls[1]![1].headers.authorization).toBe('Bearer tok-1');
+    const lookup = sent(fetchMock.mock.calls[1]!);
+    expect(lookup.query).toContain(`get_diamond_by_id(diamond_id: "${id}") { id diamond { availability } }`);
+    expect(lookup.variables).toEqual({ token: 'tok-1' });
+    const hold = sent(fetchMock.mock.calls[2]!);
+    expect(hold.query).toMatch(/^mutation \(\$token: String!\) \{\s+as\(token: \$token\) \{/);
+    expect(hold.query).toContain(`create_hold(ProductId: "${offer}", ProductType: Diamond)`);
+    expect(hold.variables).toEqual({ token: 'tok-1' });
     expect(await client.createHold(id)).toMatchObject({ denied: true });
+    expect(await client.createHold(id)).toEqual({ id: null, denied: true, until: null });
+    expect(await client.createHold(id)).toEqual({ id: null, denied: true, until: null });
+    expect(fetchMock).toHaveBeenCalledTimes(7);
     await expect(client.createHold('x" ) { id } evil')).rejects.toThrow(/not a Nivoda diamond id/);
+  });
+
+  it('leaves at least 30 seconds between requests, across every client', async () => {
+    // Waits are measured from wherever earlier tests left the shared clock, so only their steps are compared.
+    const waits: number[] = [];
+    const sleep = async (ms: number) => {
+      waits.push(ms);
+    };
+    const reply = () => vi.fn().mockImplementation(async () => authOk());
+    const a = new NivodaClient({ ...base, sleep, fetch: reply() });
+    const b = new NivodaClient({ ...base, sleep, fetch: reply() });
+    await a.authenticate();
+    await b.authenticate();
+    await a.authenticate();
+    expect(waits).toHaveLength(3);
+    expect(waits[1]! - waits[0]!).toBeGreaterThan(29_000);
+    expect(waits[1]! - waits[0]!).toBeLessThanOrEqual(30_000);
+    expect(waits[2]! - waits[1]!).toBeGreaterThan(29_000);
+
+    const free = vi.fn();
+    const quick = new NivodaClient({ ...base, requestGapMs: 0, sleep: free, fetch: reply() });
+    await quick.authenticate();
+    await quick.authenticate();
+    expect(free).not.toHaveBeenCalled();
+    expect(() => new NivodaClient({ ...base, range: { labs: ['GIA] evil'] } })).toThrow(/not a Nivoda filter value/);
   });
 
   it('does not retry GraphQL errors', async () => {
@@ -196,6 +261,33 @@ describe('ingestNivoda', () => {
       /do not look like dollars/,
     );
     expect(b.upsert).not.toHaveBeenCalled();
+  });
+
+  it('splits a carat range that holds more than one search returns', async () => {
+    expect(splitBand({ from: 0.3, to: 5 })).toEqual([{ from: 0.3, to: 2.649 }, { from: 2.65, to: 5 }]);
+    expect(splitBand({ from: 1, to: 1.02 })).toEqual([{ from: 1, to: 1.009 }, { from: 1.01, to: 1.02 }]);
+    expect(splitBand({ from: 1, to: 1.01 })).toBeNull();
+
+    const bands: string[] = [];
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const { query } = JSON.parse(String(init?.body)) as { query: string };
+      if (query.includes('authenticate')) return authOk();
+      const sizes = query.match(/sizes: \{ from: ([\d.]+), to: ([\d.]+) \}/)!;
+      const offset = Number(query.match(/offset: (\d+)/)![1]);
+      bands.push(`${sizes[1]}-${sizes[2]}@${offset}`);
+      // The whole range holds 60,000 stones; each half fits in one search.
+      if (sizes[1] === '0.3' && sizes[2] === '5') return page([item(1)], 60_000);
+      if (sizes[1] === '0.3') return page([item(10 + offset)], 2);
+      return page([item(20)], 1);
+    });
+    const { db, upsert, updateMany } = fakeDb();
+    const result = await ingestNivoda(db, { ...base, origins: ['NATURAL'], pageSize: 1, fetch: fetchMock });
+    expect(bands).toEqual(['0.3-5@0', '0.3-2.649@0', '0.3-2.649@1', '2.65-5@0']);
+    expect(result).toMatchObject({ fetched: 3, upserted: 3 });
+    expect(upsert).toHaveBeenCalledTimes(3);
+    expect(updateMany).not.toHaveBeenCalled(); // one origin only: not a full run
+    expect(quiet.info).toHaveBeenCalledWith(expect.stringMatching(/natural 0\.3-5 ct: 60000 stones.*splitting/));
+    expect(quiet.info).toHaveBeenCalledWith(expect.stringMatching(/natural 0\.3-2\.649 ct: 2 stones, 2 requests, about 1 min/));
   });
 
   it('judges plausibility per origin, on the median', () => {

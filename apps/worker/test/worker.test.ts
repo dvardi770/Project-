@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaClient } from '@jewelry/db';
 import { encryptJson, parseEncryptionKey } from '@jewelry/platforms';
 import { MemoryCache, inventoryEpoch } from '@jewelry/shared/cache';
+import { loadConfig } from '../src/config';
 import { runCartCleanup } from '../src/jobs/cartCleanup';
 import { runFeedSync } from '../src/jobs/feedSync';
 import { runMetalPrices } from '../src/jobs/metalPrices';
@@ -17,6 +18,17 @@ const url = process.env.TEST_DATABASE_URL;
 const KEY = parseEncryptionKey('cd'.repeat(32));
 const quiet = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+describe('worker settings', () => {
+  it('reads the Nivoda account, keeps 30 seconds between requests by default and ignores empty settings', () => {
+    expect(loadConfig({}).nivoda).toBeNull();
+    const c = loadConfig({ NIVODA_USERNAME: 'u', NIVODA_PASSWORD: 'p', NIVODA_ENDPOINT: '', METAL_PRICE_PROVIDER: '' });
+    expect(c.nivoda).toEqual({ username: 'u', password: 'p', endpoint: undefined, priceUnit: 'cents', requestGapMs: 30_000 });
+    expect(c.metalPrices).toBeNull();
+    expect(loadConfig({ NIVODA_USERNAME: 'u', NIVODA_PASSWORD: 'p', NIVODA_REQUEST_GAP_SECONDS: '0' }).nivoda?.requestGapMs).toBe(0);
+    expect(() => loadConfig({ NIVODA_REQUEST_GAP_SECONDS: '-1' })).toThrow(/NIVODA_REQUEST_GAP_SECONDS/);
+  });
+});
 
 describe.skipIf(!url)('worker jobs', () => {
   let db: PrismaClient;
@@ -150,7 +162,7 @@ describe.skipIf(!url)('worker jobs', () => {
         const query = JSON.parse(String(init?.body)).query as string;
         if (query.includes('authenticate')) return json({ data: { authenticate: { username_and_password: { token: 't' } } } });
         const items = query.includes('labgrown: true') ? lab : natural;
-        return json({ data: { diamonds_by_query: { total_count: items.length, items } } });
+        return json({ data: { as: { diamonds_by_query: { total_count: items.length, items } } } });
       });
     const run = (cache: MemoryCache, fetchMock: ReturnType<typeof nivoda>) =>
       runFeedSync({ db, cache, log: quiet, nivoda: { username: 'u', password: 'p', fetch: fetchMock as typeof fetch, sleep: async () => {} } });
@@ -215,15 +227,18 @@ describe.skipIf(!url)('worker jobs', () => {
       const review = await order(4, 'dddddddd-4444-4444-8444-444444444444', 'ON_HOLD');
       await db.castingOrder.updateMany({ where: { jobBagNumber: 'JB-TEST-000001' }, data: { supplierHoldAttemptedAt: new Date() } });
 
+      // Nivoda holds a stone by its current offer id, looked up from the diamond id first.
       const asked: string[] = [];
       const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
         const query = JSON.parse(String(init?.body)).query as string;
         if (query.includes('authenticate')) return json({ data: { authenticate: { username_and_password: { token: 't' } } } });
-        const id = query.match(/ProductId: "([^"]+)"/)![1]!;
+        const lookup = query.match(/get_diamond_by_id\(diamond_id: "([^"]+)"\)/);
+        if (lookup) return json({ data: { as: { get_diamond_by_id: { id: `offer-${lookup[1]}`, diamond: { availability: 'AVAILABLE' } } } } });
+        const id = query.match(/ProductId: "offer-([^"]+)"/)![1]!;
         asked.push(id);
-        if (id.startsWith('bbbb')) return json({ data: { create_hold: { id: 'hold-b', denied: true, until: null } } });
+        if (id.startsWith('bbbb')) return json({ data: { as: { create_hold: { id: 'hold-b', denied: true, until: null } } } });
         if (id.startsWith('cccc')) return json({ errors: [{ message: 'Something went wrong' }] });
-        return json({ data: { create_hold: { id: 'hold-a', denied: false, until: '2026-12-01T00:00:00.000Z' } } });
+        return json({ data: { as: { create_hold: { id: 'hold-a', denied: false, until: '2026-12-01T00:00:00.000Z' } } } });
       });
       const deps = { db, log: quiet, nivoda: { username: 'u', password: 'p', fetch: fetchMock as typeof fetch, sleep: async () => {} } };
 

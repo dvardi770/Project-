@@ -11,6 +11,8 @@ const schema = z.object({
   NIVODA_ENDPOINT: z.string().url().optional(),
   NIVODA_PRICE_UNIT: z.enum(['cents', 'dollars']).default('cents'),
   NIVODA_AUTO_HOLD: z.enum(['true', 'false']).default('false'),
+  // Nivoda asks for at least 30 seconds between requests; lower it only if Nivoda agrees.
+  NIVODA_REQUEST_GAP_SECONDS: z.coerce.number().min(0).default(30),
   SUPPLIER_HOLD_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(5),
   FEED_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(360),
   CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().min(1).default(60),
@@ -35,7 +37,13 @@ export interface WorkerConfig {
   redisUrl?: string;
   credentialsKey: Buffer | null;
   /** Null when no Nivoda account is configured; the feed sync is then skipped. */
-  nivoda: { username: string; password: string; endpoint?: string; priceUnit: 'cents' | 'dollars' } | null;
+  nivoda: {
+    username: string;
+    password: string;
+    endpoint?: string;
+    priceUnit: 'cents' | 'dollars';
+    requestGapMs: number;
+  } | null;
   /** Reserve ordered Nivoda stones with Nivoda automatically. Off unless NIVODA_AUTO_HOLD=true. */
   nivodaAutoHold: boolean;
   supplierHoldIntervalMs: number;
@@ -62,7 +70,8 @@ function manualPrices(text: string): Partial<Record<SpotMetal, number>> {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
-  const parsed = schema.safeParse(env);
+  // A setting left empty (as in .env.example, or left blank on a host) counts as not set.
+  const parsed = schema.safeParse(Object.fromEntries(Object.entries(env).filter(([, v]) => v !== '')));
   if (!parsed.success) {
     throw new Error(`Invalid environment: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
   }
@@ -72,7 +81,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     credentialsKey: e.CREDENTIALS_ENCRYPTION_KEY ? parseEncryptionKey(e.CREDENTIALS_ENCRYPTION_KEY) : null,
     nivoda:
       e.NIVODA_USERNAME && e.NIVODA_PASSWORD
-        ? { username: e.NIVODA_USERNAME, password: e.NIVODA_PASSWORD, endpoint: e.NIVODA_ENDPOINT, priceUnit: e.NIVODA_PRICE_UNIT }
+        ? {
+            username: e.NIVODA_USERNAME,
+            password: e.NIVODA_PASSWORD,
+            endpoint: e.NIVODA_ENDPOINT,
+            priceUnit: e.NIVODA_PRICE_UNIT,
+            requestGapMs: e.NIVODA_REQUEST_GAP_SECONDS * 1000,
+          }
         : null,
     nivodaAutoHold: e.NIVODA_AUTO_HOLD === 'true',
     supplierHoldIntervalMs: e.SUPPLIER_HOLD_INTERVAL_MINUTES * 60_000,

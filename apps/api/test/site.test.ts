@@ -7,7 +7,7 @@ import { createHmac } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@jewelry/db';
-import { practice } from '../scripts/practice-store';
+import { practice, practiceDiamonds } from '../scripts/practice-store';
 import { signBundleToken, verifyBundleToken } from '../src/common/bundleToken';
 import { MemoryCache } from '../src/common/cache';
 import { loadConfig } from '../src/config/env';
@@ -369,6 +369,33 @@ describe.skipIf(!url)("the store's own website", () => {
       expect((await db.virtualSettingVariant.findUniqueOrThrow({ where: { id: other.id } })).updatedAt).toEqual(other.updatedAt);
     } finally {
       console.log = log;
+    }
+  });
+
+  it('starts beside diamonds from a feed, putting the sample diamonds away, and refuses beside a real store', async () => {
+    const site = { site: 'https://my-shop.example.com', ensure: true, rings: 'featured' as const };
+    const sample = { sourceStockId: { startsWith: 'practice-' }, availability: 'AVAILABLE' as const };
+    expect(await db.diamondCache.count({ where: sample })).toBeGreaterThan(0);
+    // Nivoda's test account brought a stone in.
+    const feed = await db.diamondCache.create({
+      data: { source: 'NIVODA', sourceStockId: 'nv-test-1', origin: 'NATURAL', shape: 'ROUND', carat: '1', wholesalePrice: '5000', pricePerCarat: '5000' },
+    });
+    const log = console.log;
+    console.log = () => {};
+    try {
+      await practice(site, db);
+      expect(await db.diamondCache.count({ where: sample })).toBe(0);
+      // Once the feed has no stones left, the sample diamonds come back.
+      await db.diamondCache.update({ where: { id: feed.id }, data: { availability: 'UNAVAILABLE' } });
+      await practice(site, db);
+      expect(await db.diamondCache.count({ where: sample })).toBe(practiceDiamonds().length);
+      // Beside a real store it refuses: its sample diamonds would show there too.
+      const real = await db.tenant.create({ data: { name: 'Real', slug: 'real-store', platformType: 'WOOCOMMERCE', subscriptionStatus: 'ACTIVE' } });
+      await expect(practice(site, db)).rejects.toThrow(/already holds real stores/);
+      await db.tenant.delete({ where: { id: real.id } });
+    } finally {
+      console.log = log;
+      await db.diamondCache.delete({ where: { id: feed.id } });
     }
   });
 

@@ -11,7 +11,8 @@ if [ "${ROLE:-api}" = "dashboard" ]; then
 fi
 pnpm --filter @jewelry/db migrate:deploy
 if [ -n "$PRACTICE_SITE" ]; then
-  pnpm --filter @jewelry/api -s practice --ensure
+  # A practice store that cannot be set up (the reason is in the log) never stops the server.
+  pnpm --filter @jewelry/api -s practice --ensure || echo "[practice] not set up; the server starts without it"
 fi
 if [ "${RUN_WORKER:-true}" != "false" ]; then
   pnpm --filter @jewelry/worker -s start &

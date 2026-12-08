@@ -80,7 +80,7 @@ its own copy, so the shop stays fast. Your Nivoda login never goes anywhere else
      Account Password**.
 
    Save. In **Logs** you should see lines starting with `[nivoda]` that say how many stones were
-   found, and the test stones appear in the shop. If a line says the prices "do not look like cents",
+   found, and Nivoda's test diamonds take the place of the sample diamonds in the shop. If a line says the prices "do not look like cents",
    tell your developer.
 2. **Ask Nivoda to switch on the real API.** Email tech@nivoda.com (or your account manager) with
    your company name, your site's address, and that testing on their test server is done. Nivoda

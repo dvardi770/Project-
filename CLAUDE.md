@@ -50,6 +50,8 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
   the `two_tone` migration keep one single-metal variant per metal. The practice store's 273 rings
   (`apps/api/scripts/practice-rings.ts`) come in four metals and eight two-tone pairs. Start-up (`practice --ensure`)
   weighs them all again and writes only what changed, so engine design changes reach the shop's prices on deploy.
+  Its sample diamonds are put away while a diamond feed has stones; it refuses beside another store, and
+  `infra/docker/start.sh` then starts the server without it.
 - Settings with `VirtualSetting.design` (an engine design) need no renders: the API returns `Setting.live`
   and the widget draws photos, 360° and 3D in the browser through `/builder/viewer.html` (`?studio` answers
   postMessage photo requests; see `apps/widget/src/studio.ts`). The practice store works this way, with no

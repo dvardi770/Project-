@@ -145,8 +145,10 @@ rose head on a white or platinum band). Prices follow the making price: the engi
 $1,600 an ounce), plus 30%, plus its accent diamonds at $900 a carat. Wedding and eternity bands are not
 in the shop; they stay in the band and eternity builders (the eternity builder has the engine's own
 styles, see Eternity styles). Every start-up (`--ensure`) weighs all 273 again (about
-15 seconds on a laptop) and writes only what changed, so when the ring builder's designs change, the
-shop's weights, prices and side stones follow on the next deploy. The sample diamonds stand in until a
+15 seconds on a laptop, about ten minutes on a server with a tenth of a processor such as Render's free
+plan) and writes only what changed, so when the ring builder's designs change, the shop's weights, prices
+and side stones follow on the next deploy. In the Docker image the server answers while this runs (the
+shop shows the earlier prices until it is done), and the worker starts after it. The sample diamonds stand in until a
 diamond feed brings stones (Nivoda's test account included): while the feed has some, start-up puts the
 sample diamonds away. Practice mode refuses to run beside another store, and start-up then carries on
 without it. The Docker image (`infra/docker/Dockerfile`) and `render.yaml` start a
@@ -453,7 +455,8 @@ pnpm --filter @jewelry/worker job eternity-styles
 
 See `apps/worker/.env.example`. Give it the same `REDIS_URL` and `CREDENTIALS_ENCRYPTION_KEY` as the API.
 In the Docker image the worker starts beside the API (`infra/docker/start.sh`; `RUN_WORKER=false` turns
-that off), so a single Render service runs both.
+that off), so a single Render service runs both. The API starts first; with `PRACTICE_SITE` set, the worker
+waits until the practice store's start-up has weighed its rings, so the two never run heavy work together.
 
 - **feed-sync** needs `NIVODA_USERNAME` and `NIVODA_PASSWORD` and is skipped without them. It upserts
   the feed, marks stones that left the feed unavailable (only after a complete run), keeps stones that

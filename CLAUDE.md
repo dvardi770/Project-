@@ -27,7 +27,8 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
   CSS and JS served by `apps/api/src/routes/site.ts`; checkout re-prices everything, pays with Stripe Checkout,
   or places practice orders for the practice store.
 - `apps/worker` — background jobs: Nivoda feed sync, supplier holds, checkout-session / cart-product cleanup,
-  daily metal prices, billing platform charges. In the Docker image it starts beside the API.
+  daily metal prices, billing platform charges. In the Docker image it starts beside the API, after the
+  practice store's start-up when `PRACTICE_SITE` is set.
 - `packages/shared` — `storefront.ts` is the API response contract used by the widget; the API proves
   its DTOs match it in `apps/api/src/contract.ts`. `cache.ts` is the cache shared by API and worker.
 - `integrations/wordpress/jewelry-builder` — the WooCommerce plugin (PHP, WordPress coding style, tabs).
@@ -50,8 +51,10 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
   the `two_tone` migration keep one single-metal variant per metal. The practice store's 273 rings
   (`apps/api/scripts/practice-rings.ts`) come in four metals and eight two-tone pairs. Start-up (`practice --ensure`)
   weighs them all again and writes only what changed, so engine design changes reach the shop's prices on deploy.
+  That takes about ten minutes at a tenth of a processor (Render's free plan), longer than Render waits for a new
+  server, so `infra/docker/start.sh` starts the API first and runs it in the background, then the worker.
   Its sample diamonds are put away while a diamond feed has stones; it refuses beside another store, and
-  `infra/docker/start.sh` then starts the server without it.
+  the server then runs without it.
 - Settings with `VirtualSetting.design` (an engine design) need no renders: the API returns `Setting.live`
   and the widget draws photos, 360° and 3D in the browser through `/builder/viewer.html` (`?studio` answers
   postMessage photo requests; see `apps/widget/src/studio.ts`). The practice store works this way, with no

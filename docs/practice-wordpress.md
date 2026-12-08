@@ -34,7 +34,8 @@ every metal and with the diamond they choose, so there are no photos to host any
    - **DASHBOARD_URL**: the dashboard's address. Render shows it as
      `https://ring-builder-dashboard.onrender.com` or similar. You can fill it in once that service exists.
    - **The four WooCommerce values**: leave them empty for now (step 3).
-3. Wait for the first deploy, then open **ring-builder-api → Logs**. Near the top you'll find:
+3. Wait for the first deploy, then open **ring-builder-api → Logs**. The server answers within a minute or two,
+   then weighs the practice rings, which takes about ten minutes on the free plan. After that you'll find:
 
    ```
    Practice store ready for https://my-shop.com …
@@ -50,6 +51,7 @@ every metal and with the diamond they choose, so there are no photos to host any
 
 **Good to know about Render's free plan:**
 - A free server goes to sleep when nobody uses it. The first visit after a pause can take about a minute.
+  Each time it wakes it weighs the practice rings again, so pages are slower for about ten minutes.
 - Free databases are temporary. Check Render's current terms. To practise for longer, choose a paid database.
 
 ## 2. Show the ring builder on WordPress

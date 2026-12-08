@@ -107,10 +107,12 @@ generate SQL with `prisma migrate diff --from-url "$DATABASE_URL" --to-schema-da
 - Wholesale price, supplier name, casting cost and CAD ids must never appear in API responses.
 - An item that no markup rule prices is not for sale and must look like it does not exist.
 - Vendor integrations were checked against primary sources, not live accounts: Nivoda's published
-  examples (bitbucket.org/nivoda/nivoda-api), the Shopify Admin GraphQL schema and `@shopify/shopify-api`,
+  examples (bitbucket.org/nivoda/nivoda-api) and its GraphQL API Installation & Setup Guide (v2.0,
+  April 2026: `as(token:)`, 50 stones a request and 50,000 a search, 30 s between requests, holds by
+  offer id), the Shopify Admin GraphQL schema and `@shopify/shopify-api`,
   Wix's SDK packages, and WooCommerce's source. None has been run against a real store or account.
 - Not established by any source: whether Nivoda's `price` is in cents (assumed; `NIVODA_PRICE_UNIT`).
-  Nivoda documents cents for its price *filters* only. The feed sync refuses to write anything if the
+  Nivoda documents cents for its price *filters* only (the setup guide too). The feed sync refuses to write anything if the
   cheapest stones' per-carat prices are implausible for the configured unit (`assertPlausiblePrices`).
 - Billing was checked the same way (Shopify schema, Stripe's `stripe` package) and tested against a
   local stand-in for Stripe, never a real Stripe or Shopify account.

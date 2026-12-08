@@ -454,10 +454,22 @@ that off), so a single Render service runs both.
 
 - **feed-sync** needs `NIVODA_USERNAME` and `NIVODA_PASSWORD` and is skipped without them. It upserts
   the feed, marks stones that left the feed unavailable (only after a complete run), keeps stones that
-  are on a live order on hold whatever the feed says, and drops the API's cached searches.
+  are on a live order on hold whatever the feed says, and drops the API's cached searches. It follows
+  Nivoda's *GraphQL API Installation & Setup Guide* (v2.0, April 2026):
+  - It waits `NIVODA_REQUEST_GAP_SECONDS` (default 30, as Nivoda asks) between requests. Every
+    Nivoda request from the worker counts, holds included. That is about 6,000 stones an hour.
+  - It fetches only stones for sale now (`availability: AVAILABLE`, `hide_memo`) within the builder's
+    range (`DEFAULT_NIVODA_RANGE`: 0.30–5 ct, D–J, FL–SI2, GIA or IGI, with a photo).
+  - A search returns at most 50,000 stones, so a carat range with more is split in two until each part
+    fits. The log gives each part's count and how long it will take.
+  - `NIVODA_ENDPOINT` points it at Nivoda's test server
+    (`https://intg-customer-staging.nivodaapi.net/api/diamonds`, test account in the guide, §3.1).
+  - Steps in plain words: `docs/melore-site.md` (Connect Nivoda's diamonds).
 - **supplier-holds** asks Nivoda to hold the centre stone of each newly confirmed order, so it cannot be
-  sold elsewhere while the order is processed. It runs only when `NIVODA_AUTO_HOLD=true`. A hold is a
-  reservation, not a purchase; if Nivoda declines, the order is put on hold for review.
+  sold elsewhere while the order is processed. It runs only when `NIVODA_AUTO_HOLD=true`. Nivoda holds a
+  stone by its current offer id, so the job looks the stone up first (`get_diamond_by_id`). A stone
+  that is gone or no longer for sale counts as declined. A hold is a reservation, not a purchase; if
+  Nivoda declines, the order is put on hold for review.
 - **cart-cleanup** marks unpaid checkout sessions past their expiry as expired and removes one-off
   cart products from stores.
 - **metal-prices** saves the day's gold, platinum, palladium and silver prices (USD per troy ounce) from

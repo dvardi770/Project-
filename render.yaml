@@ -64,6 +64,14 @@ services:
         sync: false
       - key: METAL_PRICE_API_KEY
         sync: false
+      # Nivoda's diamond feed (optional; steps in docs/melore-site.md). Set these in Render only, never in
+      # this file. NIVODA_ENDPOINT points at Nivoda's test server while testing; leave it empty for the real one.
+      - key: NIVODA_USERNAME
+        sync: false
+      - key: NIVODA_PASSWORD
+        sync: false
+      - key: NIVODA_ENDPOINT
+        sync: false
       # WooCommerce connection (only for the WordPress plugin).
       - key: PRACTICE_WOO_KEY
         sync: false

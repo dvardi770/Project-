@@ -67,6 +67,44 @@ real rings with real diamonds. A practice store sells sample stones.
 
 Customers then pay on Stripe's page. The order is made when Stripe confirms the payment.
 
+## Connect Nivoda's diamonds (later)
+
+The shop can show real diamonds from Nivoda. The server downloads them in the background and keeps
+its own copy, so the shop stays fast. Your Nivoda login never goes anywhere else.
+
+1. **Try it with Nivoda's test account first (about 5 minutes).** Nivoda's *API Installation &
+   Setup Guide* (section 3.1) gives a public test account for their test server. In Render, under
+   **ring-builder-api → Environment**, set:
+   - `NIVODA_ENDPOINT` to `https://intg-customer-staging.nivodaapi.net/api/diamonds`;
+   - `NIVODA_USERNAME` and `NIVODA_PASSWORD` to the guide's **Test Account Email** and **Test
+     Account Password**.
+
+   Save. In **Logs** you should see lines starting with `[nivoda]` that say how many stones were
+   found, and the test stones appear in the shop. If a line says the prices "do not look like cents",
+   tell your developer.
+2. **Ask Nivoda to switch on the real API.** Email tech@nivoda.com (or your account manager) with
+   your company name, your site's address, and that testing on their test server is done. Nivoda
+   changes your account; it is not automatic.
+3. **Put in your own login.** Once Nivoda says yes, go back to **ring-builder-api → Environment**:
+   remove `NIVODA_ENDPOINT` (the real server is the default) and set `NIVODA_USERNAME` and
+   `NIVODA_PASSWORD` to your Nivoda login. Never send them by email or chat. Render keeps them
+   hidden. Turn on two-step sign-in for your Render account, since anyone in it can read them.
+
+**How long the download takes.** Nivoda asks for 30 seconds between requests, with 50 stones in
+each, so the server reads about 6,000 stones an hour. It reads only stones a ring builder sells:
+
+- natural and lab-grown, every shape;
+- 0.30 to 5 carats, colour D to J, clarity down to SI2;
+- graded by GIA or IGI;
+- for sale now, with a photo.
+
+When a download finishes, it starts again 6 hours later. The log says how many stones each part has
+and about how long it will take. The free plan's server sleeps when nobody visits, which stops the
+download, so the real feed needs a paid plan that keeps the server awake.
+
+Stones that are sold or put on hold disappear from the shop after the next full download. Holding a
+customer's stone with Nivoda straight after an order is off until you set `NIVODA_AUTO_HOLD` to `true`.
+
 ## Settings
 
 | Setting | What it does |
@@ -76,6 +114,11 @@ Customers then pay on Stripe's page. The order is made when Stripe confirms the 
 | `MERCHANT_URL` | Where the Merchant link goes (the dashboard). |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Card payments. |
 | `SHIP_TO_COUNTRIES` | Countries Stripe asks a shipping address for (default `US`). |
+| `NIVODA_USERNAME`, `NIVODA_PASSWORD` | Your Nivoda login, for the diamond feed. |
+| `NIVODA_ENDPOINT` | Nivoda's test server while testing; leave it out for the real one. |
+| `NIVODA_REQUEST_GAP_SECONDS` | Seconds between requests to Nivoda (default 30, as Nivoda asks). |
+| `NIVODA_AUTO_HOLD` | `true` holds each ordered stone with Nivoda. Off by default. |
 
 Stripe was checked against Stripe's published API and tested with a stand-in for Stripe, not a
-real Stripe account.
+real Stripe account. The Nivoda feed follows Nivoda's API Installation & Setup Guide and was tested
+with a stand-in for Nivoda, not Nivoda's own servers.

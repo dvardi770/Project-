@@ -5,13 +5,21 @@
  * with offset/limit → normalise each item → upsert a page per transaction →
  * once the whole feed has been read, flag stones that disappeared.
  *
- * Query shape, field names, the 50-item page limit, Bearer authentication and
- * `create_hold` follow Nivoda's published examples
- * (bitbucket.org/nivoda/nivoda-api, examples/). Those examples do not state the
- * unit of `price`; see NivodaConfig.priceUnit.
+ * Follows Nivoda's GraphQL API Installation & Setup Guide (v2.0, April 2026,
+ * Nivoda Help Centre) and its published examples (bitbucket.org/nivoda/nivoda-api):
+ * - the token is passed to `as(token: $token)` (guide §4.2; it is also sent as a
+ *   Bearer header, as in the examples);
+ * - at most 50 stones a request and 50,000 per search (§7.1): a carat range
+ *   with more is split in two until each part fits;
+ * - at least 30 seconds between requests (§7.2), kept by every client in the
+ *   process together, so the feed sync and holds never crowd each other;
+ * - holds use the stone's current offer id, not its diamond id (§6.2).
+ * Neither source states the unit of the `price` field (the guide gives cents
+ * for price *filters* only); see NivodaConfig.priceUnit.
  *
  * Natural and lab-grown stones are fetched as separate slices using the
- * `labgrown` filter, so origin never depends on a response field.
+ * `labgrown` filter, so origin never depends on a response field. Only stones
+ * for sale now, within NivodaConfig.range, are fetched.
  */
 import { randomUUID } from 'node:crypto';
 import { Prisma, type Availability, type StoneOrigin } from '@jewelry/db';
@@ -38,8 +46,37 @@ export const NIVODA_PRODUCTION_URL = 'https://integrations.nivoda.net/api/diamon
 
 /** Nivoda rejects page sizes above 50. */
 const MAX_PAGE_SIZE = 50;
+/** One search returns at most this many stones, however it is paged (guide §7.1). */
+export const NIVODA_MAX_RESULTS = 50_000;
+/** Nivoda asks for at least 30 seconds between requests (guide §7.2). */
+export const NIVODA_REQUEST_GAP_MS = 30_000;
 /** Tokens last 6 hours; refresh an hour early. */
 const TOKEN_TTL_MS = 5 * 60 * 60 * 1000;
+
+/**
+ * The stones the builder offers. Nivoda's whole inventory is far more than can be read at one
+ * request every 30 seconds (about 6,000 stones an hour), so the feed is limited to stones a
+ * ring builder sells. Values are Nivoda's filter values (guide §8.1).
+ */
+export interface NivodaRange {
+  carats: CaratBand;
+  /** Colour grades; null for any. */
+  colors: string[] | null;
+  /** Clarity grades; null for any. */
+  clarities: string[] | null;
+  /** Grading laboratories; null for any. */
+  labs: string[] | null;
+  /** Only stones with a photo. */
+  withImage: boolean;
+}
+
+export const DEFAULT_NIVODA_RANGE: NivodaRange = {
+  carats: { from: 0.3, to: 5 },
+  colors: ['D', 'E', 'F', 'G', 'H', 'I', 'J'],
+  clarities: ['FL', 'IF', 'VVS1', 'VVS2', 'VS1', 'VS2', 'SI1', 'SI2'],
+  labs: ['GIA', 'IGI'],
+  withImage: true,
+};
 
 // ─── Configuration ───────────────────────────────────────────────────────────
 
@@ -57,11 +94,15 @@ export interface NivodaConfig {
   pageSize?: number;
   /** Which inventories to pull. Default: both. */
   origins?: StoneOrigin[];
+  /** The stones to fetch. Default: DEFAULT_NIVODA_RANGE. */
+  range?: Partial<NivodaRange>;
   /**
-   * Split each origin into carat slices (sent as the `sizes` filter). Keeps
-   * offsets shallow on very large inventories. Default: one slice per origin.
+   * Fetch these carat bands (sent as the `sizes` filter) instead of the range's carats. A run
+   * limited this way never withdraws stones. Default: the range's carats, split as needed.
    */
   caratBands?: CaratBand[];
+  /** Least time between requests, in ms. Default 30 s, as Nivoda asks. */
+  requestGapMs?: number;
   /**
    * Unit of `price` in responses. Assumed to be USD cents; Nivoda's examples do
    * not say. Confirm against one known stone and set 'dollars' if needed.
@@ -133,7 +174,8 @@ interface DiamondsPage {
 
 /** Result of asking Nivoda to reserve a stone. */
 export interface NivodaHold {
-  id: string;
+  /** Nivoda's hold id; null when no hold was made. */
+  id: string | null;
   /** True when Nivoda refused the hold (the stone is no longer free). */
   denied: boolean;
   /** When the hold lapses, as Nivoda reports it. */
@@ -287,11 +329,20 @@ export interface NivodaPage {
   items: NivodaItem[];
 }
 
+/** Enum values and ids go into queries as literals, so only plain ones are accepted. */
+const ENUM_VALUE = /^[A-Z][A-Z0-9_]*$/;
+const NIVODA_ID = /^[A-Za-z0-9-]{8,64}$/;
+
+/** When the next request may start. Shared by every client in the process (one Nivoda account). */
+let nextRequestAt = 0;
+
 export class NivodaClient {
   private readonly endpoint: string;
   private readonly pageSize: number;
   private readonly maxRetries: number;
   private readonly timeoutMs: number;
+  private readonly gapMs: number;
+  private readonly range: NivodaRange;
   private readonly fetchImpl: typeof fetch;
   private readonly sleep: (ms: number) => Promise<void>;
   private token: { value: string; expiresAt: number } | null = null;
@@ -304,8 +355,28 @@ export class NivodaClient {
     this.pageSize = Math.min(Math.max(Math.trunc(config.pageSize ?? MAX_PAGE_SIZE), 1), MAX_PAGE_SIZE);
     this.maxRetries = config.maxRetries ?? 4;
     this.timeoutMs = config.requestTimeoutMs ?? 30_000;
+    this.gapMs = Math.max(0, config.requestGapMs ?? NIVODA_REQUEST_GAP_MS);
+    this.range = { ...DEFAULT_NIVODA_RANGE, ...config.range };
+    for (const list of [this.range.colors, this.range.clarities, this.range.labs]) {
+      for (const v of list ?? []) if (!ENUM_VALUE.test(v)) throw new Error(`not a Nivoda filter value: ${v}`);
+    }
     this.fetchImpl = config.fetch ?? fetch;
     this.sleep = config.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  }
+
+  /** Stones per request. */
+  get pageLimit(): number {
+    return this.pageSize;
+  }
+
+  /** Least time between requests, in ms. */
+  get requestGapMs(): number {
+    return this.gapMs;
+  }
+
+  /** The range's carats: where a full run starts. */
+  get caratRange(): CaratBand {
+    return this.range.carats;
   }
 
   /** Exchange username/password for a session token. */
@@ -332,20 +403,21 @@ export class NivodaClient {
     return this.authenticate();
   }
 
-  /** Fetch one page. Re-authenticates once if the token was rejected. */
-  async fetchPage(slice: NivodaSlice, offset: number): Promise<NivodaPage> {
+  /**
+   * Run `fields` inside `as(token: $token)`, the account's view of the API (guide §4.2).
+   * Re-authenticates once if the token was rejected.
+   */
+  private async asAccount<T>(operation: 'query' | 'mutation', fields: string): Promise<T> {
+    const query = `${operation} ($token: String!) {
+      as(token: $token) {${fields}
+      }
+    }`;
     for (let attempt = 0; ; attempt++) {
       const token = await this.getToken();
       try {
-        const data = await this.post<DiamondsPage>(this.buildQuery(slice, offset), token);
-        const result = data.diamonds_by_query;
-        if (!result) throw new NivodaApiError('Nivoda response is missing diamonds_by_query');
-        return {
-          slice,
-          offset,
-          totalCount: Number(result.total_count) || 0,
-          items: result.items ?? [],
-        };
+        const data = await this.post<{ as: T | null }>(query, token);
+        if (!data.as) throw new NivodaApiError('Nivoda returned nothing for this account');
+        return data.as;
       } catch (err) {
         if (attempt === 0 && err instanceof NivodaApiError && err.isAuthError) {
           this.token = null;
@@ -356,62 +428,94 @@ export class NivodaClient {
     }
   }
 
-  /** Walk a slice page by page until it is exhausted. */
-  async *paginate(slice: NivodaSlice): AsyncGenerator<NivodaPage> {
+  /** Fetch one page. */
+  async fetchPage(slice: NivodaSlice, offset: number): Promise<NivodaPage> {
+    const data = await this.asAccount<DiamondsPage>('query', this.buildQuery(slice, offset));
+    const result = data.diamonds_by_query;
+    if (!result) throw new NivodaApiError('Nivoda response is missing diamonds_by_query');
+    return {
+      slice,
+      offset,
+      totalCount: Number(result.total_count) || 0,
+      items: result.items ?? [],
+    };
+  }
+
+  /**
+   * Walk a slice page by page until it is exhausted, or Nivoda's 50,000 stones a search.
+   * Starts after `first` when the first page has already been fetched.
+   */
+  async *paginate(slice: NivodaSlice, first?: NivodaPage): AsyncGenerator<NivodaPage> {
     const maxPages = this.config.maxPagesPerSlice ?? Number.POSITIVE_INFINITY;
     let offset = 0;
     for (let page = 0; page < maxPages; page++) {
-      const result = await this.fetchPage(slice, offset);
+      const result = page === 0 && first ? first : await this.fetchPage(slice, offset);
       if (result.items.length === 0) return;
       yield result;
       offset += result.items.length;
-      if (offset >= result.totalCount) return;
+      if (offset >= Math.min(result.totalCount, NIVODA_MAX_RESULTS)) return;
     }
   }
 
   private buildQuery(slice: NivodaSlice, offset: number): string {
-    const filters = [`labgrown: ${slice.origin === 'LAB_GROWN'}`];
-    if (slice.caratBand) {
-      filters.push(`sizes: [{ from: ${Number(slice.caratBand.from)}, to: ${Number(slice.caratBand.to)} }]`);
-    }
+    const { colors, clarities, labs, withImage } = this.range;
+    const band = slice.caratBand ?? this.range.carats;
+    const filters = [
+      `labgrown: ${slice.origin === 'LAB_GROWN'}`,
+      `sizes: { from: ${Number(band.from)}, to: ${Number(band.to)} }`,
+      // Only stones that can be bought now (guide §8.3).
+      'availability: AVAILABLE',
+      'hide_memo: true',
+    ];
+    if (colors?.length) filters.push(`color: [${colors.join(', ')}]`);
+    if (clarities?.length) filters.push(`clarity: [${clarities.join(', ')}]`);
+    if (labs?.length) filters.push(`certificate_lab: [${labs.join(', ')}]`);
+    if (withImage) filters.push('has_image: true');
     // A fixed sort keeps offsets meaningful from one page to the next.
-    return `query {
-      diamonds_by_query(
-        query: { ${filters.join(', ')} },
-        offset: ${offset},
-        limit: ${this.pageSize},
-        order: { type: price, direction: ASC }
-      ) {${ITEM_SELECTION}
-      }
-    }`;
+    return `
+        diamonds_by_query(
+          query: { ${filters.join(', ')} },
+          offset: ${offset},
+          limit: ${this.pageSize},
+          order: { type: price, direction: ASC }
+        ) {${ITEM_SELECTION}
+        }`;
   }
 
   /**
    * Ask Nivoda to hold a stone. `diamondId` is the diamond's id from the feed
    * (DiamondCache.sourceStockId). A hold reserves the stone; it does not buy it.
+   * Nivoda holds a stone by its offer id, which changes over time, so the stone's
+   * current offer is looked up first; a stone that is gone or not for sale is
+   * reported as declined.
    */
   async createHold(diamondId: string): Promise<NivodaHold> {
-    if (!/^[A-Za-z0-9-]{8,64}$/.test(diamondId)) throw new NivodaApiError(`not a Nivoda diamond id: ${diamondId}`);
-    const mutation = `mutation {
-      create_hold(ProductId: ${JSON.stringify(diamondId)}, ProductType: Diamond) { id denied until }
-    }`;
-    for (let attempt = 0; ; attempt++) {
-      const token = await this.getToken();
-      try {
-        const data = await this.post<{
-          create_hold: { id: string; denied: boolean | null; until: string | number | null } | null;
-        }>(mutation, token);
-        const hold = data.create_hold;
-        if (!hold?.id) throw new NivodaApiError('Nivoda did not return a hold');
-        return { id: String(hold.id), denied: hold.denied === true, until: hold.until == null ? null : String(hold.until) };
-      } catch (err) {
-        if (attempt === 0 && err instanceof NivodaApiError && err.isAuthError) {
-          this.token = null;
-          continue;
-        }
-        throw err;
-      }
+    if (!NIVODA_ID.test(diamondId)) throw new NivodaApiError(`not a Nivoda diamond id: ${diamondId}`);
+    const found = await this.asAccount<{
+      get_diamond_by_id: { id: string | null; diamond?: { availability?: string | null } | null } | null;
+    }>('query', `
+        get_diamond_by_id(diamond_id: ${JSON.stringify(diamondId)}) { id diamond { availability } }`);
+    const offer = found.get_diamond_by_id;
+    if (!offer?.id || mapAvailability(offer.diamond?.availability) !== 'AVAILABLE') {
+      return { id: null, denied: true, until: null };
     }
+    if (!NIVODA_ID.test(offer.id)) throw new NivodaApiError(`not a Nivoda offer id: ${offer.id}`);
+    const data = await this.asAccount<{
+      create_hold: { id: string; denied: boolean | null; until: string | number | null } | null;
+    }>('mutation', `
+        create_hold(ProductId: ${JSON.stringify(offer.id)}, ProductType: Diamond) { id denied until }`);
+    const hold = data.create_hold;
+    if (!hold?.id) throw new NivodaApiError('Nivoda did not return a hold');
+    return { id: String(hold.id), denied: hold.denied === true, until: hold.until == null ? null : String(hold.until) };
+  }
+
+  /** Wait until the next request may start, keeping Nivoda's gap between requests. */
+  private async pace(): Promise<void> {
+    if (this.gapMs === 0) return;
+    const now = Date.now();
+    const at = Math.max(now, nextRequestAt);
+    nextRequestAt = at + this.gapMs;
+    if (at > now) await this.sleep(at - now);
   }
 
   /** POST a query with timeout, and retry with backoff on transient failures. */
@@ -419,6 +523,7 @@ export class NivodaClient {
     let lastError: unknown;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       if (attempt > 0) await this.sleep(Math.min(1000 * 2 ** (attempt - 1), 30_000));
+      await this.pace();
       let response: Response;
       try {
         response = await this.fetchImpl(this.endpoint, {
@@ -428,7 +533,7 @@ export class NivodaClient {
             accept: 'application/json',
             ...(token ? { authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({ query }),
+          body: JSON.stringify(token ? { query, variables: { token } } : { query }),
           signal: AbortSignal.timeout(this.timeoutMs),
         });
       } catch (err) {
@@ -529,38 +634,68 @@ export async function ingestNivoda(db: DiamondCacheDb, config: NivodaConfig): Pr
   const startedAt = new Date();
 
   const origins = config.origins?.length ? config.origins : (['NATURAL', 'LAB_GROWN'] as StoneOrigin[]);
-  const slices: NivodaSlice[] = origins.flatMap((origin) =>
-    config.caratBands?.length ? config.caratBands.map((caratBand) => ({ origin, caratBand })) : [{ origin }],
-  );
 
   let fetched = 0;
   let upserted = 0;
   let rejected = 0;
+  /** Some stones were left out (a band over 50,000 stones that cannot be split). */
+  let truncated = false;
   const rejectedSamples: RejectedRecord[] = [];
 
-  for (const slice of slices) {
-    for await (const page of client.paginate(slice)) {
-      const diamonds: NormalizedDiamond[] = [];
-      for (const item of page.items) {
-        try {
-          diamonds.push(normalizeNivodaItem(item, slice.origin, priceUnit));
-        } catch (err) {
-          rejected++;
-          if (rejectedSamples.length < 20) {
-            rejectedSamples.push({ reason: (err as Error).message, record: item });
-          }
-        }
+  const normalize = (items: NivodaItem[], origin: StoneOrigin, keepRejects: boolean): NormalizedDiamond[] => {
+    const diamonds: NormalizedDiamond[] = [];
+    for (const item of items) {
+      try {
+        diamonds.push(normalizeNivodaItem(item, origin, priceUnit));
+      } catch (err) {
+        if (!keepRejects) continue;
+        rejected++;
+        if (rejectedSamples.length < 20) rejectedSamples.push({ reason: (err as Error).message, record: item });
       }
-      if (page.offset === 0 && !config.skipPriceCheck) assertPlausiblePrices(diamonds, slice.origin, priceUnit);
-      fetched += page.items.length;
-      upserted += await upsertDiamonds(db, diamonds, syncRunId);
     }
-    log.info(`[nivoda] ${slice.origin}${slice.caratBand ? ` ${slice.caratBand.from}-${slice.caratBand.to}ct` : ''} done; ${fetched} fetched so far`);
+    return diamonds;
+  };
+
+  for (const origin of origins) {
+    const label = `${origin === 'LAB_GROWN' ? 'lab-grown' : 'natural'}`;
+    const bands: CaratBand[] = config.caratBands?.length ? [...config.caratBands] : [client.caratRange];
+    // The first page of an origin holds its cheapest stones: the prices are checked there.
+    let checked = config.skipPriceCheck === true;
+    while (bands.length > 0) {
+      const band = bands.shift()!;
+      const slice: NivodaSlice = { origin, caratBand: band };
+      const first = await client.fetchPage(slice, 0);
+      if (!checked) {
+        assertPlausiblePrices(normalize(first.items, origin, false), origin, priceUnit);
+        checked = true;
+      }
+      const at = `${label} ${band.from}-${band.to} ct`;
+      if (first.totalCount > NIVODA_MAX_RESULTS) {
+        const halves = splitBand(band);
+        if (halves) {
+          // One search returns at most 50,000 stones: ask for each half on its own.
+          log.info(`[nivoda] ${at}: ${first.totalCount} stones, more than one search returns; splitting`);
+          bands.unshift(...halves);
+          continue;
+        }
+        truncated = true;
+        log.warn(`[nivoda] ${at}: ${first.totalCount} stones; only the cheapest ${NIVODA_MAX_RESULTS} can be fetched`);
+      }
+      const pages = Math.ceil(Math.min(first.totalCount, NIVODA_MAX_RESULTS) / client.pageLimit);
+      log.info(`[nivoda] ${at}: ${first.totalCount} stones, ${pages} requests, about ${duration(pages * client.requestGapMs)}`);
+
+      for await (const page of client.paginate(slice, first)) {
+        const diamonds = normalize(page.items, origin, true);
+        fetched += page.items.length;
+        upserted += await upsertDiamonds(db, diamonds, syncRunId);
+      }
+      log.info(`[nivoda] ${at} done; ${fetched} fetched so far`);
+    }
   }
 
-  // Only a complete, unrestricted run proves a missing stone is really gone.
+  // Only a complete run over the whole range proves a missing stone is really gone.
   const isFullRun =
-    config.maxPagesPerSlice === undefined && origins.length === 2 && !config.caratBands?.length;
+    config.maxPagesPerSlice === undefined && origins.length === 2 && !config.caratBands?.length && !truncated;
   const markedUnavailable = isFullRun ? await markUnseenUnavailable(db, 'NIVODA', startedAt) : 0;
 
   if (rejected > 0) log.warn(`[nivoda] rejected ${rejected} of ${fetched} items`);
@@ -574,4 +709,25 @@ export async function ingestNivoda(db: DiamondCacheDb, config: NivodaConfig): Pr
     markedUnavailable,
     rejectedSamples,
   };
+}
+
+/**
+ * Split a carat band in two at a hundredth of a carat, the precision weights are given in.
+ * Null when it is too narrow to split.
+ */
+export function splitBand(band: CaratBand): [CaratBand, CaratBand] | null {
+  if (band.to - band.from < 0.02) return null;
+  const mid = Math.round(((band.from + band.to) / 2) * 100) / 100;
+  return [
+    { from: band.from, to: Math.round((mid - 0.001) * 1000) / 1000 },
+    { from: mid, to: band.to },
+  ];
+}
+
+/** "2 h 5 min", "40 min", "30 s". */
+function duration(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return `${Math.round(ms / 1000)} s`;
+  const h = Math.floor(minutes / 60);
+  return h > 0 ? `${h} h ${minutes % 60} min` : `${minutes} min`;
 }

@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { Prisma, type CadFile, type CadFileStatus, type CadFormat, type CadKind, type PrismaClient } from '@jewelry/db';
 import { readDesignFile, sameDesign, type CadFacts, type CadReading } from './cad';
 import { storageKey, type CadStorage } from './cad-storage';
+import { filesOnOrder } from './eternity';
 import { unzip, ZipError } from './zip';
 
 /** Larger files are refused (the largest MatrixGold rings are a few tens of MB). */
@@ -316,10 +317,15 @@ export async function settleKind(db: PrismaClient, tenantId: string, id: string,
   return count === 1;
 }
 
-/** Takes a file out of the library (and out of storage), with the design's files in other formats. */
+/**
+ * Takes a file out of the library (and out of storage), with the design's files in other formats.
+ * A band that an eternity band on order is made from stays (false): the Workshop makes the order's
+ * model from its eternity style (lib/eternity.ts).
+ */
 export async function removeDesign(deps: Pick<DesignDeps, 'db' | 'storage'>, tenantId: string, id: string): Promise<boolean> {
   const row = await deps.db.cadFile.findFirst({ where: { id, tenantId } });
   if (!row) return false;
+  if ((await filesOnOrder(deps.db, tenantId, [row.id])).size) return false;
   const companions = await deps.db.cadFile.findMany({ where: { tenantId, duplicateOfId: row.id, status: 'OTHER_FORMAT' } });
   await deps.db.cadFile.deleteMany({ where: { id: { in: [row.id, ...companions.map((c) => c.id)] } } });
   for (const r of [row, ...companions]) if (r.storageKey) await deps.storage.remove(r.storageKey);

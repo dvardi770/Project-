@@ -71,6 +71,18 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
   core) into CAD storage and reprices from metal prices (`packages/shared/src/metals.ts`); the API serves
   the converted files at `/builder/cad/…` and returns `live.design.cadUrl`; `viewer.html` draws it.
   CAD storage (`packages/shared/src/cadStorage.ts`) is shared by dashboard, worker and API.
+- Eternity builder (`apps/ring-lab/configurator/eternity-builder.html`): every store has the engine's three
+  styles (`engine/eternityStyles.mjs`: classic two-prong, shared prong, three-prong heart), made from
+  measurements in proportion to the stone and handed to `engine/cadEternity.mjs` as one stone's section;
+  the API's `BUILT_IN_ETERNITY_STYLES` lists the same ids. Overlapping metal is weighed once (ray-cast
+  union), so the grams are the making price's basis. Optionally, one eternity band `.3dm` from the
+  library is a style for every stone shape, stone size and ring size (`EternityStyle`; Designs → Bands,
+  `lib/eternity.ts`). The worker's `eternity-styles` job converts it with `apps/ring-lab/src/eternityCore.mjs`
+  (one stone's section: `eternity.json` + `eternity.b64.txt` in CAD storage); `engine/cadEternity.mjs` lays
+  it round any size. Shoppers see finished prongs; weights, prices and the maker pack use the band as cast
+  (`finished: false`). The API serves styles at `/builder/eternity/…` (`routes/eternity.ts`) and prices
+  `kind: 'eternity'` from the engine's styles or the store's own only. A band file with eternity bands on order cannot be
+  removed from the library.
 
 ## Commands
 

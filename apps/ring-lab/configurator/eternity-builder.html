@@ -1,0 +1,458 @@
+<title>Eternity Builder</title>
+<meta name="color-scheme" content="only light">
+<meta name="description" content="Design an eternity band in live 3D: classic two-prong, shared prong or three-prong heart, in any stone shape, stone size, ring size and metal.">
+<style>
+  :root {
+    --bg: #ffffff; --ink: #1d1c1a; --muted: #6f6a64; --faint: #a39d96; --line: #e9e5df; --chip: #f6f4f1;
+    --accent: #a9874f; --accent-soft: #f5efe5; --stage: #ffffff; --focus: #1d1c1a; --card: #faf7f2;
+    /* Always light, whatever the device's setting: the store's pages are light. */
+    color-scheme: only light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  /* On phones the strip under the status bar keeps the page's colour while content scrolls under it. */
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+  body { font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; color: inherit; }
+  .app > * { min-width: 0; }
+  .app { --stage-h: clamp(180px, 34vh, 440px); min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; }
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: env(safe-area-inset-top, 0px); z-index: 7; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .brand small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; letter-spacing: .04em; }
+  .round-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); display: grid; place-items: center; cursor: pointer; }
+  .stage-wrap { position: sticky; top: calc(61px + env(safe-area-inset-top, 0px)); z-index: 5; background: var(--stage); height: var(--stage-h); }
+  @supports (height: 1svh) { .app { --stage-h: clamp(180px, 34svh, 440px); } }
+  #stage { position: absolute; inset: 0; }
+  .tools { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .tool { width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+  .tool:hover { background: var(--chip); }
+  .zoom { writing-mode: vertical-lr; direction: rtl; width: 22px; height: 110px; accent-color: var(--accent); }
+  .settings { position: absolute; right: 56px; top: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.08); font-size: 13px; width: 220px; }
+  .settings[hidden] { display: none; }
+  .settings h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .settings .row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); background: var(--stage); transition: opacity .4s; }
+  .loading[hidden] { display: grid; opacity: 0; pointer-events: none; }
+  .panel { padding: 14px 16px 22px; }
+  .card { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 0 12px; }
+  .card h2 { margin: 0 0 10px; font: 400 17px/1.25 Georgia, "Times New Roman", serif; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .card h2 small { font: 400 12.5px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--muted); text-align: right; }
+  .sub { margin-top: 12px; }
+  .sub h3 { margin: 0 0 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+  .muted { color: var(--muted); font-size: 12.5px; display: block; }
+  .value { display: block; text-align: center; font-size: 14px; margin-bottom: 4px; }
+  .value.big { font: 400 24px/1.1 Georgia, "Times New Roman", serif; }
+  .width .readout { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; margin-bottom: 6px; }
+  .nudge { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); font-size: 22px; line-height: 1; color: var(--ink); cursor: pointer; }
+  .nudge:active { background: var(--accent-soft); }
+  .ruler { display: flex; justify-content: space-between; padding: 0 6px; font-size: 10.5px; color: var(--faint); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 5px 10px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+  .chip i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  .chip[aria-checked="true"] { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
+  .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+  .choice { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; min-width: 0; color: var(--muted); font-size: 12px; text-align: center; line-height: 1.2; }
+  .choice svg { width: 56px; height: 30px; }
+  .choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+  /* Small line icons, as in the ring builder: only the chosen one sits in a tinted square. */
+  .choices.small { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px 6px; }
+  .choices.small .choice { border: 0; background: none; padding: 4px 2px 6px; border-radius: 10px; font-size: 11.5px; }
+  .choices.small .art { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 12px; border: 1px solid transparent; }
+  .choices.small .choice svg { width: 36px; height: 22px; }
+  .choices.small .choice:hover .art { background: var(--chip); }
+  .choices.small .choice[aria-checked="true"] { background: none; }
+  .choices.small .choice[aria-checked="true"] .art { border-color: var(--accent); background: var(--accent-soft); }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; color: var(--muted); }
+  .pill[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+  .swatches { display: flex; gap: 14px; flex-wrap: wrap; }
+  .swatch { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font-size: 11.5px; color: var(--muted); }
+  .swatch i { width: 34px; height: 34px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); outline: 2px solid transparent; outline-offset: 3px; }
+  .swatch[aria-checked="true"] i { outline-color: var(--accent); }
+  .swatch[aria-checked="true"] { color: var(--ink); font-weight: 600; }
+  .slider { margin-top: 4px; }
+  .slider .badge { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; font-size: 13px; margin: 0 auto 6px; }
+  .slider .ends { display: flex; justify-content: space-between; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .toggle { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .toggle input { width: 40px; height: 22px; accent-color: var(--accent); }
+  select, input[type="text"] { width: 100%; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); padding: 0 12px; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+  .buy { position: sticky; bottom: 0; z-index: 6; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 16px; }
+  .pair { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .pair small { display: block; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+  .pair strong { font: 400 24px/1.1 Georgia, "Times New Roman", serif; }
+  .pair span { color: var(--muted); font-size: 12.5px; margin-left: 6px; }
+  .textlink { border: 0; background: none; padding: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; font-size: 12.5px; cursor: pointer; }
+  .primary { width: 100%; border: 0; background: var(--ink); color: var(--bg); height: 46px; border-radius: 999px; letter-spacing: .12em; font-size: 12.5px; text-transform: uppercase; cursor: pointer; }
+  .breakdown { font-size: 12.5px; margin: 0 0 8px; border-top: 1px dashed var(--line); padding-top: 6px; max-height: 30vh; max-height: 30svh; overflow-y: auto; overscroll-behavior: contain; }
+  .breakdown div { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+  .breakdown div span:first-child { color: var(--muted); }
+  .breakdown b { display: block; margin-top: 4px; font-weight: 600; }
+  .toast { position: fixed; left: 50%; bottom: 140px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 9; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  /* Short phones: a slimmer price bar leaves more room for the choices. */
+  @media (max-width: 959px) and (max-height: 760px) { .buy { padding: 6px 16px 8px; } .pair { margin-bottom: 6px; } #each { display: none; } .primary { height: 42px; } }
+  .stats { position: absolute; left: 12px; top: 12px; font: 11px/1.3 ui-monospace, monospace; background: rgba(0,0,0,.62); color: #fff; padding: 4px 7px; border-radius: 4px; pointer-events: none; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .embed .bar { display: none; }
+  .embed .stage-wrap { top: 0; }
+  /* The menu and the price bar: one scrolling area on phones; on wider screens they keep their own places. */
+  .scroller { display: contents; }
+  /* Phones, like a native app: the rings are pinned to the very top of the screen with nothing
+     over them but small icon buttons; only the menu scrolls (the price and Continue at its end),
+     and the steps stay at the bottom. The page itself never scrolls. */
+  @media (max-width: 959px) {
+    html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+    .app { --stage-h: clamp(200px, 34vh, 420px); box-sizing: border-box; height: 100vh; height: 100dvh; min-height: 0; padding-top: env(safe-area-inset-top, 0px); grid-template-rows: auto minmax(0, 1fr); }
+    @supports (height: 1svh) { .app { --stage-h: clamp(200px, 34svh, 420px); } }
+    /* No logo or title: Share becomes the first of the icon buttons on the 3D. */
+    .bar { grid-row: 1; grid-column: 1; justify-self: end; align-self: start; position: relative; top: auto; z-index: 8; padding: 10px 10px 0; background: transparent; border-bottom: 0; }
+    .brand { display: none; }
+    .round-btn { width: 36px; height: 36px; border: 0; background: transparent; }
+    .stage-wrap { grid-row: 1; grid-column: 1; position: relative; top: auto; }
+    .tools { top: 52px; gap: 6px; }
+    .zoom { height: 76px; }
+    .settings { top: 12px; }
+    .embed .tools { top: 12px; }
+    .scroller { display: block; grid-row: 2; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    .buy { position: sticky; bottom: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  }
+  @media (min-width: 960px) {
+    .app { grid-template-columns: minmax(0, 1fr) 460px; grid-template-rows: auto 1fr auto; }
+    .bar { grid-column: 1 / -1; }
+    .stage-wrap { grid-column: 1; grid-row: 2 / 4; height: calc(100vh - 61px); height: calc(100dvh - 61px); border-right: 1px solid var(--line); }
+    .embed .stage-wrap { height: 100vh; height: 100dvh; }
+    .panel { grid-column: 2; grid-row: 2; }
+    .buy { grid-column: 2; grid-row: 3; }
+  }
+  @media (prefers-reduced-motion: reduce) { .loading, .toast { transition: none; } }
+  .styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .style { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 10px 12px; text-align: left; cursor: pointer; color: var(--ink); display: flex; gap: 10px; align-items: center; min-width: 0; }
+  .style svg { width: 30px; height: 30px; flex: none; color: var(--muted); }
+  .style span { min-width: 0; }
+  .style small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .style[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .style[aria-checked="true"] svg { color: var(--accent); }
+  .size .readout { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; margin-bottom: 6px; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+  .facts div { background: var(--card); border-radius: 10px; padding: 8px 4px; }
+  .facts b { display: block; font: 400 17px/1.2 Georgia, "Times New Roman", serif; }
+  .facts small { color: var(--muted); font-size: 11px; }
+</style>
+
+<div class="app">
+  <header class="bar">
+    <div class="brand">
+      <svg width="34" height="24" viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><ellipse cx="24" cy="16" rx="15" ry="11"/><path d="M15 7.6l2 2.4M24 5v3M33 7.6l-2 2.4M10 13l2.6 1M38 13l-2.6 1"/></svg>
+      <div>Eternity Builder<small>Stones all the way round, made to order</small></div>
+    </div>
+    <button class="round-btn" id="share" type="button" aria-label="Share this design">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>
+    </button>
+  </header>
+
+  <section class="stage-wrap" aria-label="Your eternity band in 3D">
+    <div id="stage"></div>
+    <div class="tools">
+      <button class="tool" id="gear" type="button" aria-label="View settings" aria-expanded="false" aria-controls="settings">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+      <button class="tool" id="reset" type="button" aria-label="Reset view">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
+      </button>
+      <input class="zoom" id="zoom" type="range" min="0" max="100" value="50" aria-label="Zoom">
+    </div>
+    <div class="settings" id="settings" hidden>
+      <h3>Background</h3>
+      <div class="row" role="radiogroup" aria-label="Background" id="backgrounds"></div>
+      <h3>Pose</h3>
+      <div class="row" role="radiogroup" aria-label="Pose" id="poses"></div>
+      <label class="toggle"><input type="checkbox" id="spin" checked> Turn automatically</label>
+    </div>
+    <div class="loading" id="loading">Preparing your band…</div>
+  </section>
+
+  <div class="scroller" id="scroller">
+  <main class="panel" id="panel"></main>
+
+  <footer class="buy">
+    <div class="pair">
+      <div><small>Your band</small><strong id="total">—</strong><span id="each"></span></div>
+      <button class="textlink" id="toggle-breakdown" type="button" aria-expanded="false" aria-controls="breakdown">Price breakdown</button>
+    </div>
+    <div class="breakdown" id="breakdown" hidden></div>
+    <button class="primary" id="next" type="button" disabled>Add to cart</button>
+  </footer>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "meshoptimizer/decoder": "https://cdn.jsdelivr.net/npm/meshoptimizer@1.3.0/meshopt_decoder.mjs"
+} }
+</script>
+<script type="module">
+/*
+ * Eternity bands in the engine's own styles (engine/eternityStyles.mjs: classic two-prong, shared
+ * prong, three-prong heart), which every shop has, and in any styles a shop made from its own CAD
+ * files (engine/cadEternity.mjs). The shopper picks the style, then any stone shape, stone size,
+ * ring size and metal, and the band is made in 3D. A shop's own styles come from ?styles=<url>:
+ * { styles: [{ id, name, url }] }, each url the folder holding that style's eternity.json and
+ * eternity.b64.txt; entries marked builtIn are the engine's and need no files.
+ */
+import { Stage } from './engine/stage.mjs';
+import { loadEternityStyle, buildCadEternity, stoneSizes, CAD_ETERNITY_SHAPES } from './engine/cadEternity.mjs';
+import { BUILT_IN_ETERNITY, buildBuiltInEternity, builtInSizes } from './engine/eternityStyles.mjs';
+import { ORIENTATIONS } from './engine/eternity.mjs';
+import { cut } from './engine/cuts.mjs';
+import { EU_SIZES } from './engine/band.mjs';
+import { METALS, GEMS, RING_METALS, diameterToUs, euToDiameter } from './engine/materials.mjs';
+import { shapeIcon, gemSwatch } from './engine/icons.mjs';
+import { priceEternity, money } from './engine/pricing.mjs';
+
+const params = new URLSearchParams(location.search);
+if (params.has('embed')) document.documentElement.classList.add('embed');
+const STYLES_URL = params.get('styles') ? new URL(params.get('styles'), location.href) : null;
+
+const DIRECTION = { 'north-south': { label: 'Across the finger', note: 'Each stone’s length runs across the finger (north–south).' }, 'east-west': { label: 'Along the band', note: 'Each stone’s length runs round the band (east–west).' } };
+const STONES = ['diamond', 'lab', 'sapphire', 'ruby', 'emerald', 'pinkdiamond', 'yellowdiamond', 'blackdiamond'];
+const BACKGROUNDS = { white: { label: 'White', css: '#ffffff' }, ivory: { label: 'Ivory', css: '#f4efe7' }, grey: { label: 'Grey', css: '#e7e7e6' } };
+const POSES = { standing: { label: 'Standing' }, lying: { label: 'Lying flat' } };
+
+// The design: the style and the shopper's choices (the engine fills in the style's own for the rest).
+const state = { background: 'white', pose: 'standing', design: { style: null, shape: null, stoneSize: null, orientation: null, metal: 'white', karat: '14k', size: 52, stoneColour: 'diamond' } };
+try {
+  const saved = JSON.parse(new URLSearchParams(location.hash.slice(1)).get('design') || 'null');
+  if (saved && typeof saved === 'object') for (const k of Object.keys(state.design)) if (saved[k] != null) state.design[k] = saved[k];
+} catch { /* an old or edited link: keep the defaults */ }
+
+let styles = [];
+const loaded = new Map();
+/** A style's meshes, loaded once. */
+function styleData(entry) {
+  if (!loaded.has(entry.id)) {
+    const base = new URL(entry.url.endsWith('/') ? entry.url : `${entry.url}/`, STYLES_URL);
+    loaded.set(entry.id, loadEternityStyle((file) => fetch(new URL(file, base))));
+  }
+  return loaded.get(entry.id);
+}
+const entry = () => styles.find((s) => s.id === state.design.style);
+
+// ─── Building ──
+let built = null, price = null, style = null;
+async function update({ panel = true, refit = false } = {}) {
+  const e = entry();
+  if (!e) return;
+  if (e.builtIn) built = buildBuiltInEternity(e.id, state.design);
+  else {
+    style = await styleData(e);
+    if (entry() !== e) return; // another style was picked meanwhile
+    built = buildCadEternity(style, state.design);
+  }
+  // The engine's choices (the style's own shape and size, sizes kept in range) become the design's.
+  for (const k of ['shape', 'stoneSize', 'orientation', 'metal', 'karat', 'size', 'stoneColour']) state.design[k] = built.options[k];
+  price = priceEternity(built.specs);
+  const R = built.frame.radius, W = built.frame.width;
+  const matrix = state.pose === 'lying' ? [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, W / 2, 0, 1] : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, R, 0, 1];
+  stage.setDesign({ groups: [{ matrix, parts: built.parts, stones: built.stones }], frame: { floor: 0, shadowReach: 0.4 } }, { refit });
+  if (panel) renderPanel();
+  renderPrice();
+  history.replaceState(null, '', `${location.pathname}${location.search}#${new URLSearchParams({ design: JSON.stringify(state.design) })}`);
+  document.getElementById('loading').hidden = true;
+  document.getElementById('next').disabled = false;
+}
+function set(key, value, opts) {
+  state.design[key] = value;
+  // A new shape starts at the size that matches the style's stones.
+  if (key === 'shape' || key === 'style') state.design.stoneSize = null;
+  if (key === 'style') { state.design.shape = null; state.design.orientation = null; }
+  update({ refit: key === 'style', ...opts });
+}
+let liveQueued = false;
+function liveBuild() {
+  if (liveQueued) return;
+  liveQueued = true;
+  requestAnimationFrame(() => { liveQueued = false; update({ panel: false }); });
+}
+
+// ─── Controls ──
+const panel = document.getElementById('panel');
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else if (k === 'html') e.innerHTML = v;
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.filter((k) => k != null));
+  return e;
+};
+function card(title, value, ...body) {
+  const id = `c-${Math.random().toString(36).slice(2, 8)}`;
+  return el('section', { class: 'card' }, el('h2', { id }, el('span', {}, title), value ? el('small', {}, value) : null), ...body.map((b) => { if (b?.setAttribute && b.getAttribute('role') === 'radiogroup') b.setAttribute('aria-labelledby', id); return b; }));
+}
+function radios(className, items, current, onPick, makeItem) {
+  const group = el('div', { class: className, role: 'radiogroup' });
+  for (const [value, item] of items) {
+    const b = makeItem(value, item);
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(String(value) === String(current)));
+    b.dataset.value = String(value);
+    b.tabIndex = String(value) === String(current) ? 0 : -1;
+    b.type = 'button';
+    b.addEventListener('click', () => onPick(value));
+    b.addEventListener('keydown', (e) => {
+      const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!k) return;
+      e.preventDefault();
+      const all = [...group.children];
+      const next = all[(all.indexOf(b) + k + all.length) % all.length];
+      next.focus(); next.click();
+    });
+    group.append(b);
+  }
+  return group;
+}
+const pills = (items, current, onPick) => radios('pills', items, current, onPick, (v, item) => el('button', { class: 'pill' }, item.label));
+const smallTiles = (items, current, onPick, iconOf) => radios('choices small', items, current, onPick, (v, item) => el('button', { class: 'choice', html: `<span class="art">${iconOf(v, item)}</span><span>${item.label}</span>` }));
+const metalSwatches = (current, onPick) => radios('swatches', RING_METALS.map((m) => [m, METALS[m]]), current, onPick, (v, m) => el('button', { class: 'swatch' }, el('i', { style: `background:radial-gradient(circle at 35% 30%, #fff, ${m.swatch} 55%, ${m.swatch})` }), m.label));
+const gemSwatches = (current, onPick) => radios('swatches', STONES.map((g) => [g, GEMS[g]]), current, onPick, (v, g) => el('button', { class: 'swatch' }, el('i', { style: `background:${gemSwatch(g.swatch)}` }), g.label.replace(' diamond', '').replace('White', 'White diamond').replace('Lab', 'Lab diamond')));
+
+/** Stone size: −/+ in 0.1 mm steps and a slider over the sizes this style is made in. */
+function sizeControl() {
+  const d = state.design, range = entry().builtIn ? builtInSizes(d.style, d.shape) : stoneSizes(style, d.shape);
+  const long = Math.abs(cut(d.shape).ratio - 1) > 0.04 || built.specs.stoneLength !== d.stoneSize;
+  const each = () => built.specs.stones.carats / built.specs.stones.count;
+  const show = () => {
+    out.textContent = long ? `${d.stoneSize.toFixed(1)} × ${built.specs.stoneLength.toFixed(1)} mm` : `${d.stoneSize.toFixed(1)} mm`;
+    note.textContent = `${each().toFixed(2)} ct each`;
+    input.value = d.stoneSize;
+  };
+  const setSize = (v, final) => {
+    d.stoneSize = Math.round(Math.min(range.max, Math.max(range.min, v)) * 10) / 10;
+    if (final) update(); else { liveBuild(); requestAnimationFrame(() => requestAnimationFrame(show)); }
+  };
+  const out = el('output', { class: 'value big' });
+  const note = el('span', { class: 'muted' });
+  const input = el('input', { type: 'range', min: range.min, max: range.max, step: 0.1, value: d.stoneSize, 'aria-label': 'Stone width in millimetres',
+    on: { input: (e) => setSize(Number(e.target.value), false), change: () => update() } });
+  const nudge = (k, label, text) => el('button', { class: 'nudge', type: 'button', 'aria-label': label, on: { click: () => setSize(d.stoneSize + k, true) } }, text);
+  show();
+  return el('div', { class: 'size' },
+    el('div', { class: 'readout' }, nudge(-0.1, 'Smaller by 0.1 mm', '−'), el('div', {}, out, note), nudge(0.1, 'Larger by 0.1 mm', '+')),
+    input, el('div', { class: 'ruler' }, el('span', {}, `${range.min.toFixed(1)} mm`), el('span', {}, `${range.max.toFixed(1)} mm`)));
+}
+
+function renderPanel() {
+  const d = state.design, s = built.specs, e = entry();
+  const out = [];
+  if (styles.length > 1) {
+    out.push(card('Style', e.name, radios('styles', styles.map((x) => [x.id, x]), d.style, (v) => set('style', v),
+      (v, x) => el('button', { class: 'style', html: `${shapeIcon(CAD_ETERNITY_SHAPES[x.shape] ? x.shape : 'round', 26)}<span>${escapeHtml(x.name)}${x.note ? `<small>${escapeHtml(x.note)}</small>` : ''}</span>` }))));
+  }
+  out.push(card('Stone shape', CAD_ETERNITY_SHAPES[d.shape].label, smallTiles(Object.entries(CAD_ETERNITY_SHAPES), d.shape, (v) => set('shape', v), (v) => shapeIcon(v))));
+  out.push(card('Stone size', `${s.stones.count} stones`, sizeControl()));
+  if (s.orientation) out.push(card('Direction', DIRECTION[d.orientation].label, pills(Object.entries(DIRECTION), d.orientation, (v) => set('orientation', v)), el('p', { class: 'note' }, DIRECTION[d.orientation].note)));
+  const sizes = el('select', { 'aria-label': 'Ring size', on: { change: (ev) => set('size', Number(ev.target.value)) } }, ...EU_SIZES.map((x) => new Option(`EU ${x} · US ${diameterToUs(euToDiameter(x)).toFixed(1)} · ${euToDiameter(x).toFixed(1)} mm across`, x, false, x === d.size)));
+  out.push(card('Ring size', `EU ${d.size}`, sizes, el('p', { class: 'note' }, 'An eternity band cannot be resized later: the stones go all the way round.')));
+  out.push(card('Metal', METALS[d.metal].label, metalSwatches(d.metal, (v) => set('metal', v)), d.metal === 'platinum' ? null : el('div', { class: 'sub' }, el('h3', {}, 'Gold'), pills([['14k', { label: '14k' }], ['18k', { label: '18k' }]], d.karat, (v) => set('karat', v)))));
+  out.push(card('Stones', GEMS[d.stoneColour].label, gemSwatches(d.stoneColour, (v) => set('stoneColour', v))));
+  out.push(card('Your band', null, el('div', { class: 'facts' },
+    el('div', {}, el('b', {}, String(s.stones.count)), el('small', {}, 'stones')),
+    el('div', {}, el('b', {}, `${s.stones.carats.toFixed(2)} ct`), el('small', {}, 'in all')),
+    el('div', {}, el('b', {}, `${s.grams.toFixed(1)} g`), el('small', {}, `${s.width.toFixed(1)} mm wide`)))));
+  panel.replaceChildren(...out);
+}
+const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+function renderPrice() {
+  const s = built.specs;
+  document.getElementById('total').textContent = money(price.total);
+  document.getElementById('each').textContent = `${s.stones.count} × ${CAD_ETERNITY_SHAPES[s.shape].label.toLowerCase()} · EU\u00a0${s.size} · ${s.grams.toFixed(1)}\u00a0g`;
+  document.getElementById('breakdown').replaceChildren(...price.lines.map((l) => el('div', {}, el('span', {}, l.label), el('span', {}, money(l.amount)))));
+}
+
+document.getElementById('next').addEventListener('click', () => {
+  if (!built) return;
+  const detail = { type: 'eternity-builder:add-to-cart', design: { ...state.design }, specs: built.specs, price };
+  window.dispatchEvent(new CustomEvent('eternity-builder:add-to-cart', { detail }));
+  if (window.parent !== window) {
+    window.parent.postMessage(detail, '*');
+    toast('Adding to your cart…');
+  } else toast('Your band is in the cart');
+});
+// In a store page, the store adds the design to its cart and says how that went.
+window.addEventListener('message', (e) => {
+  if (e.source === window.parent && e.data && e.data.type === 'builder:cart-result') toast(String(e.data.message || ''));
+});
+const toggle = document.getElementById('toggle-breakdown');
+toggle.addEventListener('click', () => {
+  const bd = document.getElementById('breakdown');
+  bd.hidden = !bd.hidden;
+  toggle.setAttribute('aria-expanded', String(!bd.hidden));
+  toggle.textContent = bd.hidden ? 'Price breakdown' : 'Hide breakdown';
+});
+document.getElementById('share').addEventListener('click', async () => {
+  try {
+    if (navigator.share) await navigator.share({ title: 'My eternity band', url: location.href });
+    else { await navigator.clipboard.writeText(location.href); toast('Link copied'); }
+  } catch { /* closed */ }
+});
+const toastEl = document.getElementById('toast');
+function toast(text) { toastEl.textContent = text; toastEl.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('show'), 2200); }
+
+const gear = document.getElementById('gear'), settings = document.getElementById('settings');
+gear.addEventListener('click', () => { settings.hidden = !settings.hidden; gear.setAttribute('aria-expanded', String(!settings.hidden)); });
+function renderSettings() {
+  document.getElementById('backgrounds').replaceChildren(pills(Object.entries(BACKGROUNDS), state.background, (v) => { state.background = v; stage.setBackground(BACKGROUNDS[v].css); renderSettings(); }));
+  document.getElementById('poses').replaceChildren(pills(Object.entries(POSES), state.pose, (v) => { state.pose = v; renderSettings(); update({ panel: false, refit: true }); }));
+}
+document.getElementById('spin').addEventListener('change', (e) => stage.setAutoRotate(e.target.checked));
+document.getElementById('reset').addEventListener('click', () => { document.getElementById('zoom').value = 50; stage.fit(); });
+document.getElementById('zoom').addEventListener('input', (e) => stage.zoomTo(Number(e.target.value) / 100));
+
+// ─── Start ──
+let stage;
+try {
+  stage = new Stage(document.getElementById('stage'), { background: '#ffffff', rotateSpeed: 2.4, touchScroll: false, studio: 'soft' });
+} catch (e) {
+  document.getElementById('loading').textContent = 'This browser cannot show 3D. Try a recent Chrome, Safari or Firefox.';
+  throw e;
+}
+renderSettings();
+// The engine's styles first, then the shop's own.
+let own = [];
+if (STYLES_URL) {
+  try {
+    const list = await (await fetch(STYLES_URL)).json();
+    own = (list.styles ?? []).filter((x) => x && x.id && x.url && !x.builtIn);
+  } catch { /* the list is out of reach: the engine's styles alone */ }
+}
+styles = [...BUILT_IN_ETERNITY.map((x) => ({ ...x, builtIn: true })), ...own];
+if (!entry()) state.design.style = styles[0].id;
+try {
+  await update({ refit: true });
+} catch (e) {
+  document.getElementById('loading').textContent = 'This style could not be loaded. Please try again later.';
+  throw e;
+}
+
+if (params.has('stats')) {
+  const box = document.createElement('div');
+  box.className = 'stats';
+  document.querySelector('.stage-wrap').append(box);
+  setInterval(() => { const s = stage.stats; box.textContent = `${s.fps} fps · ${s.ms.toFixed(1)} ms · ${s.ratio}× · ${Math.round(s.triangles / 1000)}k tris · still ${s.samples}`; }, 500);
+}
+
+window.eternityBuilder = {
+  stage, state,
+  get built() { return built; },
+  get price() { return price; },
+  get styles() { return styles; },
+  set(o) { Object.assign(state.design, o); return update({ refit: 'style' in o }); },
+};
+</script>

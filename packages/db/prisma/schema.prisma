@@ -264,6 +264,7 @@ model Tenant {
   checkoutSessions CheckoutSession[]
   platformCharges  PlatformCharge[]
   cadFiles         CadFile[]
+  eternityStyles   EternityStyle[]
 
   @@unique([platformType, platformStoreId])
   @@index([subscriptionStatus])
@@ -887,9 +888,10 @@ model CadFile {
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
 
-  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  duplicateOf CadFile?  @relation("CadDuplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
-  duplicates  CadFile[] @relation("CadDuplicates")
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  duplicateOf    CadFile?        @relation("CadDuplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates     CadFile[]       @relation("CadDuplicates")
+  eternityStyles EternityStyle[]
 
   /// The same bytes are one file per store.
   @@unique([tenantId, sha256])
@@ -897,4 +899,36 @@ model CadFile {
   @@index([tenantId, volumeMm3])
   @@index([tenantId, status, createdAt(sort: Desc)])
   @@map("cad_files")
+}
+
+/// A style for the eternity builder: one of the store's eternity band files from the design
+/// library. The worker converts it once (one stone's section: eternity.json and eternity.b64.txt
+/// in CAD storage, beside the file) and the builder's engine makes the band from it in any stone
+/// shape, stone size and ring size (apps/ring-lab/configurator/engine/cadEternity.mjs).
+model EternityStyle {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @db.Uuid
+  cadId     String    @db.Uuid
+  /// The name shoppers see.
+  name      String
+  /// The stone shape it was designed with (its icon), once converted.
+  shape     String?
+  /// When its 3D was made: part of its files' address, so they can be kept for good. Null while
+  /// waiting for the worker or when it could not be made.
+  readyAt   DateTime? @db.Timestamptz(3)
+  /// Why it could not be made, in plain words.
+  error     String?
+  isActive  Boolean   @default(true)
+  /// Its place in the builder's list (smallest first).
+  position  Int       @default(0)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cad    CadFile @relation(fields: [cadId], references: [id], onDelete: Cascade)
+
+  /// A file is one style per store.
+  @@unique([tenantId, cadId])
+  @@index([tenantId, isActive, position])
+  @@map("eternity_styles")
 }

@@ -112,6 +112,7 @@ check( 'a configured script address wins', 'https://cdn.example.com/w.js' === $p
 // The 3D builders.
 $ring = $GLOBALS['wp']['shortcodes']['jewelry_ring_builder'] ?? null;
 $band = $GLOBALS['wp']['shortcodes']['jewelry_band_builder'] ?? null;
+$eternity = $GLOBALS['wp']['shortcodes']['jewelry_eternity_builder'] ?? null;
 check( 'registers [jewelry_ring_builder] and [jewelry_band_builder]', is_callable( $ring ) && is_callable( $band ) );
 $html = $ring( array( 'height' => '700px', 'go_to_cart' => 'no' ) );
 check( 'frames the ring builder from the API', false !== strpos( $html, 'src="https://api.example.com/builder/ring-builder.html?embed"' ) && false !== strpos( $html, 'height:700px' ) && false !== strpos( $html, 'data-go-to-cart="0"' ) );
@@ -119,6 +120,9 @@ check( 'adds the cart bridge with the API address and key', false !== strpos( $h
 $html2 = $band( array( 'height' => '100%;background:url(x)' ) );
 check( 'frames the band builder; a strange height falls back', false !== strpos( $html2, 'band-builder.html?embed' ) && false !== strpos( $html2, 'height:88vh' ) && false === strpos( $html2, 'url(x)' ) );
 check( 'prints the bridge once a page', false === strpos( $html2, '<script>' ) );
+$html3 = $eternity( array() );
+check( 'frames the eternity builder with the store\'s styles', false !== strpos( $html3, 'eternity-builder.html?embed&amp;styles=https%3A%2F%2Fapi.example.com%2Fbuilder%2Feternity%2Fstyles%3Fkey%3Dpk_live_abcDEF123-_' ) );
+check( 'the bridge carries eternity bands to the cart', false !== strpos( \Jewelry_Builder_Plugin::BRIDGE_JS, "kind:'eternity'" ) );
 $GLOBALS['wp']['options']['jewelry_builder_settings'] = array();
 check( 'unconfigured: the 3D builders show nothing to shoppers', '' === $ring( array() ) );
 

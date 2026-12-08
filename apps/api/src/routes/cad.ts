@@ -8,7 +8,7 @@
  * and the store's library are never served here.
  */
 import type { FastifyInstance } from 'fastify';
-import { convertedKey, CONVERTED_FILES, type ConvertedFile } from '@jewelry/shared/cad-storage';
+import { convertedKey, RING_FILES } from '@jewelry/shared/cad-storage';
 import { isCadDesign } from '@jewelry/shared/library-design';
 import type { AppDeps } from '../common/context';
 
@@ -22,7 +22,8 @@ export async function cadRoutes(app: FastifyInstance, deps: AppDeps): Promise<vo
     // The viewer also asks for fit.json (head and shank fit, for rings built from parts): a library
     // ring is one piece, so there is nothing to fit.
     if (file === 'fit.json') return reply.headers({ 'cache-control': 'public, max-age=31536000, immutable', 'access-control-allow-origin': '*' }).type('application/json').send('{}');
-    if (!CONVERTED_FILES.includes(file as ConvertedFile)) return notFound();
+    const ringFile = RING_FILES.find((f) => f === file);
+    if (!ringFile) return notFound();
     if (!deps.cadStorage) return notFound();
     const setting = await deps.db.virtualSetting.findFirst({ where: { id: settingId, isActive: true }, select: { tenantId: true, cadId: true, design: true } });
     if (!setting?.tenantId || !isCadDesign(setting.design) || String(setting.design.cad.version) !== version) return notFound();
@@ -30,7 +31,7 @@ export async function cadRoutes(app: FastifyInstance, deps: AppDeps): Promise<vo
     if (!cadFile) return notFound();
     let bytes: Uint8Array;
     try {
-      bytes = await deps.cadStorage.get(convertedKey(setting.tenantId, cadFile.sha256, file as ConvertedFile));
+      bytes = await deps.cadStorage.get(convertedKey(setting.tenantId, cadFile.sha256, ringFile));
     } catch (err) {
       request.log.warn({ err }, 'converted CAD file missing');
       return notFound();

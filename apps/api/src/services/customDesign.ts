@@ -1,7 +1,10 @@
 /**
- * Rings and wedding bands designed in the 3D builders (apps/ring-lab/configurator), priced on the
- * server with the builders' own engine and price list, so the cart shows exactly the price the
- * shopper saw and nothing the browser sends about price is trusted.
+ * Rings, wedding bands and eternity bands designed in the 3D builders (apps/ring-lab/configurator),
+ * priced on the server with the builders' own engine and price list, so the cart shows exactly the
+ * price the shopper saw and nothing the browser sends about price is trusted. An eternity band is
+ * made in one of the engine's own styles (engine/eternityStyles.mjs, every store has them) or in
+ * one of the store's styles made from its CAD files (services/eternityStyles), loaded here from
+ * CAD storage.
  *
  * The engine is plain ES modules with no three.js (geometry, carats, grams and prices); the same
  * files are served to the browser by routes/builder.ts.
@@ -9,6 +12,7 @@
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { MetalType } from '@jewelry/db';
+import type { EternityStyleFiles } from './eternityStyles';
 
 /** apps/ring-lab/configurator in this repository (and in the Docker image). */
 export const DEFAULT_BUILDER_DIR = resolve(fileURLToPath(new URL('../../../ring-lab/configurator', import.meta.url)));
@@ -17,7 +21,15 @@ export const DEFAULT_BUILDER_DIR = resolve(fileURLToPath(new URL('../../../ring-
 interface Engine {
   ring: { buildRing(o: Record<string, unknown>): { specs: any }; DEFAULT_RING: Record<string, unknown>; HEADS: Record<string, { label: string }>; SHANKS: Record<string, { label: string }> };
   band: { buildBand(o: Record<string, unknown>): { specs: any }; DEFAULT_BAND: Record<string, unknown>; PROFILES?: Record<string, { label: string }> };
-  pricing: { priceRing(specs: any): PriceBreakdown; priceBand(specs: any): PriceBreakdown };
+  pricing: { priceRing(specs: any): PriceBreakdown; priceBand(specs: any): PriceBreakdown; priceEternity(specs: any): PriceBreakdown };
+}
+interface EternityEngine {
+  eternityStyle(data: unknown, bytes: Uint8Array): Promise<unknown>;
+  buildCadEternity(style: unknown, o: Record<string, unknown>): { options: Record<string, any>; specs: any };
+  buildBuiltInEternity(id: string, o: Record<string, unknown>): { options: Record<string, any>; specs: any };
+  BUILT_IN_ETERNITY: { id: string; name: string }[];
+  CAD_ETERNITY_SHAPES: Record<string, { label: string }>;
+  GEMS: Record<string, { label: string }>;
 }
 interface PriceBreakdown { lines: { key: string; label: string; amount: number }[]; total: number; currency: string }
 
@@ -33,13 +45,39 @@ function loadEngine(dir: string): Promise<Engine> {
   return e;
 }
 
+// The eternity engine reads meshes (meshoptimizer), so it loads only when an eternity band is priced.
+const eternityEngines = new Map<string, Promise<EternityEngine>>();
+function loadEternity(dir: string): Promise<EternityEngine> {
+  let e = eternityEngines.get(dir);
+  if (!e) {
+    const mod = (file: string) => import(pathToFileURL(join(dir, 'engine', file)).href);
+    e = Promise.all([mod('cadEternity.mjs'), mod('eternityStyles.mjs'), mod('materials.mjs')]).then(([et, own, materials]) => ({ ...et, ...own, GEMS: materials.GEMS }) as EternityEngine);
+    e.catch(() => eternityEngines.delete(dir));
+    eternityEngines.set(dir, e);
+  }
+  return e;
+}
+/** Styles ready to build from, by id and version (decoding the meshes takes a moment). */
+const styles = new Map<string, Promise<unknown>>();
+function styleOf(engine: EternityEngine, files: EternityStyleFiles): Promise<unknown> {
+  const key = `${files.id}:${files.version}`;
+  let s = styles.get(key);
+  if (!s) {
+    s = engine.eternityStyle(files.data, files.bytes);
+    s.catch(() => styles.delete(key));
+    if (styles.size >= 50) styles.delete(styles.keys().next().value!);
+    styles.set(key, s);
+  }
+  return s;
+}
+
 /** A ring built by the engine: its specs (grams of metal per part, stones, carats). */
 export async function buildRingSpecs(builderDir: string, input: Record<string, unknown>): Promise<any> {
   const e = await loadEngine(builderDir);
   return e.ring.buildRing({ ...e.ring.DEFAULT_RING, ...input }).specs;
 }
 
-export type DesignKind = 'ring' | 'band';
+export type DesignKind = 'ring' | 'band' | 'eternity';
 
 export interface PricedDesign {
   kind: DesignKind;
@@ -91,9 +129,19 @@ function stockedMetal(metal: string, karat: string): MetalType | null {
 const label = (labels: Record<string, { label: string }> | undefined, key: unknown) => labels?.[String(key)]?.label ?? String(key);
 const ct = (n: number) => `${n.toFixed(2)} ct`;
 
+/** The eternity builder's own options, each with a value of its type (the style is checked apart). */
+const ETERNITY_OPTIONS = { shape: '', stoneSize: 0, orientation: '', metal: '', karat: '', size: 0, stoneColour: '' };
+const DIRECTIONS: Record<string, string> = { 'north-south': 'Across the finger', 'east-west': 'Along the band' };
+
+export interface PriceOptions {
+  /** The store's eternity style by id (null when it is not the store's or not ready). */
+  eternityStyle?: (styleId: string) => Promise<EternityStyleFiles | null>;
+}
+
 /** Builds and prices a design; throws InvalidDesign for anything the builder would not make. */
-export async function priceDesign(builderDir: string, kind: DesignKind, input: unknown): Promise<PricedDesign> {
+export async function priceDesign(builderDir: string, kind: DesignKind, input: unknown, options: PriceOptions = {}): Promise<PricedDesign> {
   const e = await loadEngine(builderDir);
+  if (kind === 'eternity') return priceEternityDesign(builderDir, e, input, options);
   if (kind === 'ring') {
     const design = pick(input, e.ring.DEFAULT_RING);
     let built;
@@ -156,5 +204,49 @@ export async function priceDesign(builderDir: string, kind: DesignKind, input: u
     metal: s.metals.length === 1 ? stockedMetal(s.metals[0].metal, s.karat) : null,
     specs: { width: s.width, thickness: s.thickness, size: s.size, profile: s.profile, shape: s.shape, metals: s.metals, karat: s.karat, sections: s.sections, finishes: s.finishes, edge: s.edge, grooves: s.grooves, stones: s.stones, beads: s.beads, innerStone: s.innerStone },
     hasStones: s.stones.count > 0 || s.innerStone !== 'none', hasCentre: false,
+  };
+}
+
+async function priceEternityDesign(builderDir: string, e: Engine, input: unknown, options: PriceOptions): Promise<PricedDesign> {
+  const design = pick(input, ETERNITY_OPTIONS);
+  const styleId = (input as Record<string, unknown>).style;
+  const et = await loadEternity(builderDir);
+  // The engine's own styles, or one of the store's made from its CAD files.
+  const own = et.BUILT_IN_ETERNITY.find((x) => x.id === styleId);
+  const files = !own && typeof styleId === 'string' && options.eternityStyle ? await options.eternityStyle(styleId) : null;
+  if (!own && !files) throw new InvalidDesign('this eternity style is not available');
+  const style = own ? { id: own.id, name: own.name } : { id: files!.id, name: files!.name };
+  let built;
+  try {
+    built = own ? et.buildBuiltInEternity(own.id, design) : et.buildCadEternity(await styleOf(et, files!), design);
+  } catch (err) {
+    throw new InvalidDesign((err as Error).message);
+  }
+  const s = built.specs, o = built.options;
+  const price = e.pricing.priceEternity(s);
+  const shape = (et.CAD_ETERNITY_SHAPES[s.shape]?.label ?? String(s.shape)).toLowerCase();
+  const gem = (et.GEMS[s.stones.gem]?.label ?? 'Diamond').toLowerCase();
+  const size = s.stoneLength !== s.stoneSize ? `${s.stoneSize.toFixed(1)} × ${s.stoneLength.toFixed(1)} mm` : `${s.stoneSize.toFixed(1)} mm`;
+  const metal: string = s.metals[0].label;
+  const properties: Record<string, string> = {
+    Style: style.name,
+    Stones: `${s.stones.count} × ${shape} ${gem}, ${size}, ${ct(s.stones.carats)} total`,
+    ...(s.orientation ? { Direction: DIRECTIONS[s.orientation] ?? String(s.orientation) } : {}),
+    Metal: metal,
+    'Ring size': `EU ${s.size}`,
+  };
+  return {
+    kind: 'eternity',
+    design: { style: style.id, shape: o.shape, stoneSize: o.stoneSize, orientation: o.orientation, metal: o.metal, karat: o.karat, size: o.size, stoneColour: o.stoneColour },
+    lines: price.lines, total: price.total, currency: price.currency,
+    title: `Eternity band: ${style.name}, ${s.stones.count} ${shape} stones in ${metal}`,
+    sku: `CUSTOM-ETERNITY-${String(s.shape).toUpperCase()}`,
+    properties, ringSize: Number(s.size), engraving: null,
+    metal: stockedMetal(o.metal, o.karat),
+    specs: {
+      style, shape: s.shape, stoneSize: s.stoneSize, stoneLength: s.stoneLength, orientation: s.orientation,
+      size: s.size, width: s.width, thickness: s.thickness, metals: s.metals, karat: s.karat, grams: s.grams, stones: s.stones,
+    },
+    hasStones: true, hasCentre: false,
   };
 }

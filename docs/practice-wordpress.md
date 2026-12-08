@@ -65,12 +65,17 @@ every metal and with the diamond they choose, so there are no photos to host any
 5. Open the page. You should see the eight rings with photos, then the diamonds, then the review
    with photos, 360° and 3D of the ring with the diamond you chose, and the price.
 
-### The 3D ring builder and wedding band builder
+### The 3D ring, wedding band and eternity builders
 
-Make two more pages the same way, one with each shortcode:
+Make more pages the same way, one with each shortcode:
 
 - `[jewelry_ring_builder]`: design an engagement ring in 3D (shape, carat, head, side stones, band, metals).
 - `[jewelry_band_builder]`: design wedding bands, one or a pair, with stones and engraving.
+- `[jewelry_eternity_builder]`: eternity bands in any stone shape, stone size and ring size. It comes
+  with three styles ready (classic two-prong, shared prong, three-prong heart), with no files to upload.
+  If you want, you can add your own styles too: in the dashboard's **Designs** page, upload an eternity
+  band's `.3dm`, open the **Bands** tab and press **Use in the eternity builder**. A minute later the
+  style is in the builder (or the page says why the file could not be used).
 
 They come from your server, so nothing is hosted anywhere else. Their prices come from the builders'
 price list (metal per gram, stones per carat, making and setting). Your server works each price out

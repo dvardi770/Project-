@@ -2,9 +2,10 @@
  * The store's own website (apps/site), when SITE_STORE (or a practice server's PRACTICE_SITE)
  * names the store it sells for:
  *
- *   GET  /, /shop, /ring-builder, /band-builder, /cart, /order/:ref   the pages
+ *   GET  /, /shop, /ring-builder, /band-builder, /eternity-builder, /cart, /order/:ref   the pages
  *   GET  /site/assets/*                                              its styles, script and logo
  *   *    /site/api/v1/…        the storefront API for that store (settings, diamonds, bundle quotes)
+ *   GET  /site/api/v1/eternity-styles   the store's eternity builder styles
  *   POST /site/api/v1/custom/quote   price a design from the 3D builders (creates nothing)
  *   POST /site/api/v1/bag/checkout   the bag: everything re-priced, then paid with Stripe Checkout,
  *                                    or, for a practice store without Stripe, ordered at once
@@ -28,6 +29,7 @@ import { HttpError, badRequest, conflict, forbidden, notFound, unauthorized, unp
 import { assertSubscribed, toTenantContext } from '../common/tenantAuth';
 import { metalLabel, resolveBundle } from '../services/bundle';
 import { InvalidDesign, priceDesign } from '../services/customDesign';
+import { eternityStyleList, eternityStyleLoader } from '../services/eternityStyles';
 import { ingestPaidOrder } from '../services/orderIntake';
 import { createStripeCheckout, verifyStripeSignature } from '../services/stripe';
 import { cartRoutes } from './cart';
@@ -39,6 +41,7 @@ const PAGES: Record<string, { file: string; title: string }> = {
   '/shop': { file: 'shop.html', title: 'Shop' },
   '/ring-builder': { file: 'ring-builder.html', title: 'Design your ring' },
   '/band-builder': { file: 'band-builder.html', title: 'Wedding bands' },
+  '/eternity-builder': { file: 'eternity-builder.html', title: 'Eternity bands' },
   '/cart': { file: 'cart.html', title: 'Your bag' },
   '/order': { file: 'order.html', title: 'Your order' },
 };
@@ -59,13 +62,13 @@ const checkoutBody = z.object({
     .array(
       z.discriminatedUnion('type', [
         z.object({ type: z.literal('bundle'), token: z.string().min(1).max(4000) }),
-        z.object({ type: z.literal('custom'), kind: z.enum(['ring', 'band']), design: z.record(z.string(), z.unknown()) }),
+        z.object({ type: z.literal('custom'), kind: z.enum(['ring', 'band', 'eternity']), design: z.record(z.string(), z.unknown()) }),
       ]),
     )
     .min(1)
     .max(10),
 });
-const quoteBody = z.object({ kind: z.enum(['ring', 'band']), design: z.record(z.string(), z.unknown()) });
+const quoteBody = z.object({ kind: z.enum(['ring', 'band', 'eternity']), design: z.record(z.string(), z.unknown()) });
 
 export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<void> {
   const { db, config } = deps;
@@ -163,6 +166,11 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
 
   async function siteShopRoutes(api: FastifyInstance) {
     const limited = { config: { rateLimit: { max: config.checkoutRateLimitPerMinute, timeWindow: '1 minute' } } };
+
+    api.get('/eternity-styles', async (_request, reply) => {
+      reply.header('cache-control', 'no-cache');
+      return eternityStyleList(db, (await store()).id);
+    });
 
     api.post('/custom/quote', limited, async (request) => {
       const { kind, design } = quoteBody.parse(request.body);
@@ -268,7 +276,7 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
         const custom = o.customDesign as { title?: string; kind?: string } | null;
         const snap = o.centerStoneSnapshot as { carat?: unknown; shape?: string } | null;
         const stone = snap?.carat ? `${Number(snap.carat).toFixed(2)} ct ${String(snap.shape ?? '').toLowerCase()}` : null;
-        const kind = custom?.kind === 'band' ? 'band' : 'ring';
+        const kind = custom?.kind === 'band' || custom?.kind === 'eternity' ? custom.kind : 'ring';
         return {
           title: custom?.title ?? [o.settingVariant?.setting.name, o.metal ? metalLabel(o.metal, o.headMetal) : null, stone].filter(Boolean).join(' · '),
           kind,
@@ -276,7 +284,7 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
           ...(practice ? { jobBagNumber: o.jobBagNumber } : {}),
           total: o.retailTotal.toFixed(2),
           // Bands are sized in EU sizes, rings in US sizes.
-          ringSize: `${kind === 'band' ? 'EU' : 'US'} ${o.ringSize.toString()}`,
+          ringSize: `${kind === 'ring' ? 'US' : 'EU'} ${o.ringSize.toString()}`,
           engraving: o.engraving,
         };
       });
@@ -285,9 +293,11 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
     });
   }
 
-  async function price(kind: 'ring' | 'band', design: unknown, item?: number) {
+  const eternityStyle = eternityStyleLoader(db, deps.cadStorage);
+  async function price(kind: 'ring' | 'band' | 'eternity', design: unknown, item?: number) {
     try {
-      const p = await priceDesign(config.builderDir, kind, design);
+      const tenantId = (await store()).id;
+      const p = await priceDesign(config.builderDir, kind, design, { eternityStyle: (id) => eternityStyle(tenantId, id) });
       if (!(p.total > 0)) throw new InvalidDesign('it has no price');
       return p;
     } catch (err) {

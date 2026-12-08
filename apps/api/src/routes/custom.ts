@@ -1,8 +1,9 @@
 /**
- * POST /api/v1/custom/cart-item — put a ring or band designed in the 3D builders in the store's
- * own cart (Shopify, WooCommerce).
+ * POST /api/v1/custom/cart-item — put a ring, band or eternity band designed in the 3D builders in
+ * the store's own cart (Shopify, WooCommerce).
  *
- * Body: { kind: 'ring' | 'band', design: { …the builder's options } }. The server builds and
+ * Body: { kind: 'ring' | 'band' | 'eternity', design: { …the builder's options } } (an eternity
+ * band's design names one of the store's styles). The server builds and
  * prices the design itself with the builders' engine (services/customDesign); the browser's price
  * is never read. It records a CheckoutSession for the design and creates a one-off product at
  * that price on the platform; the paid-order webhook turns it into a casting order (orderIntake).
@@ -16,9 +17,10 @@ import type { AppDeps } from '../common/context';
 import { badGateway, conflict, serviceUnavailable, unprocessable } from '../common/errors';
 import type { Money } from '../common/query';
 import { InvalidDesign, priceDesign } from '../services/customDesign';
+import { eternityStyleLoader } from '../services/eternityStyles';
 
 const body = z.object({
-  kind: z.enum(['ring', 'band']),
+  kind: z.enum(['ring', 'band', 'eternity']),
   design: z.record(z.string(), z.unknown()),
 });
 
@@ -40,6 +42,7 @@ export interface CustomCartItemResponse {
 export async function customRoutes(app: FastifyInstance, deps: AppDeps): Promise<void> {
   const { db, config } = deps;
   const limited = { config: { rateLimit: { max: config.checkoutRateLimitPerMinute, timeWindow: '1 minute' } } };
+  const eternityStyle = eternityStyleLoader(db, deps.cadStorage);
 
   app.post('/custom/cart-item', limited, async (request, reply): Promise<CustomCartItemResponse> => {
     const input = body.parse(request.body);
@@ -47,7 +50,8 @@ export async function customRoutes(app: FastifyInstance, deps: AppDeps): Promise
 
     let priced;
     try {
-      priced = await priceDesign(config.builderDir, input.kind, input.design);
+      const tenantId = request.tenant.tenantId;
+      priced = await priceDesign(config.builderDir, input.kind, input.design, { eternityStyle: (id) => eternityStyle(tenantId, id) });
     } catch (err) {
       if (err instanceof InvalidDesign) throw unprocessable('invalid_design', `This design cannot be made: ${err.message}`);
       throw err;

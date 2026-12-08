@@ -113,7 +113,9 @@ async function toRows(db: PrismaClient, orders: Selected[]): Promise<FoundryRow[
     const setting = o.settingVariant?.setting;
     const engine = engineDesign({ customDesign: o.customDesign, ringSize: o.ringSize, centerStoneSnapshot: o.centerStoneSnapshot, metal: o.metal, headMetal: o.headMetal, settingDesign: setting?.design ?? null });
     const style = custom
-      ? custom.kind === 'band'
+      ? custom.kind === 'eternity'
+        ? `${(custom.specs?.style as { name?: string } | undefined)?.name ?? 'Eternity'} eternity band`
+        : custom.kind === 'band'
         ? `${words(custom.specs?.profile ?? custom.design?.profile ?? 'wedding')} band`
         : `${words(custom.specs?.head ?? custom.design?.head ?? 'custom')} ring`
       : (setting?.name ?? 'Setting');

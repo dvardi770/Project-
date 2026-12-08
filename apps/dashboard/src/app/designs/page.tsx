@@ -5,9 +5,11 @@ import { Shell } from '../../components/Shell';
 import type { CadFacts } from '../../lib/cad';
 import { FORMAT_LABEL, KIND_LABEL, STATUS_LABEL, librarySummary, listDesigns, type LibraryView } from '../../lib/designs';
 import { shopPricing } from '../../lib/env';
+import { eternityFit, eternityStates, filesOnOrder, type EternityState } from '../../lib/eternity';
 import { requireTenant } from '../../lib/session';
 import { latestPrices, shopFit, shopStates, suggestedForShop, variantsFor, type ShopState } from '../../lib/shop';
-import { removeDesignAction, removeFromShopAction, settleKindAction } from './actions';
+import { removeDesignAction, removeFromShopAction, renameEternityStyleAction, settleKindAction, stopUsingForEternityAction } from './actions';
+import { EternityButton } from './EternityButton';
 import { ShopBar } from './ShopBar';
 import { Uploader } from './Uploader';
 
@@ -59,6 +61,11 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
     ? await Promise.all([shopStates(prisma, tenant.id, rows.map((r) => r.id)), suggestedForShop(prisma, tenant.id), latestPrices(prisma)])
     : [new Map<string, ShopState>(), [] as string[], {}];
   const pricing = rings ? shopPricing() : null;
+  // The Bands tab: where each band stands in the eternity builder.
+  const bands = view === 'bands';
+  const eternity = bands ? await eternityStates(prisma, tenant.id, rows.map((r) => r.id)) : new Map<string, EternityState>();
+  // Bands that an eternity band on order is made from stay in the library.
+  const onOrder = bands ? await filesOnOrder(prisma, tenant.id, [...eternity.keys()]) : new Set<string>();
   const fits = new Map(rows.map((r) => [r.id, shopFit(r)]));
   const ticked = rows.filter((r) => {
     const fit = fits.get(r.id)!;
@@ -85,6 +92,17 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
       </nav>
 
       {rings && rows.length ? <ShopBar ticked={ticked} suggested={suggested.length} priced={!!prices.GOLD} /> : null}
+      {bands && rows.length ? (
+        <section className="card" aria-labelledby="eternity-builder">
+          <h2 id="eternity-builder">Eternity builder</h2>
+          <p className="muted small" style={{ marginTop: 0, marginBottom: 0 }}>
+            Your eternity builder already has three styles (classic two-prong, shared prong, three-prong heart). If you
+            want more, an eternity band with one size of stone all the way round can be a style of your own. Shoppers
+            then choose any stone shape, stone size, ring size and metal, and the band is made in that style: one file is
+            enough for every shape and size. The builder shows finished prongs; the model maker gets the band as cast.
+          </p>
+        </section>
+      ) : null}
 
       {rows.length === 0 ? (
         <div className="card">
@@ -103,7 +121,7 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
               <tr>
                 <th scope="col">Design</th>
                 <th scope="col">What it is</th>
-                <th scope="col">{view === 'skipped' ? 'Why it was skipped' : rings ? 'In the shop' : 'Status'}</th>
+                <th scope="col">{view === 'skipped' ? 'Why it was skipped' : rings ? 'In the shop' : bands ? 'Eternity builder' : 'Status'}</th>
                 <th scope="col">Action</th>
               </tr>
             </thead>
@@ -144,6 +162,10 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
                         pricing={pricing!}
                       />
                     </td>
+                  ) : bands ? (
+                    <td>
+                      <EternityCell id={r.id} name={r.name} state={eternity.get(r.id) ?? { state: 'none' }} fit={eternityFit(r)} />
+                    </td>
                   ) : (
                   <td>
                     <span className="order-main">
@@ -183,12 +205,18 @@ export default async function DesignsPage({ searchParams }: { searchParams: Prom
                           Download
                         </a>
                       ) : null}
-                      <form action={removeDesignAction}>
-                        <input type="hidden" name="id" value={r.id} />
-                        <button type="submit" className="linklike" aria-label={`Remove ${r.name}`}>
-                          Remove
-                        </button>
-                      </form>
+                      {onOrder.has(r.id) ? (
+                        <span className="muted small" title="The workshop makes the bands ordered in its eternity style from this file.">
+                          Kept: eternity bands on order
+                        </span>
+                      ) : (
+                        <form action={removeDesignAction}>
+                          <input type="hidden" name="id" value={r.id} />
+                          <button type="submit" className="linklike" aria-label={`Remove ${r.name}`}>
+                            Remove
+                          </button>
+                        </form>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -252,5 +280,44 @@ function ShopCell({
         {s.oneOff ? <span className="hold-note">Looks like a one-off: {s.oneOff}</span> : null}
       </span>
     </label>
+  );
+}
+
+/** A band's place in the eternity builder: a style there, on its way, or a button to make it one. */
+function EternityCell({ id, name, state, fit }: { id: string; name: string; state: EternityState; fit: ReturnType<typeof eternityFit> }) {
+  if (state.state === 'none') {
+    return fit.ok ? <EternityButton id={id} name={name} label="Use in the eternity builder" /> : <span className="muted small">Not for the eternity builder: {fit.reason}</span>;
+  }
+  if (state.state === 'off') {
+    return (
+      <span className="order-main">
+        <span className="muted small">“{state.name}” was taken out of the eternity builder.</span>
+        <EternityButton id={id} name={name} label="Use it again" />
+      </span>
+    );
+  }
+  return (
+    <span className="order-main">
+      {state.state === 'ready' ? (
+        <span className="badge ok">In the eternity builder</span>
+      ) : state.state === 'preparing' ? (
+        <span className="badge info">Preparing…</span>
+      ) : (
+        <span className="badge danger">Could not be used</span>
+      )}
+      {state.state === 'failed' ? <span className="muted small">{state.error}</span> : null}
+      <form action={renameEternityStyleAction} className="row-actions">
+        <input type="hidden" name="style" value={state.id} />
+        <input name="name" defaultValue={state.name} maxLength={80} className="small" aria-label={`Name shoppers see for ${name}`} />
+        <button type="submit" className="linklike small">Rename</button>
+      </form>
+      {state.state === 'failed' ? <EternityButton id={id} name={name} label="Try again" /> : null}
+      <form action={stopUsingForEternityAction}>
+        <input type="hidden" name="style" value={state.id} />
+        <button type="submit" className="linklike small" aria-label={`Take ${name} out of the eternity builder`}>
+          Take out of the eternity builder
+        </button>
+      </form>
+    </span>
   );
 }

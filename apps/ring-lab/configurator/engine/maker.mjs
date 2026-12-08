@@ -149,6 +149,8 @@ export function makerSheet(kind, built) {
             ['Width', `${mm(s.width)} across the finger`],
             ['Height', `${mm(s.thickness)} from the finger to the top of the stones`],
             ['Round the band', label(COVERAGES, s.coverage)],
+            // A style from the store's own file: the prongs come as cast, for the setter to finish.
+            ...(s.cad ? [['Prongs', 'Cast at full length; the setter cuts and rounds them over the stones']] : []),
           ],
         },
         {

@@ -15,6 +15,7 @@ import { cartRoutes } from './routes/cart';
 import { customRoutes } from './routes/custom';
 import { builderRoutes } from './routes/builder';
 import { cadRoutes } from './routes/cad';
+import { eternityRoutes } from './routes/eternity';
 import { siteRoutes } from './routes/site';
 import { diamondRoutes } from './routes/diamonds';
 import { settingRoutes } from './routes/settings';
@@ -110,6 +111,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   await app.register(widgetAssetRoutes, deps);
   await app.register(builderRoutes, deps);
   await app.register(cadRoutes, deps);
+  await app.register(eternityRoutes, deps);
   await app.register(siteRoutes, deps);
   await app.register(renderRoutes, deps);
   await app.register(shopifyProxyRoutes, deps);

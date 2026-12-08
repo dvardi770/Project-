@@ -18,7 +18,7 @@ import { chromium } from 'playwright';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { PrismaClient } from '@jewelry/db';
-import { band, disc, file3dm, loadRhino, ring, stl, torus, zipOf } from './cad-fixtures';
+import { band, disc, eternity, file3dm, loadRhino, ring, stl, torus, zipOf } from './cad-fixtures';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -373,6 +373,31 @@ try {
   await waitForText(page.locator('.lede'), /1 of them also in a second format/);
   await shot('designs-bands');
   step('a .zip is unpacked; a band’s STL is kept with its .3dm and downloads as .stl');
+
+  // ── To the eternity builder ──
+  await picker.setInputFiles([{ name: 'ROUND ETERNITY BAND.3dm', mimeType: 'application/octet-stream', buffer: Buffer.from(eternity()) }]);
+  await page.getByText('Done: 1 file checked.').waitFor({ timeout: 60_000 });
+  await page.goto(`${APP}/designs?view=bands`);
+  await page.getByRole('heading', { name: 'Eternity builder' }).waitFor();
+  assert.match(await bandRow.innerText(), /Not for the eternity builder: it has no stones/);
+  const eternityRow = page.getByRole('row', { name: /^ROUND ETERNITY BAND\b/ });
+  await eternityRow.getByRole('button', { name: 'Use in the eternity builder: ROUND ETERNITY BAND' }).click();
+  await waitForText(eternityRow, /Preparing…/);
+  const style = await db.eternityStyle.findFirstOrThrow({ where: { tenantId: tenant.id } });
+  assert.equal(style.name, 'Round Eternity Band');
+  // The worker's eternity-styles job makes it ready.
+  await db.eternityStyle.update({ where: { id: style.id }, data: { readyAt: new Date(), shape: 'round' } });
+  await page.reload();
+  await waitForText(eternityRow, /In the eternity builder/);
+  await eternityRow.getByLabel('Name shoppers see for ROUND ETERNITY BAND').fill('Classic two-prong');
+  await eternityRow.getByRole('button', { name: 'Rename' }).click();
+  const named = async () => (await db.eternityStyle.findUniqueOrThrow({ where: { id: style.id } })).name;
+  for (let i = 0; i < 75 && (await named()) !== 'Classic two-prong'; i++) await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await named(), 'Classic two-prong');
+  await shot('designs-eternity');
+  await eternityRow.getByRole('button', { name: 'Take ROUND ETERNITY BAND out of the eternity builder' }).click();
+  await waitForText(eternityRow, /“Classic two-prong” was taken out of the eternity builder\.[\s\S]*Use it again/);
+  step('an eternity band becomes an eternity builder style, is renamed and taken out; a plain band cannot');
 
   // ── To the shop ──
   await db.metalPrice.createMany({ data: [{ metal: 'GOLD', usdPerOunce: 2400, source: 'e2e' }, { metal: 'PLATINUM', usdPerOunce: 950, source: 'e2e' }] });

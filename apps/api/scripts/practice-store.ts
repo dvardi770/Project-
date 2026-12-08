@@ -14,7 +14,8 @@
  *
  * The sample diamonds sit in the shared diamond list, so practice mode belongs on a database of
  * its own: it refuses to run where any other store exists. Nothing here is a real stone or a real
- * price; certificates read "PRACTICE-…".
+ * price; certificates read "PRACTICE-…". They stand in until a diamond feed brings stones (Nivoda's
+ * test account included): from then on they are put away, so the shop never mixes the two.
  */
 import { randomBytes } from 'node:crypto';
 import { prisma as sharedPrisma, Prisma, PrismaClient, type DiamondClarity, type DiamondColor, type DiamondShape } from '@jewelry/db';
@@ -126,11 +127,10 @@ export function siteHosts(site: string): { url: string; hosts: string[] } {
 /** `prisma`: the database to use (tests pass their own). */
 export async function practice(opts: Options, prisma: PrismaClient = sharedPrisma): Promise<void> {
   const others = await prisma.tenant.count({ where: { slug: { not: PRACTICE_SLUG } } });
-  const realStones = await prisma.diamondCache.count({ where: { NOT: { sourceStockId: { startsWith: STOCK_PREFIX } } } });
-  if (others > 0 || realStones > 0) {
+  if (others > 0) {
     throw new Error(
-      'This database already holds real stores or real diamonds. Practice mode adds sample diamonds that every ' +
-        'store would see, so it only runs on a database of its own. Create a separate database for practising.',
+      'This database already holds real stores. Practice mode adds sample diamonds that every store would see, ' +
+        'so it only runs on a database of its own. Create a separate database for practising.',
     );
   }
 
@@ -181,14 +181,25 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
   // Engagement rings: every head of the 3D engine on every band, drawn live (photos, 360° and 3D).
   const rings = await stockRings(prisma, tenantId, { featuredOnly: opts.rings === 'featured' });
 
-  // Sample diamonds (refreshed to the list above; any held or sold in practice are made available again).
-  for (const stone of practiceDiamonds()) {
-    const { source, sourceStockId, ...rest } = stone;
-    await prisma.diamondCache.upsert({
-      where: { source_sourceStockId: { source: source as 'NIVODA', sourceStockId } },
-      create: stone,
-      update: { ...rest, availability: 'AVAILABLE', lastSyncedAt: new Date() },
+  // Sample diamonds (refreshed to the list above; any held or sold in practice are made available again),
+  // until a diamond feed brings stones: then they are put away.
+  const feedStones = await prisma.diamondCache.count({
+    where: { NOT: { sourceStockId: { startsWith: STOCK_PREFIX } }, availability: { not: 'UNAVAILABLE' } },
+  });
+  if (feedStones > 0) {
+    await prisma.diamondCache.updateMany({
+      where: { sourceStockId: { startsWith: STOCK_PREFIX }, availability: 'AVAILABLE' },
+      data: { availability: 'UNAVAILABLE' },
     });
+  } else {
+    for (const stone of practiceDiamonds()) {
+      const { source, sourceStockId, ...rest } = stone;
+      await prisma.diamondCache.upsert({
+        where: { source_sourceStockId: { source: source as 'NIVODA', sourceStockId } },
+        create: stone,
+        update: { ...rest, availability: 'AVAILABLE', lastSyncedAt: new Date() },
+      });
+    }
   }
 
   // The WooCommerce connection, when given.
@@ -222,7 +233,10 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
   log(
     '',
     `Practice store ready for ${url} (also works from ${hosts.slice(1).join(', ') || 'no other address'}).`,
-    `  ${rings} engagement rings in 14K white, yellow and rose gold and platinum, and ${RING_METALS.filter(([, h]) => h).length} two-tone pairs; ${stones} sample diamonds.`,
+    `  ${rings} engagement rings in 14K white, yellow and rose gold and platinum, and ${RING_METALS.filter(([, h]) => h).length} two-tone pairs; ` +
+      (feedStones > 0
+        ? `${feedStones} ${feedStones === 1 ? 'diamond' : 'diamonds'} from the diamond feed (the sample diamonds are put away).`
+        : `${stones} sample diamonds.`),
     '  Markup to start from: natural diamonds +50/40/30 %, lab-grown +100/90/80 % by size, settings +100 %.',
     '  Your website: open this server\'s own address. Its shop and both 3D builders sell for this store.',
     `  WooCommerce (only for the WordPress plugin): ${tenant.platformCredentialsEnc || opts.woo ? 'connected' : 'not connected'}.`,

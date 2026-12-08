@@ -146,7 +146,10 @@ $1,600 an ounce), plus 30%, plus its accent diamonds at $900 a carat. Wedding an
 in the shop; they stay in the band and eternity builders (the eternity builder has the engine's own
 styles, see Eternity styles). Every start-up (`--ensure`) weighs all 273 again (about
 15 seconds on a laptop) and writes only what changed, so when the ring builder's designs change, the
-shop's weights, prices and side stones follow on the next deploy. The Docker image (`infra/docker/Dockerfile`) and `render.yaml` start a
+shop's weights, prices and side stones follow on the next deploy. The sample diamonds stand in until a
+diamond feed brings stones (Nivoda's test account included): while the feed has some, start-up puts the
+sample diamonds away. Practice mode refuses to run beside another store, and start-up then carries on
+without it. The Docker image (`infra/docker/Dockerfile`) and `render.yaml` start a
 practice server with `PRACTICE_SITE` set. Step by step for WordPress:
 [docs/practice-wordpress.md](docs/practice-wordpress.md).
 

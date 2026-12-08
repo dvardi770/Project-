@@ -141,8 +141,10 @@ Other commands:
 | `practice <site> --new-keys` | issues fresh keys (the old ones keep working) |
 | `practice --reset` | removes the practice store and its sample diamonds |
 
-Practice mode refuses to run on a database that holds a real store or real diamonds. The
-sample diamonds would show in every store, so it needs a database of its own.
+Practice mode refuses to run on a database that holds a real store. Its sample diamonds would
+show in every store, so it needs a database of its own. Diamonds from a diamond feed are fine
+(Nivoda's test account, say): while the feed has stones, the sample diamonds are put away. If
+practice mode cannot run, the server still starts, without it.
 
 ## When you're ready for real customers
 

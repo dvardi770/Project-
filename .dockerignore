@@ -2,10 +2,13 @@
 **/.next
 **/dist
 .git
-# The ring lab is not part of the image, except the 3D builders (served at /builder/, and their
-# engine prices custom designs).
+# The ring lab is not part of the image, except the 3D builders (served at /builder/; their engine
+# prices custom designs and makes maker packs), the converters the worker runs (src), and its package
+# file, which installs what they need (rhino3dm, three.js, meshoptimizer).
 apps/ring-lab/*
+!apps/ring-lab/package.json
 !apps/ring-lab/configurator
+!apps/ring-lab/src
 **/*.3dm
 **/media
 **/.env

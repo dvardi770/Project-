@@ -122,6 +122,10 @@ generate SQL with `prisma migrate diff --from-url "$DATABASE_URL" --to-schema-da
   price locked at order time (metal at the day's price + `MANUFACTURING_MARKUP_PERCENT`). Both are
   `PlatformCharge` rows, billed once by the worker (Shopify usage charges or Stripe invoice items).
 - Test files that use the database run one at a time (`fileParallelism: false`) and truncate it first.
+- The Docker image (Render builds it) leaves out most of `apps/ring-lab` (`.dockerignore`): only its
+  `package.json`, `configurator/` and `src/` go in. Code the API, worker or dashboard runs must not import
+  anything else from it. The dashboard's `next build` type-checks app code only (`tsconfig.build.json`);
+  its tests are checked by `pnpm typecheck`.
 
 ## Working agreements
 

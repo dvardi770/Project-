@@ -442,8 +442,23 @@ export class NivodaClient {
   }
 
   /**
+   * Count the stones in a slice (`diamonds_by_query_count`, guide §6.1). Null when Nivoda
+   * gives no number.
+   */
+  async countStones(slice: NivodaSlice): Promise<number | null> {
+    const data = await this.asAccount<{ diamonds_by_query_count: unknown }>('query', `
+        diamonds_by_query_count(query: { ${this.filters(slice)} })`);
+    const n = Number(data.diamonds_by_query_count);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+
+  /**
    * Walk a slice page by page until it is exhausted, or Nivoda's 50,000 stones a search.
    * Starts after `first` when the first page has already been fetched.
+   *
+   * A short page is the last one. `total_count` ends the walk only when it is more than one
+   * page: Nivoda's test server answered exactly one page's worth (50) for every search, which
+   * may be the count of the page rather than of the search, so a full page is always followed.
    */
   async *paginate(slice: NivodaSlice, first?: NivodaPage): AsyncGenerator<NivodaPage> {
     const maxPages = this.config.maxPagesPerSlice ?? Number.POSITIVE_INFINITY;
@@ -453,11 +468,13 @@ export class NivodaClient {
       if (result.items.length === 0) return;
       yield result;
       offset += result.items.length;
-      if (offset >= Math.min(result.totalCount, NIVODA_MAX_RESULTS)) return;
+      if (offset >= NIVODA_MAX_RESULTS || result.items.length < this.pageSize) return;
+      if (result.totalCount > this.pageSize && offset >= result.totalCount) return;
     }
   }
 
-  private buildQuery(slice: NivodaSlice, offset: number): string {
+  /** The search: one origin and carat band, within the range, for sale now. */
+  private filters(slice: NivodaSlice): string {
     const { colors, clarities, labs, withImage } = this.range;
     const band = slice.caratBand ?? this.range.carats;
     const filters = [
@@ -471,10 +488,14 @@ export class NivodaClient {
     if (clarities?.length) filters.push(`clarity: [${clarities.join(', ')}]`);
     if (labs?.length) filters.push(`certificate_lab: [${labs.join(', ')}]`);
     if (withImage) filters.push('has_image: true');
+    return filters.join(', ');
+  }
+
+  private buildQuery(slice: NivodaSlice, offset: number): string {
     // A fixed sort keeps offsets meaningful from one page to the next.
     return `
         diamonds_by_query(
-          query: { ${filters.join(', ')} },
+          query: { ${this.filters(slice)} },
           offset: ${offset},
           limit: ${this.pageSize},
           order: { type: price, direction: ASC }
@@ -670,26 +691,39 @@ export async function ingestNivoda(db: DiamondCacheDb, config: NivodaConfig): Pr
         checked = true;
       }
       const at = `${label} ${band.from}-${band.to} ct`;
-      if (first.totalCount > NIVODA_MAX_RESULTS) {
+      // A full first page with a total of one page may be counting the page: ask for the count.
+      let total = first.totalCount;
+      if (first.items.length === client.pageLimit && total <= client.pageLimit) {
+        const counted = await client.countStones(slice).catch((err: Error) => {
+          log.warn(`[nivoda] ${at}: could not count the stones (${err.message}); reading until a page comes back short`);
+          return null;
+        });
+        if (counted !== null && counted > total) total = counted;
+      }
+      if (total > NIVODA_MAX_RESULTS) {
         const halves = splitBand(band);
         if (halves) {
           // One search returns at most 50,000 stones: ask for each half on its own.
-          log.info(`[nivoda] ${at}: ${first.totalCount} stones, more than one search returns; splitting`);
+          log.info(`[nivoda] ${at}: ${total} stones, more than one search returns; splitting`);
           bands.unshift(...halves);
           continue;
         }
         truncated = true;
-        log.warn(`[nivoda] ${at}: ${first.totalCount} stones; only the cheapest ${NIVODA_MAX_RESULTS} can be fetched`);
+        log.warn(`[nivoda] ${at}: ${total} stones; only the cheapest ${NIVODA_MAX_RESULTS} can be fetched`);
       }
-      const pages = Math.ceil(Math.min(first.totalCount, NIVODA_MAX_RESULTS) / client.pageLimit);
-      log.info(`[nivoda] ${at}: ${first.totalCount} stones, ${pages} requests, about ${duration(pages * client.requestGapMs)}`);
+      const pages = Math.ceil(Math.min(total, NIVODA_MAX_RESULTS) / client.pageLimit);
+      log.info(`[nivoda] ${at}: ${total} stones, ${pages} requests, about ${duration(pages * client.requestGapMs)}`);
 
+      let inBand = 0;
       for await (const page of client.paginate(slice, first)) {
         const diamonds = normalize(page.items, origin, true);
         fetched += page.items.length;
+        inBand += page.items.length;
         upserted += await upsertDiamonds(db, diamonds, syncRunId);
       }
-      log.info(`[nivoda] ${at} done; ${fetched} fetched so far`);
+      // Stopped at the most one search returns without knowing there were no more: keep every stone.
+      if (inBand >= NIVODA_MAX_RESULTS && total !== inBand) truncated = true;
+      log.info(`[nivoda] ${at} done; ${inBand} stones in this part, ${fetched} fetched so far`);
     }
   }
 

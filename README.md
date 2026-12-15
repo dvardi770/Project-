@@ -525,9 +525,10 @@ choice fits any other without CAD files (see the ring lab's README):
   double halo, 4 and 6 prong, compass, double prong, claw, hidden and secret halos, bezels, tulip, three
   stone), 21 shanks (pavé, tapered, knife edge, bold, cathedral, twist, braided, channel…),
   separate head and shank metals, accent stones and ring size. It shows total carats and grams of metal
-  and prices them with a breakdown. Three-stone side stones touch the centre stone at any angle from flat
-  to 60°: leant steeply they push in towards it, and where they would meet the band the whole head stands
-  taller instead (`specs.sides.raised`, in mm; about 1 mm at 45° and 2 mm at 60° for a 1 ct round).
+  and prices them with a breakdown. Three-stone side stones always touch the centre stone (leant, they push
+  in towards it) and lean only as far as they can without meeting the band: the engine works out that
+  steepest angle for each design (`specs.sides.maxAngle`, about 30° for a 1 ct round with round sides,
+  from about 20° to 50° in all) and the angle slider stops there.
 - **Band builder** (`band-builder.html`): one band, every option on one scrolling page: profile, width,
   thickness, shape and size; metals (two-tone layouts) and finishes (polished, satin, matte, hammered);
   diamonds; engraving inside, shown in 3D. It opens on a plain polished 4 mm comfort band in 14K yellow

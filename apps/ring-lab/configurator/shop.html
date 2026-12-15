@@ -985,7 +985,7 @@ const PANELS = {
         sub('Side stone size', sides ? `${sides.length.toFixed(1)} × ${sides.width.toFixed(1)} mm · ${sides.carats.toFixed(2)} ct each` : null,
           range({ min: 1.5, max: sides?.maxWidth ?? 5, step: 0.1, value: sides?.width ?? 3, label: 'Side stone size', show: (v) => `${v.toFixed(1)} mm wide`, ends: ['Smaller', 'Larger'], onInput: (v) => { s.sideSize = v; liveBuild(); }, onChange: () => update() })),
         sub('Side stone angle', null,
-          range({ min: 0, max: 60, step: 1, value: sides?.angle ?? 15, label: 'Side stone angle', show: (v) => (v === 0 ? 'Flat (0°)' : `${v}°`), ends: ['Flat', 'Steep'], onInput: (v) => { s.sideAngle = v; liveBuild(); }, onChange: () => update() })));
+          range({ min: 0, max: sides?.maxAngle ?? 60, step: 1, value: sides?.angle ?? 15, label: 'Side stone angle', show: (v) => (v === 0 ? 'Flat (0°)' : `${v}°`), ends: ['Flat', 'Steep'], onInput: (v) => { s.sideAngle = v; liveBuild(); }, onChange: () => update() })));
     }
     if (d.specs.accents.count) setting.push(sub('Accent stones', `${d.specs.accents.count} · ${d.specs.accents.carats.toFixed(2)} ct`, gemSwatches(['diamond', 'lab', 'sapphire', 'ruby', 'emerald', 'pinkdiamond', 'yellowsapphire', 'tanzanite'], s.accentGem, (v) => setR('accentGem', v), 'Accent stones')));
     out.push(part('setting', 'Setting', HEADS[s.head].label, ...setting));

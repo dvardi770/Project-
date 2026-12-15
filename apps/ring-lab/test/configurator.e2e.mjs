@@ -168,12 +168,10 @@ console.log('ring builder');
     await slider.fill('30');
     await slider.dispatchEvent('change');
     assert.equal(await p.evaluate(() => window.ringBuilder.design.specs.sides.angle), 30);
-    // As steep as the slider goes: the side stones still touch the centre stone, the head standing taller.
-    await slider.fill('60');
-    await slider.dispatchEvent('change');
-    const steep = await p.evaluate(() => window.ringBuilder.design.specs.sides);
-    assert.equal(steep.angle, 60);
-    assert.ok(steep.raised > 0, `raised ${steep.raised}`);
+    // The slider ends at the steepest lean that keeps the side stones touching the centre stone.
+    const max = await p.evaluate(() => window.ringBuilder.design.specs.sides.maxAngle);
+    assert.ok(max > 20 && max < 60, `steepest ${max}°`);
+    assert.equal(Number(await slider.getAttribute('max')), max);
     await p.getByRole('radio', { name: '4 Prong' }).click();
     assert.equal(await p.getByRole('radio', { name: 'Tapered baguette' }).count(), 0);
   });

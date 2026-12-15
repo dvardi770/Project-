@@ -438,13 +438,19 @@ describe('ring builder', () => {
     expect(Math.hypot(m[8], m[9])).toBeGreaterThan(Math.abs(m[10]) + 1);
     expect(Math.abs(m[2])).toBeGreaterThan(Math.abs(m[0]) + 1);
     expect(buildRing({ head: 'three-stone', sideAngle: 0 }).specs.sides.angle).toBe(0);
-    expect(buildRing({ head: 'three-stone', sideAngle: 60 }).specs.sides.angle).toBe(60);
+    // Leant further, the side stones would meet the band and have to move away from the centre
+    // stone: the lean stops at the steepest that keeps them touching it.
+    const steep = buildRing({ head: 'three-stone', sideAngle: 60 }).specs.sides;
+    expect(steep.maxAngle).toBeGreaterThan(20);
+    expect(steep.maxAngle).toBeLessThan(60);
+    expect(steep.angle).toBe(steep.maxAngle);
+    expect(buildRing({ head: 'three-stone', sideAngle: steep.maxAngle - 5 }).specs.sides.angle).toBe(steep.maxAngle - 5);
   });
 
-  it('keeps three-stone side stones against the centre stone at every angle', () => {
+  it('keeps three-stone side stones against the centre stone at every angle they lean to', () => {
     for (const shape of ['round', 'oval']) {
-      const raised: number[] = [];
-      for (const sideAngle of [0, 15, 30, 45, 60]) {
+      const { maxAngle } = buildRing({ head: 'three-stone', shape, sideShape: 'round' }).specs.sides;
+      for (const sideAngle of [0, 10, 20, maxAngle]) {
         const r = buildRing({ head: 'three-stone', shape, sideShape: 'round', sideAngle });
         expect(r.specs.sides.angle).toBe(sideAngle);
         const [centre, side] = r.stones.filter((s: { role: string }) => s.role === 'centre');
@@ -454,13 +460,7 @@ describe('ring builder', () => {
         const gap = m[12] + 0.5 * m[8] - c[0] / 2;
         expect(gap, `${shape} at ${sideAngle}°`).toBeGreaterThan(-0.05);
         expect(gap, `${shape} at ${sideAngle}°`).toBeLessThan(0.2);
-        raised.push(r.specs.sides.raised);
       }
-      // Leant far, the side stones would meet the band: the head stands taller instead.
-      expect(raised[0]).toBe(0);
-      expect(raised[1]).toBe(0);
-      expect(raised[4]).toBeGreaterThan(1);
-      expect([...raised].sort((a, b) => a - b)).toEqual(raised);
     }
   });
 

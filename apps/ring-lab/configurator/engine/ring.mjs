@@ -60,7 +60,7 @@ export const SHANKS = {
 };
 
 export const CARATS = [0.5, 0.75, 1, 1.5, 2, 2.5, 3];
-export const RING_SIZES = Array.from({ length: 17 }, (_, i) => 3 + i * 0.5);
+export const RING_SIZES = Array.from({ length: 33 }, (_, i) => 3 + i * 0.25);   // US 3 to 11 in quarter sizes
 
 export const DEFAULT_RING = {
   shape: 'round', carat: 1, gem: 'diamond', head: 'four-prong', shank: 'pave',

@@ -67,3 +67,11 @@ export const usToDiameter = (us) => 11.63 + 0.8128 * us;
 /** EU ring size is the inner circumference in mm. */
 export const euToDiameter = (eu) => eu / Math.PI;
 export const diameterToUs = (d) => (d - 11.63) / 0.8128;
+/** The US sizes the builders offer: quarter sizes, 3 to 13. */
+export const US_SIZES = Array.from({ length: 41 }, (_, i) => 3 + i * 0.25);
+/**
+ * Bands and eternity bands are made to the inside circumference in mm (the EU size): a US size's,
+ * to a tenth of a millimetre. euToUs reads it back as the nearest US quarter size.
+ */
+export const usToEu = (us) => Math.round(Math.PI * usToDiameter(us) * 10) / 10;
+export const euToUs = (eu) => Math.round(diameterToUs(euToDiameter(eu)) * 4) / 4;

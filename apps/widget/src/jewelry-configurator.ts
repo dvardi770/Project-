@@ -1346,7 +1346,8 @@ export class JewelryConfigurator extends LitElement {
     const min = s.ringSize.min ?? 3;
     const max = s.ringSize.max ?? 13;
     const sizes: number[] = [];
-    for (let size = min; size <= max + 1e-9; size += 0.5) sizes.push(Math.round(size * 2) / 2);
+    // US sizes in quarter steps (6, 6.25, 6.5, 6.75…).
+    for (let size = Math.ceil(min * 4) / 4; size <= max + 1e-9; size += 0.25) sizes.push(Math.round(size * 4) / 4);
 
     if (this.cart.phase === 'added') {
       return html`

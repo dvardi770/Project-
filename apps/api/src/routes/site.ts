@@ -20,6 +20,7 @@ import { extname, join } from 'node:path';
 import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Prisma } from '@jewelry/db';
+import { usSizeOfCircumference } from '@jewelry/shared/ring-size';
 import type { NormalizedOrder } from '@jewelry/platforms';
 import { z } from 'zod';
 import { verifyBundleToken } from '../common/bundleToken';
@@ -283,8 +284,8 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
           // The workshop's own number, shown only on a practice store, to find the order in the dashboard.
           ...(practice ? { jobBagNumber: o.jobBagNumber } : {}),
           total: o.retailTotal.toFixed(2),
-          // Bands are sized in EU sizes, rings in US sizes.
-          ringSize: `${kind === 'ring' ? 'US' : 'EU'} ${o.ringSize.toString()}`,
+          // Rings keep their US size; bands are made to a US size's inside circumference.
+          ringSize: `US ${kind === 'ring' ? Number(o.ringSize) : usSizeOfCircumference(Number(o.ringSize))}`,
           engraving: o.engraving,
         };
       });

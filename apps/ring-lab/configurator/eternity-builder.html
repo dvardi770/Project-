@@ -209,8 +209,8 @@ import { loadEternityStyle, buildCadEternity, stoneSizes, CAD_ETERNITY_SHAPES } 
 import { BUILT_IN_ETERNITY, buildBuiltInEternity, builtInSizes } from './engine/eternityStyles.mjs';
 import { ORIENTATIONS } from './engine/eternity.mjs';
 import { cut } from './engine/cuts.mjs';
-import { EU_SIZES } from './engine/band.mjs';
-import { METALS, GEMS, RING_METALS, diameterToUs, euToDiameter } from './engine/materials.mjs';
+import { BAND_SIZES } from './engine/band.mjs';
+import { METALS, GEMS, RING_METALS, euToDiameter, usToEu, euToUs } from './engine/materials.mjs';
 import { shapeIcon, gemSwatch } from './engine/icons.mjs';
 import { priceEternity, money } from './engine/pricing.mjs';
 
@@ -224,11 +224,13 @@ const BACKGROUNDS = { white: { label: 'White', css: '#ffffff' }, ivory: { label:
 const POSES = { standing: { label: 'Standing' }, lying: { label: 'Lying flat' } };
 
 // The design: the style and the shopper's choices (the engine fills in the style's own for the rest).
-const state = { background: 'white', pose: 'standing', design: { style: null, shape: null, stoneSize: null, orientation: null, metal: 'white', karat: '14k', size: 52, stoneColour: 'diamond' } };
+const state = { background: 'white', pose: 'standing', design: { style: null, shape: null, stoneSize: null, orientation: null, metal: 'white', karat: '14k', size: usToEu(6), stoneColour: 'diamond' } };
 try {
   const saved = JSON.parse(new URLSearchParams(location.hash.slice(1)).get('design') || 'null');
   if (saved && typeof saved === 'object') for (const k of Object.keys(state.design)) if (saved[k] != null) state.design[k] = saved[k];
 } catch { /* an old or edited link: keep the defaults */ }
+// Sizes are US quarter sizes; an older link's EU size becomes the nearest.
+state.design.size = usToEu(Math.min(13, Math.max(3, euToUs(Number(state.design.size) || usToEu(6)))));
 
 let styles = [];
 const loaded = new Map();
@@ -357,8 +359,8 @@ function renderPanel() {
   out.push(card('Stone shape', CAD_ETERNITY_SHAPES[d.shape].label, smallTiles(Object.entries(CAD_ETERNITY_SHAPES), d.shape, (v) => set('shape', v), (v) => shapeIcon(v))));
   out.push(card('Stone size', `${s.stones.count} stones`, sizeControl()));
   if (s.orientation) out.push(card('Direction', DIRECTION[d.orientation].label, pills(Object.entries(DIRECTION), d.orientation, (v) => set('orientation', v)), el('p', { class: 'note' }, DIRECTION[d.orientation].note)));
-  const sizes = el('select', { 'aria-label': 'Ring size', on: { change: (ev) => set('size', Number(ev.target.value)) } }, ...EU_SIZES.map((x) => new Option(`EU ${x} · US ${diameterToUs(euToDiameter(x)).toFixed(1)} · ${euToDiameter(x).toFixed(1)} mm across`, x, false, x === d.size)));
-  out.push(card('Ring size', `EU ${d.size}`, sizes, el('p', { class: 'note' }, 'An eternity band cannot be resized later: the stones go all the way round.')));
+  const sizes = el('select', { 'aria-label': 'Ring size', on: { change: (ev) => set('size', Number(ev.target.value)) } }, ...BAND_SIZES.map((x) => new Option(`US ${x.us} · ${euToDiameter(x.eu).toFixed(1)} mm across`, x.eu, false, x.eu === d.size)));
+  out.push(card('Ring size', `US ${euToUs(d.size)}`, sizes, el('p', { class: 'note' }, 'An eternity band cannot be resized later: the stones go all the way round.')));
   out.push(card('Metal', METALS[d.metal].label, metalSwatches(d.metal, (v) => set('metal', v)), d.metal === 'platinum' ? null : el('div', { class: 'sub' }, el('h3', {}, 'Gold'), pills([['14k', { label: '14k' }], ['18k', { label: '18k' }]], d.karat, (v) => set('karat', v)))));
   out.push(card('Stones', GEMS[d.stoneColour].label, gemSwatches(d.stoneColour, (v) => set('stoneColour', v))));
   out.push(card('Your band', null, el('div', { class: 'facts' },
@@ -372,7 +374,7 @@ const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 function renderPrice() {
   const s = built.specs;
   document.getElementById('total').textContent = money(price.total);
-  document.getElementById('each').textContent = `${s.stones.count} × ${CAD_ETERNITY_SHAPES[s.shape].label.toLowerCase()} · EU\u00a0${s.size} · ${s.grams.toFixed(1)}\u00a0g`;
+  document.getElementById('each').textContent = `${s.stones.count} × ${CAD_ETERNITY_SHAPES[s.shape].label.toLowerCase()} · US\u00a0${euToUs(s.size)} · ${s.grams.toFixed(1)}\u00a0g`;
   document.getElementById('breakdown').replaceChildren(...price.lines.map((l) => el('div', {}, el('span', {}, l.label), el('span', {}, money(l.amount)))));
 }
 

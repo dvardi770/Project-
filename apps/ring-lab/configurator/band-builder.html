@@ -208,9 +208,9 @@ import { Stage, engravingMaps, engravingFontReady, ENGRAVING_FONTS } from './eng
 import {
   buildBand, bandOptions, pairLayout, profilePoints, autoThickness, widthName, scatterLayout, PROFILES, BAND_SHAPES, PROPORTIONS, JOINS, GROOVES,
   EDGES, EDGE_SIDES, ARRANGEMENTS, SET_STYLES, SPANS, SPACINGS, TILTS, SCATTER_PATTERNS, SCATTER_TYPES, STONE_COLOURS, INNER_STONES,
-  ENGRAVING_SIZES, SECTION_KEYS, EU_SIZES, DEFAULT_BAND,
+  ENGRAVING_SIZES, SECTION_KEYS, BAND_SIZES, DEFAULT_BAND,
 } from './engine/band.mjs';
-import { METALS, FINISHES, GEMS, diameterToUs, euToDiameter } from './engine/materials.mjs';
+import { METALS, FINISHES, GEMS, euToDiameter, usToEu, euToUs } from './engine/materials.mjs';
 import { gemSwatch } from './engine/icons.mjs';
 import * as icons from './engine/bandIcons.mjs';
 import { priceBand, money } from './engine/pricing.mjs';
@@ -228,8 +228,8 @@ const state = {
   // One band is designed and shown (state.her); older links may still carry a second (his).
   active: 'her', linked: false, show: 'one', background: 'white', section: 0,
   // It opens on a plain polished band in one metal, without stones.
-  her: { ...DEFAULT_BAND, profile: 'comfort', width: 4, size: 52, sections: 1, metal: 'yellow', finish: 'polished', arrangement: 'none' },
-  his: { ...DEFAULT_BAND, profile: 'comfort', width: 5.5, size: 60, sections: 1, metal: 'yellow', finish: 'polished', arrangement: 'none' },
+  her: { ...DEFAULT_BAND, profile: 'comfort', width: 4, size: usToEu(6), sections: 1, metal: 'yellow', finish: 'polished', arrangement: 'none' },
+  his: { ...DEFAULT_BAND, profile: 'comfort', width: 5.5, size: usToEu(9), sections: 1, metal: 'yellow', finish: 'polished', arrangement: 'none' },
 };
 // A shared link restores a design: #her=<json>&his=<json> (older links are translated).
 try {
@@ -243,6 +243,8 @@ try {
     Object.assign(state[r], bandOptions({ ...base, ...saved }));
   }
 } catch { /* an old or edited link: keep the defaults */ }
+// Sizes are US quarter sizes; an older link's EU size becomes the nearest.
+for (const r of ['her', 'his']) state[r].size = usToEu(Math.min(13, Math.max(3, euToUs(Number(state[r].size) || usToEu(6)))));
 
 // Little line icons for the steps.
 const STEP_ICON = {
@@ -390,10 +392,10 @@ function widthControl() {
 
 function stepForm() {
   const r = ring(), d = designs[state.active].specs;
-  const sizes = el('select', { 'aria-label': 'Ring size', on: { change: (e) => set('size', Number(e.target.value)) } }, ...EU_SIZES.map((s) => new Option(`EU ${s} · US ${diameterToUs(euToDiameter(s)).toFixed(1)} · ${euToDiameter(s).toFixed(1)} mm across`, s, false, s === r.size)));
+  const sizes = el('select', { 'aria-label': 'Ring size', on: { change: (e) => set('size', Number(e.target.value)) } }, ...BAND_SIZES.map((s) => new Option(`US ${s.us} · ${euToDiameter(s.eu).toFixed(1)} mm across`, s.eu, false, s.eu === r.size)));
   const auto = el('input', { type: 'checkbox', checked: r.autoThickness, on: { change: (e) => set('autoThickness', e.target.checked) } });
   return [
-    card('Ring size', `EU ${r.size}`, sizes),
+    card('Ring size', `US ${euToUs(r.size)}`, sizes),
     card('Width', `${r.width.toFixed(1)} mm`, widthControl()),
     card('Profile', `${PROFILES[r.profile].label} · ${d.width.toFixed(1)} × ${d.thickness.toFixed(2)} mm`, smallTiles(Object.entries(PROFILES), r.profile, (v) => set('profile', v), (v) => profileSvg(v))),
     card('Outline', BAND_SHAPES[r.shape].label, tiles(Object.entries(BAND_SHAPES), r.shape, (v) => set('shape', v), (v) => icons.outlineIcon(v))),
@@ -511,7 +513,7 @@ function renderPanel() {
 function renderPrice() {
   const d = designs[state.active].specs, p = prices[state.active];
   document.getElementById('total').textContent = money(p.total);
-  document.getElementById('each').textContent = `${d.width.toFixed(1)} mm · EU ${ring().size} · ${d.grams.toFixed(1)} g`;
+  document.getElementById('each').textContent = `${d.width.toFixed(1)} mm · US ${euToUs(ring().size)} · ${d.grams.toFixed(1)} g`;
   document.getElementById('breakdown').replaceChildren(...p.lines.map((l) => el('div', {}, el('span', {}, l.label), el('span', {}, money(l.amount)))));
 }
 

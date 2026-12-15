@@ -124,7 +124,7 @@ describe.skipIf(!url)('eternity builder styles', () => {
     const p = await priceDesign(DEFAULT_BUILDER_DIR, 'eternity', { style: styleId, shape: 'oval', stoneSize: 3.5, orientation: 'east-west', metal: 'yellow', karat: '18k', size: 54, price: 1 }, opts);
     expect(p.total).toBeGreaterThan(0);
     expect(p.design).toEqual({ style: styleId, shape: 'oval', stoneSize: 3.5, orientation: 'east-west', metal: 'yellow', karat: '18k', size: 54, stoneColour: 'diamond' });
-    expect(p.properties).toMatchObject({ Style: 'House two-prong', Direction: 'Along the band', Metal: '18k Yellow gold', 'Ring size': 'EU 54' });
+    expect(p.properties).toMatchObject({ Style: 'House two-prong', Direction: 'Along the band', Metal: '18k Yellow gold', 'Ring size': 'US 6.75' });
     expect(p.metal).toBe('YELLOW_GOLD_18K');
     expect(JSON.stringify(p)).not.toContain(cadId);
 
@@ -139,7 +139,7 @@ describe.skipIf(!url)('eternity builder styles', () => {
     const p = await priceDesign(DEFAULT_BUILDER_DIR, 'eternity', design);
     expect(p.total).toBeGreaterThan(0);
     expect(p.design).toEqual({ ...design, orientation: 'north-south', stoneColour: 'diamond' });
-    expect(p.properties).toMatchObject({ Style: 'Shared prong', Metal: '18k Yellow gold', 'Ring size': 'EU 54' });
+    expect(p.properties).toMatchObject({ Style: 'Shared prong', Metal: '18k Yellow gold', 'Ring size': 'US 6.75' });
     expect(p.title).toMatch(/^Eternity band: Shared prong, \d+ cushion stones in 18k Yellow gold$/);
     // Every built-in style builds in another shape too.
     for (const s of BUILT_IN_ETERNITY_STYLES) {
@@ -170,7 +170,7 @@ describe.skipIf(!url)('eternity builder styles', () => {
     expect(made.parts[0]!.grams).toBeCloseTo(grams, 2);
     expect(grams).toBeGreaterThan(1);
     const page = (await app.inject({ method: 'GET', url: `/site/api/v1/orders/${body.ref}` })).json();
-    expect(page.items[0]).toMatchObject({ kind: 'eternity', ringSize: 'EU 52' });
+    expect(page.items[0]).toMatchObject({ kind: 'eternity', ringSize: 'US 6' });
 
     // The store's own style is sold the same way, until it is taken out of the builder.
     const house = { ...design, style: styleId };

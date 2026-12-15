@@ -6,7 +6,7 @@
  * Plain math, no three.js: the dashboard runs it on the server for an order's design.
  */
 import { cut, SHAPES } from './cuts.mjs';
-import { usToDiameter, euToDiameter, GEMS, FINISHES } from './materials.mjs';
+import { usToDiameter, euToDiameter, euToUs, GEMS, FINISHES } from './materials.mjs';
 import { HEADS, SHANKS } from './ring.mjs';
 import { PROFILES, BAND_SHAPES, EDGES, ARRANGEMENTS, SET_STYLES } from './band.mjs';
 import { ETERNITY_STYLES, ETERNITY_SHAPES, COVERAGES } from './eternity.mjs';
@@ -144,7 +144,7 @@ export function makerSheet(kind, built) {
         {
           title: 'Measurements',
           rows: [
-            ['Ring size', `EU ${o.size} (inside ${mm(euToDiameter(o.size))} across)`],
+            ['Ring size', `US ${euToUs(o.size)} (inside ${mm(euToDiameter(o.size))} across, ${mm(o.size, 1)} around)`],
             ['Setting', s.styleLabel],
             ['Width', `${mm(s.width)} across the finger`],
             ['Height', `${mm(s.thickness)} from the finger to the top of the stones`],
@@ -174,7 +174,7 @@ export function makerSheet(kind, built) {
       {
         title: 'Measurements',
         rows: [
-          ['Ring size', `EU ${o.size} (inside ${mm(euToDiameter(o.size))} across)`],
+          ['Ring size', `US ${euToUs(o.size)} (inside ${mm(euToDiameter(o.size))} across, ${mm(o.size, 1)} around)`],
           ['Width', mm(s.width, 1)],
           ['Thickness', mm(s.thickness)],
           ['Profile', label(PROFILES, s.profile)],

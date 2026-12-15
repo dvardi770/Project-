@@ -231,8 +231,11 @@ console.log('band builder');
     for (const name of ['Form & fit', 'Metal & finish', 'Stones', 'Inscription']) await p.getByRole('heading', { name, exact: true }).waitFor();
     await p.getByRole('radio', { name: 'Dome' }).click();
     assert.equal(await p.evaluate(() => window.bandBuilder.state.her.profile), 'dome');
-    await p.getByLabel('Ring size').selectOption('56');
-    assert.equal(await p.evaluate(() => window.bandBuilder.state.her.size), 56);
+    // US sizes in quarter steps; the band is made to the size's inside circumference.
+    assert.equal(await p.getByLabel('Ring size').locator('option').count(), 41);
+    await p.getByLabel('Ring size').selectOption({ label: 'US 7.25 · 17.5 mm across' });
+    assert.equal(await p.evaluate(() => window.bandBuilder.state.her.size), 55);
+    await p.getByText('US 7.25', { exact: true }).first().waitFor();
   });
 
   await test('width moves in steps of 0.1 mm', async () => {
@@ -308,12 +311,12 @@ console.log('eternity builder');
   const design = () => p.evaluate(() => ({ ...window.eternityBuilder.state.design }));
   const count = () => p.evaluate(() => window.eternityBuilder.built.specs.stones.count);
 
-  await test('starts with the engine’s classic two-prong: 16 round stones of 3.9 mm in EU 52', async () => {
+  await test('starts with the engine’s classic two-prong: 16 round stones of 3.9 mm in US 6', async () => {
     const share = await drawnShare(p, 'eternityBuilder');
     assert.ok(share > 0.03 && share < 0.6, `the band covers ${(share * 100).toFixed(1)}% of the stage`);
     // (A direction is kept for every shape; the page offers it only for long ones.)
     const { orientation, ...rest } = await design();
-    assert.deepEqual(rest, { style: 'classic-two-prong', shape: 'round', stoneSize: 3.9, metal: 'white', karat: '14k', size: 52, stoneColour: 'diamond' });
+    assert.deepEqual(rest, { style: 'classic-two-prong', shape: 'round', stoneSize: 3.9, metal: 'white', karat: '14k', size: 51.9, stoneColour: 'diamond' });
     assert.equal(await p.getByRole('heading', { name: /^Direction/ }).count(), 0, `round stones offered a direction (${orientation})`);
     assert.equal(await count(), 16);
     // Every shop has the engine's three styles, with no files at all.
@@ -350,13 +353,13 @@ console.log('eternity builder');
 
   await test('a bigger ring size takes more stones, and the price and summary follow', async () => {
     const stones = await count();
-    await p.getByLabel('Ring size').selectOption('62');
-    assert.equal((await design()).size, 62);
+    await p.getByLabel('Ring size').selectOption({ label: 'US 10 · 19.8 mm across' });
+    assert.equal((await design()).size, 62.1);
     assert.ok((await count()) > stones);
     await p.getByRole('radio', { name: 'Yellow gold' }).click();
     const total = await p.evaluate(() => window.eternityBuilder.price.total);
     assert.equal((await p.locator('#total').textContent()).replace(/\D/g, ''), String(total));
-    assert.match(await p.locator('#each').textContent(), new RegExp(`^${await count()} × round · EU 62 · `));
+    assert.match(await p.locator('#each').textContent(), new RegExp(`^${await count()} × round · US 10 · `));
   });
 
   await test('add to cart hands over the design with its style; the link keeps it', async () => {
@@ -391,7 +394,7 @@ console.log('eternity builder with the shop’s own style');
     await p.waitForFunction(() => window.eternityBuilder.built?.specs.stoneSize === 3.8, null, { timeout: 60_000 });
     assert.equal(await p.evaluate(() => window.eternityBuilder.built.specs.stones.count), 16);
     const { orientation: _, ...rest } = await design();
-    assert.deepEqual(rest, { style: 'two-prong', shape: 'round', stoneSize: 3.8, metal: 'white', karat: '14k', size: 52, stoneColour: 'diamond' });
+    assert.deepEqual(rest, { style: 'two-prong', shape: 'round', stoneSize: 3.8, metal: 'white', karat: '14k', size: 51.9, stoneColour: 'diamond' });
   });
 
   await test('add to cart hands over the shop’s style', async () => {

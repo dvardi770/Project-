@@ -6,6 +6,7 @@
  */
 import type { CastingOrderStatus, CastingStage, MetalType, PrismaClient } from '@jewelry/db';
 import { metalLabel } from './fulfillment';
+import { usSizeOfOrder } from '@jewelry/shared/ring-size';
 import { engineDesign, type MakerKind } from './maker';
 
 export interface FoundryRow {
@@ -131,7 +132,7 @@ async function toRows(db: PrismaClient, orders: Selected[]): Promise<FoundryRow[
       title: setting?.name ?? custom?.title ?? 'Custom design',
       style,
       metal: o.metal ? metalLabel(o.metal, o.headMetal) : customMetal(custom),
-      ringSize: o.ringSize.toString(),
+      ringSize: String(usSizeOfOrder(Number(o.ringSize), custom?.kind)),
       engraving: o.engraving,
       pricedGrams: pricedGrams(o.manufacturingQuote),
       makingPrice: typeof quote?.price === 'string' ? quote.price : null,

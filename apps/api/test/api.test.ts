@@ -715,7 +715,7 @@ describe.skipIf(!url)('storefront API', () => {
 
       const band = (await custom({ kind: 'band', design: { width: 4, metal: 'rose', engraving: 'Always' } })).json();
       expect(band.title).toMatch(/^Wedding band: 4\.0 mm .* in 14k Rose gold/);
-      expect(band.properties).toMatchObject({ Engraving: 'Always', 'Ring size': 'EU 52' });
+      expect(band.properties).toMatchObject({ Engraving: 'Always', 'Ring size': 'US 6' });
 
       const paid = await webhook({
         id: 7001, name: '#7001', currency: 'USD', customer: { id: 9 },

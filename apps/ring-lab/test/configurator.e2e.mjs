@@ -168,6 +168,10 @@ console.log('ring builder');
     await slider.fill('30');
     await slider.dispatchEvent('change');
     assert.equal(await p.evaluate(() => window.ringBuilder.design.specs.sides.angle), 30);
+    // The slider ends at the steepest lean that keeps the side stones touching the centre stone.
+    const max = await p.evaluate(() => window.ringBuilder.design.specs.sides.maxAngle);
+    assert.ok(max > 20 && max < 60, `steepest ${max}°`);
+    assert.equal(Number(await slider.getAttribute('max')), max);
     await p.getByRole('radio', { name: '4 Prong' }).click();
     assert.equal(await p.getByRole('radio', { name: 'Tapered baguette' }).count(), 0);
   });
@@ -388,7 +392,7 @@ console.log('eternity builder with the shop’s own style');
   const design = () => p.evaluate(() => ({ ...window.eternityBuilder.state.design }));
 
   await test('offers the shop’s style after the engine’s, and draws it as it was designed', async () => {
-    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart', 'two-prong']);
+    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart', 'basket', 'single-prong', 'bar', 'u-prong', 'box', 'u-cut', 'bead-channel', 'bezel', 'two-prong']);
     await p.getByRole('radio', { name: /^Two-prong/ }).click();
     // Its files load, then it is drawn at its own stone size (the engine's classic is 3.9 mm).
     await p.waitForFunction(() => window.eternityBuilder.built?.specs.stoneSize === 3.8, null, { timeout: 60_000 });
@@ -424,7 +428,7 @@ console.log('eternity builder in a shop with no styles of its own');
 {
   const { p, errors } = await open('eternity-builder.html?styles=/eternity-test/none.json');
   await test('offers the engine’s styles', async () => {
-    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart']);
+    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart', 'basket', 'single-prong', 'bar', 'u-prong', 'box', 'u-cut', 'bead-channel', 'bezel']);
     assert.equal(await p.evaluate(() => window.eternityBuilder.built.specs.stones.count), 16);
   });
   await test('no errors on the page', async () => assert.deepEqual(errors, []));

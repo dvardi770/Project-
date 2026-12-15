@@ -434,11 +434,12 @@ export function buildRing(input = {}) {
     // Where the stone's points are (in the band's x-y plane) for a placement.
     const toBand = (s, ly, lz) => [s.c[0] + s.up[0] * ly - s.right[0] * lz, s.c[1] + s.up[1] * ly - s.right[1] * lz];
     // The lowest points of stone and frame above the band (outer end, middle, culet).
-    const lowest = (s) => Math.min(aboveBand(toBand(s, fLow, zBack)), aboveBand(toBand(s, fLow, (zBack + zFront) / 2)), aboveBand(toBand(s, -sDepth, oc[1] * ws)));
+    const lowest = (s) => Math.min(...[[fLow, zBack], [fLow, (zBack + zFront) / 2], [-sDepth, oc[1] * ws]].map(([ly, lz]) => aboveBand(toBand(s, ly, lz))));
     const pose = (c, th) => ({ phi: Math.atan2(c[0], c[1]), th, c, right: [Math.cos(th), -Math.sin(th)], up: [Math.sin(th), Math.cos(th)] });
     // The frame's inner end sits on the centre's collar, its middle level with the collar's, so
     // the lines of the three baskets run into each other (as in the CAD). xJ: how far out along
-    // the band that joint is; at least the collar's outer face.
+    // the band that joint is. Leant steeply, the side stone pushes in past the collar's outer face
+    // (the frame then runs into the collar), so that it still touches the centre stone.
     const collarFace = Math.max(...collarLoop(96).map((q) => q[0])) + rp * 0.45;
     const zJoin = zFront - fT * 0.05;
     const placeAt = (xJ, th) => {
@@ -446,7 +447,7 @@ export function buildRing(input = {}) {
       return pose([xJ - up[0] * fMid + right[0] * zJoin, yCollar - up[1] * fMid + right[1] * zJoin], th);
     };
     const manual = Number(o.sideAngle) >= 0;
-    const tilt = (xJ) => {
+    const lean = (xJ) => {
       if (manual) return clamp(Number(o.sideAngle), 0, 60) * DEG;
       if (flatEnd) {
         // A baguette slopes down the shoulder until its outer end nearly meets the band.
@@ -459,18 +460,32 @@ export function buildRing(input = {}) {
       for (let k = 0; k < 6; k++) th = 0.7 * placeAt(xJ, th).phi;
       return th;
     };
-    const fits = (s) => {
-      // The inner end of the side stone's girdle, and the top of its crown there, clear of the
-      // centre stone; the frame clear of its pavilion; the stone and frame clear of the band.
+    // The inner end of the side stone's girdle, and the top of its crown there, clear of the
+    // centre stone; the frame (its face just inside the girdle's edge) as clear of its pavilion.
+    const touching = (s) => {
       const [px, py] = toBand(s, 0, zFront), [fx, fy] = toBand(s, fLow, zFront);
-      return px >= clearAt(py + sCrown * 0.5) && px >= clearAt(py) && fx >= pavilionAt(fy) + gap + fT && lowest(s) >= 0.3;
+      return px >= clearAt(py + sCrown * 0.5) && px >= clearAt(py) && fx >= pavilionAt(fy) + gap;
     };
-    // As close in as fits.
-    let lo = collarFace - fT * 0.3, hi = lo + 10;
-    if (!fits(placeAt(lo, tilt(lo)))) {
-      for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (fits(placeAt(mid, tilt(mid)))) hi = mid; else lo = mid; }
-    } else hi = lo;
-    const xJoin = hi;
+    // As close in as `ok` allows, leant `th(xJ)`.
+    const closest = (ok, th) => {
+      let lo = 0, hi = collarFace + 10;
+      for (let k = 0; k < 44; k++) { const mid = (lo + hi) / 2; if (ok(placeAt(mid, th(mid)))) hi = mid; else lo = mid; }
+      return hi;
+    };
+    // Leant further than this (whole degrees), the side stones, held against the centre stone,
+    // would meet the band and have to move away from it: the lean stops there.
+    const clearOfBand = (deg) => { const th = () => deg * DEG; return lowest(placeAt(closest(touching, th), deg * DEG)) >= 0.3; };
+    let maxLean = 60;
+    if (!clearOfBand(60)) {
+      let lo = 0, hi = 60;
+      for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (clearOfBand(mid)) lo = mid; else hi = mid; }
+      maxLean = Math.floor(lo);
+    }
+    const tilt = (xJ) => Math.min(lean(xJ), maxLean * DEG);
+    // Against the centre stone; the stone and frame clear of the band too (only a design too
+    // big for its band needs the second look).
+    let xJoin = closest(touching, tilt);
+    if (lowest(placeAt(xJoin, tilt(xJoin))) < 0.3) xJoin = closest((s) => touching(s) && lowest(s) >= 0.3, tilt);
     const s = placeAt(xJoin, tilt(xJoin));
     const prongTs = sideProngDirections(sideKey, sc.ratio).map((d) => {
       let best = 0, bv = -Infinity;
@@ -565,7 +580,8 @@ export function buildRing(input = {}) {
     sideReach = Math.max(0, outer - (W / 2 + headReach));
     // Where the side basket's plate meets the band, measured along the band.
     sideFoot = (R + tTop) * Math.asin(clamp(plateFoot[0] / Math.hypot(plateFoot[0], plateFoot[1]), 0, 1)) + plateT;
-    sideInfo = { shape: sideKey, width: round(ws, 2), length: round(ws * sc.ratio, 2), angle: Math.round(s.th / DEG), carats: round(caratsOf(sideKey, ws, accentGemDensity(o)), 3), maxWidth };
+    // maxAngle: the steepest lean that keeps the side stones touching the centre stone.
+    sideInfo = { shape: sideKey, width: round(ws, 2), length: round(ws * sc.ratio, 2), angle: Math.round(s.th / DEG), maxAngle: maxLean, carats: round(caratsOf(sideKey, ws, accentGemDensity(o)), 3), maxWidth };
   }
 
   // ── Shank ──

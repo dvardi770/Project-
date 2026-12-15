@@ -346,12 +346,18 @@ The API and the worker need the same CAD storage settings as the dashboard (`ren
 The eternity builder makes each style with any stone shape (round, oval, cushion, emerald, princess,
 radiant, asscher, pear, marquise, heart, baguette, trillion), any stone size and any ring size.
 
-- **The engine's own styles.** Every store has three, made from measurements with no files at all
+- **The engine's own styles.** Every store has eleven, made from measurements with no files at all
   (`apps/ring-lab/configurator/engine/eternityStyles.mjs`): **Classic two-prong** (round stones on
   rounded seats, two prongs shared by every two stones), **Shared prong** (cushion stones on tall shared
-  prongs over an open gallery) and **Three-prong heart** (three prongs to each stone, one at its point and
-  two at its top). Each is drawn from three designer bands, measured once; the numbers in the file are
-  in proportion to the stone, so any shape and size gets the same look. For each band the engine makes
+  prongs over an open gallery), **Three-prong heart** (three prongs to each stone, one at its point and
+  two at its top), and eight drawn from a designer's file of round settings: **Basket** (two tall prongs
+  between stones, cone seats), **Single prong** (one prong between stones, cup seats), **Bar** (an arched
+  bar across the band between stones), **U-prong** (a wire dipping under each stone, rising to a prong
+  between stones), **Box** (each stone in an open box held at its corners), **U-cut** (stones sunk into
+  the band on small claws, U cuts in its sides), **Bead channel** (stones between raised edges, two beads
+  between stones) and **Bezel** (a rim round each stone, rims joined). Each was measured once from a
+  designer's band; the numbers in the file are in proportion to the stone, so any shape and size gets
+  the same look. For each band the engine makes
   one stone's share of the metal (seats, rails, bridges, prongs) at exactly the chosen stone and ring
   size and hands it to `engine/cadEternity.mjs`, which lays it round the finger. Shoppers see finished
   prongs; the maker pack and the weight use the band as cast (`finished: false`). Overlapping metal (a
@@ -527,7 +533,7 @@ choice fits any other without CAD files (see the ring lab's README):
   separate head and shank metals, accent stones and ring size. It shows total carats and grams of metal
   and prices them with a breakdown. Three-stone side stones always touch the centre stone (leant, they push
   in towards it) and lean only as far as they can without meeting the band: the engine works out that
-  steepest angle for each design (`specs.sides.maxAngle`, about 30° for a 1 ct round with round sides,
+  steepest angle for each design (`specs.sides.maxAngle`, 28° for a 1 ct round with round sides,
   from about 20° to 50° in all) and the angle slider stops there.
 - **Band builder** (`band-builder.html`): one band, every option on one scrolling page: profile, width,
   thickness, shape and size; metals (two-tone layouts) and finishes (polished, satin, matte, hammered);

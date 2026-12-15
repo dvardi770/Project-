@@ -392,7 +392,7 @@ console.log('eternity builder with the shop’s own style');
   const design = () => p.evaluate(() => ({ ...window.eternityBuilder.state.design }));
 
   await test('offers the shop’s style after the engine’s, and draws it as it was designed', async () => {
-    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart', 'two-prong']);
+    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart', 'basket', 'single-prong', 'bar', 'u-prong', 'box', 'u-cut', 'bead-channel', 'bezel', 'two-prong']);
     await p.getByRole('radio', { name: /^Two-prong/ }).click();
     // Its files load, then it is drawn at its own stone size (the engine's classic is 3.9 mm).
     await p.waitForFunction(() => window.eternityBuilder.built?.specs.stoneSize === 3.8, null, { timeout: 60_000 });
@@ -428,7 +428,7 @@ console.log('eternity builder in a shop with no styles of its own');
 {
   const { p, errors } = await open('eternity-builder.html?styles=/eternity-test/none.json');
   await test('offers the engine’s styles', async () => {
-    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart']);
+    assert.deepEqual(await p.evaluate(() => window.eternityBuilder.styles.map((s) => s.id)), ['classic-two-prong', 'shared-prong', 'three-prong-heart', 'basket', 'single-prong', 'bar', 'u-prong', 'box', 'u-cut', 'bead-channel', 'bezel']);
     assert.equal(await p.evaluate(() => window.eternityBuilder.built.specs.stones.count), 16);
   });
   await test('no errors on the page', async () => assert.deepEqual(errors, []));

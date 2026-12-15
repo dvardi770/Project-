@@ -1,6 +1,7 @@
 /**
- * Eternity builder styles. Every store has the engine's own (classic two-prong, shared prong,
- * three-prong heart: engine/eternityStyles.mjs), made from measurements with no files. A store may
+ * Eternity builder styles. Every store has the engine's own eleven (classic two-prong, shared prong,
+ * three-prong heart, basket, single prong, bar, U-prong, box, U-cut, bead channel, bezel:
+ * engine/eternityStyles.mjs), made from measurements with no files. A store may
  * add its own (EternityStyle): eternity band files from its design library, converted once by the
  * worker (eternity.json and eternity.b64.txt in CAD storage, beside the file). The builder page
  * lists them and draws each from its files; the server loads the same files to price a band
@@ -35,6 +36,14 @@ export const BUILT_IN_ETERNITY_STYLES: readonly EternityStyleEntry[] = [
   { id: 'classic-two-prong', name: 'Classic two-prong', shape: 'round', builtIn: true },
   { id: 'shared-prong', name: 'Shared prong', shape: 'cushion', builtIn: true },
   { id: 'three-prong-heart', name: 'Three-prong heart', shape: 'heart', builtIn: true },
+  { id: 'basket', name: 'Basket', shape: 'round', builtIn: true },
+  { id: 'single-prong', name: 'Single prong', shape: 'round', builtIn: true },
+  { id: 'bar', name: 'Bar', shape: 'round', builtIn: true },
+  { id: 'u-prong', name: 'U-prong', shape: 'round', builtIn: true },
+  { id: 'box', name: 'Box', shape: 'round', builtIn: true },
+  { id: 'u-cut', name: 'U-cut', shape: 'round', builtIn: true },
+  { id: 'bead-channel', name: 'Bead channel', shape: 'round', builtIn: true },
+  { id: 'bezel', name: 'Bezel', shape: 'round', builtIn: true },
 ];
 
 /** The styles a store's eternity builder offers: the engine's, then the store's own switched on and ready, in its order. */

@@ -293,7 +293,7 @@ final class Jewelry_Builder_Plugin {
 			<p><code>[<?php echo esc_html( self::SHORTCODE ); ?>]</code> <?php esc_html_e( 'choose a setting and a diamond', 'jewelry-builder' ); ?></p>
 			<p><code>[<?php echo esc_html( self::RING_BUILDER ); ?>]</code> <?php esc_html_e( 'design an engagement ring in 3D', 'jewelry-builder' ); ?></p>
 			<p><code>[<?php echo esc_html( self::BAND_BUILDER ); ?>]</code> <?php esc_html_e( 'design wedding bands in 3D, one or a pair', 'jewelry-builder' ); ?></p>
-			<p><code>[<?php echo esc_html( self::ETERNITY_BUILDER ); ?>]</code> <?php esc_html_e( 'design an eternity band in 3D: three styles ready, plus any of your own (add them in the dashboard, Designs)', 'jewelry-builder' ); ?></p>
+			<p><code>[<?php echo esc_html( self::ETERNITY_BUILDER ); ?>]</code> <?php esc_html_e( 'design an eternity band in 3D: eleven styles ready, plus any of your own (add them in the dashboard, Designs)', 'jewelry-builder' ); ?></p>
 			<p class="description"><?php esc_html_e( 'A full-width page template gives the builder the most room.', 'jewelry-builder' ); ?></p>
 		</div>
 		<?php

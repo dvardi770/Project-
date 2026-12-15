@@ -6,7 +6,10 @@ import {
 // @ts-expect-error plain JavaScript module without type declarations
 import { buildCadEternity, CAD_ETERNITY_SHAPES } from '../configurator/engine/cadEternity.mjs';
 
-const IDS = ['classic-two-prong', 'shared-prong', 'three-prong-heart'];
+const IDS = [
+  'classic-two-prong', 'shared-prong', 'three-prong-heart',
+  'basket', 'single-prong', 'bar', 'u-prong', 'box', 'u-cut', 'bead-channel', 'bezel',
+];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const outerRadius = (d: any) => {
@@ -17,11 +20,12 @@ const outerRadius = (d: any) => {
 };
 
 describe('the engine’s own eternity styles', () => {
-  it('are the three styles, each with the shape it was designed for', () => {
+  it('are the eleven styles, each with the shape it was designed for', () => {
     expect(BUILT_IN_ETERNITY.map((s: { id: string; shape: string }) => [s.id, s.shape])).toEqual([
       ['classic-two-prong', 'round'],
       ['shared-prong', 'cushion'],
       ['three-prong-heart', 'heart'],
+      ...IDS.slice(3).map((id) => [id, 'round']),
     ]);
     expect(IDS.every(isBuiltInEternity)).toBe(true);
     expect(isBuiltInEternity('nonsense')).toBe(false);
@@ -46,7 +50,20 @@ describe('the engine’s own eternity styles', () => {
         expect(g.index.reduce((m: number, x: number) => Math.max(m, x), 0), at).toBeLessThan(g.positions.length / 3);
       }
     }
-  }, 60_000);
+  }, 240_000);
+
+  it('turn every style’s long stones across the band too', () => {
+    for (const id of IDS.slice(3)) {
+      for (const shape of ['oval', 'emerald', 'pear', 'marquise']) {
+        const d = buildBuiltInEternity(id, { shape, orientation: 'east-west' });
+        const at = `${id} ${shape}`;
+        expect(d.specs.orientation, at).toBe('east-west');
+        expect(d.info.gap, at).toBeGreaterThanOrEqual(0.1);
+        expect(d.specs.grams, at).toBeGreaterThan(0.5);
+        expect(d.parts[0].geometry.normals.every(Number.isFinite), at).toBe(true);
+      }
+    }
+  }, 120_000);
 
   it('make the band at exactly the ring size asked for', () => {
     for (const size of [44, 52, 63.5]) {
@@ -62,6 +79,7 @@ describe('the engine’s own eternity styles', () => {
       const style = builtInSection(id, o);
       const once = buildCadEternity(style, { ...o, finished: false });
       const summed = buildCadEternity({ ...style, closed: false }, { ...o, finished: false });
+      // A block style's stones meet edge to edge, so it overlaps hardly at all.
       expect(once.info.volume, id).toBeLessThan(summed.info.volume);
       expect(once.info.volume, id).toBeGreaterThan(summed.info.volume * 0.6);
     }
@@ -73,16 +91,18 @@ describe('the engine’s own eternity styles', () => {
   });
 
   it('show finished posts but weigh them at full length for the setter', () => {
-    for (const id of ['shared-prong', 'three-prong-heart']) {
+    for (const id of ['shared-prong', 'three-prong-heart', 'basket', 'single-prong', 'u-prong']) {
       const shown = buildBuiltInEternity(id, {}), cast = buildBuiltInEternity(id, { finished: false });
       expect(outerRadius(shown), id).toBeLessThan(outerRadius(cast) - 0.3);
       expect(shown.specs.grams, id).toBe(cast.specs.grams);
       expect(shown.specs.cad, id).toBe(true);
     }
-    // The classic style's prongs are made finished: the same band either way.
-    const shown = buildBuiltInEternity('classic-two-prong', {}), cast = buildBuiltInEternity('classic-two-prong', { finished: false });
-    expect(outerRadius(shown)).toBeCloseTo(outerRadius(cast), 3);
-    expect(shown.specs.cad).toBe(false);
+    // The others are made finished: the same band either way.
+    for (const id of ['classic-two-prong', 'bar', 'box', 'u-cut', 'bead-channel', 'bezel']) {
+      const shown = buildBuiltInEternity(id, {}), cast = buildBuiltInEternity(id, { finished: false });
+      expect(outerRadius(shown), id).toBeCloseTo(outerRadius(cast), 3);
+      expect(shown.specs.cad, id).toBe(false);
+    }
   });
 
   it('fit more stones on a bigger finger and fewer bigger stones, which weigh more', () => {
@@ -93,7 +113,7 @@ describe('the engine’s own eternity styles', () => {
       expect(at({ shape: 'round', stoneSize: max }).stones.count, id).toBeLessThan(at({ shape: 'round', stoneSize: min }).stones.count);
       expect(at({ shape: 'round', stoneSize: own * 1.2 }).grams, id).toBeGreaterThan(at({ shape: 'round', stoneSize: own }).grams);
     }
-  }, 30_000);
+  }, 120_000);
 
   it('offer sizes round the designed stone and keep choices in range', () => {
     expect(builtInSizes('classic-two-prong', 'round').own).toBeCloseTo(3.9, 1);

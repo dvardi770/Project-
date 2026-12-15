@@ -11,7 +11,7 @@
  */
 import { cut, caratsOf } from './cuts.mjs';
 import { Mesh, grid, bead, wire, matrix, vec } from './geometry.mjs';
-import { GEMS, gramsOf, metalLabel, euToDiameter } from './materials.mjs';
+import { GEMS, gramsOf, metalLabel, euToDiameter, US_SIZES, usToEu } from './materials.mjs';
 import { overlapCorrection, shellsOf, stoneShell } from './weight.mjs';
 
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
@@ -90,7 +90,8 @@ export const widthName = (w) => WIDTH_NAMES.filter(([min]) => w >= min).pop()[1]
 /** Thickness that suits a width ("auto-match thickness to width"). */
 export const autoThickness = (w) => round(clamp(1.25 + 0.12 * w, 1.4, 2.4), 2);
 
-export const EU_SIZES = Array.from({ length: 27 }, (_, i) => 44 + i);
+/** The sizes offered: US quarter sizes, each with the inside circumference in mm the band is made to (its size). */
+export const BAND_SIZES = US_SIZES.map((us) => ({ us, eu: usToEu(us) }));
 
 export const DEFAULT_BAND = {
   profile: 'cushion', width: 4, thickness: autoThickness(4), autoThickness: true, shape: 'classic', size: 52, karat: '14k',

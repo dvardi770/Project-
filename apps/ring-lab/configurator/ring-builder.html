@@ -193,7 +193,8 @@ const sections = [
   { key: 'sideSize', title: 'Side stone size', kind: 'range', min: 1.5, max: () => design?.specs.sides?.maxWidth ?? 5, step: 0.1, value: () => design?.specs.sides?.width ?? 3,
     shown: () => { const d = design?.specs.sides; return d ? `${d.length.toFixed(1)} × ${d.width.toFixed(1)} mm · ${d.carats.toFixed(2)} ct each` : ''; },
     ends: ['Smaller', 'Larger'], hidden: () => state.head !== 'three-stone' },
-  { key: 'sideAngle', title: 'Side stone angle', kind: 'range', min: 0, max: 60, step: 1, value: () => design?.specs.sides?.angle ?? 15,
+  // Only as steep as keeps the side stones touching the centre stone (the engine works it out).
+  { key: 'sideAngle', title: 'Side stone angle', kind: 'range', min: 0, max: () => design?.specs.sides?.maxAngle ?? 60, step: 1, value: () => design?.specs.sides?.angle ?? 15,
     shown: () => { const a = design?.specs.sides?.angle ?? 0; return state.sideAngle < 0 ? `${a}° · ${/baguette/.test(state.sideShape) ? 'down the shoulder' : 'following the band'}` : a === 0 ? 'Flat (0°)' : `${a}°`; },
     ends: ['Flat', 'Steep'], hidden: () => state.head !== 'three-stone' },
   { key: 'shank', title: 'Shank', view: 'shank', options: () => Object.entries(SHANKS).map(([value, s]) => ({ value, label: s.label, icon: SHANK_ICONS[value] })) },

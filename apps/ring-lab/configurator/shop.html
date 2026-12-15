@@ -373,14 +373,14 @@ import { buildRing, HEADS, SHANKS, CARATS, RING_SIZES, DEFAULT_RING } from './en
 import {
   buildBand, pairLayout, profilePoints, autoThickness, widthName, scatterLayout, PROFILES, BAND_SHAPES, PROPORTIONS, JOINS, GROOVES,
   EDGES, EDGE_SIDES, ARRANGEMENTS, SET_STYLES, SPANS, SPACINGS, TILTS, SCATTER_PATTERNS, SCATTER_TYPES, STONE_COLOURS, INNER_STONES,
-  ENGRAVING_SIZES, SECTION_KEYS, EU_SIZES, DEFAULT_BAND,
+  ENGRAVING_SIZES, SECTION_KEYS, BAND_SIZES, DEFAULT_BAND,
 } from './engine/band.mjs';
 import {
   buildEternity, ETERNITY_STYLES, ETERNITY_SHAPES, POINTED, COVERAGES, ORIENTATIONS, DIRECTIONS, PATTERNS, PRONG_TIPS, PRONG_WEIGHTS,
   HEIGHTS, BASE_FINISHES, STONE_SIZE, DEFAULT_ETERNITY,
 } from './engine/eternity.mjs';
 import { SHAPES, SIDE_SHAPES, cut, widthForCarats } from './engine/cuts.mjs';
-import { GEMS, METALS, RING_METALS, FINISHES, usToDiameter, diameterToUs, euToDiameter } from './engine/materials.mjs';
+import { GEMS, METALS, RING_METALS, FINISHES, usToDiameter, euToDiameter, usToEu, euToUs } from './engine/materials.mjs';
 import { priceRing, priceBand, priceEternity, money } from './engine/pricing.mjs';
 import { shapeIcon, caratIcon, HEAD_ICONS, SHANK_ICONS, gemSwatch } from './engine/icons.mjs';
 import * as icons from './engine/bandIcons.mjs';
@@ -475,7 +475,8 @@ const el = (tag, attrs = {}, ...kids) => {
 const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 250 }) : setTimeout(r, 16)));
 const toastEl = $('toast');
 function toast(text) { toastEl.textContent = text; toastEl.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('show'), 2400); }
-const sizeLabelEU = (s) => `EU ${s} · US ${diameterToUs(euToDiameter(s)).toFixed(1)} · ${euToDiameter(s).toFixed(1)} mm across`;
+// Bands are made to a US quarter size's inside circumference (the engine's size, in mm).
+const sizeOption = (s, current) => new Option(`US ${s.us} · ${euToDiameter(s.eu).toFixed(1)} mm across`, s.eu, false, s.eu === current);
 const standing = (R) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, R, 0, 1];
 
 /** A group of radio buttons (arrow keys move and choose, as in a native radio group). */
@@ -601,9 +602,9 @@ const ringStart = (p) => ({ ...DEFAULT_RING, ...p.o, shape: filters.rings.shape,
 function weddingStart(p) {
   const ring = (base, own) => { const r = { ...DEFAULT_BAND, ...base, ...p.look, ...own }; r.thickness = autoThickness(r.width); return r; };
   // One band at a time (the women's/men's pair is gone from the shop).
-  return { active: 'her', linked: false, show: 'one', section: 0, her: ring({ width: 3.5, size: 52 }, p.her), his: ring({ width: 5.5, size: 60 }, p.his) };
+  return { active: 'her', linked: false, show: 'one', section: 0, her: ring({ width: 3.5, size: usToEu(6) }, p.her), his: ring({ width: 5.5, size: usToEu(9) }, p.his) };
 }
-const eternityStart = (look) => ({ ...DEFAULT_ETERNITY, ...look.o, ...(filters.eternity.metal !== 'shown' ? { metal: filters.eternity.metal } : {}) });
+const eternityStart = (look) => ({ ...DEFAULT_ETERNITY, size: usToEu(6), ...look.o, ...(filters.eternity.metal !== 'shown' ? { metal: filters.eternity.metal } : {}) });
 const PERSONAL = new Set(['size', 'width', 'thickness', 'autoThickness', 'arrangement', 'setStyle', 'stoneSize', 'stoneCount', 'span', 'spacing', 'tilt',
   'stonePosition', 'stoneAngle', 'stoneColour', 'scatterPattern', 'scatterRepeat', 'scatterCount', 'scatterType',
   'engraving', 'font', 'engravingSize', 'engravingAngle', 'innerStone']);
@@ -779,7 +780,7 @@ function renderCatalogue(kind) {
   }
   const foot = el('p', { class: 'small' }, kind === 'rings' ? 'Setting prices, shown with a 1 ct diamond of the chosen shape; the diamond is chosen next. A sample shop: designs and prices are examples.'
     : kind === 'wedding' ? 'Prices are for one band, as shown. A sample shop: designs and prices are examples.'
-      : 'Prices shown at the stone size each band opens with, in size EU 52. A sample shop: designs and prices are examples.');
+      : 'Prices shown at the stone size each band opens with, in US size 6. A sample shop: designs and prices are examples.');
   $('catalogue').replaceChildren(el('section', { class: 'tray gutter' }, head, grid, foot));
 }
 function filtersFor(kind) {
@@ -984,7 +985,7 @@ const PANELS = {
         sub('Side stone size', sides ? `${sides.length.toFixed(1)} × ${sides.width.toFixed(1)} mm · ${sides.carats.toFixed(2)} ct each` : null,
           range({ min: 1.5, max: sides?.maxWidth ?? 5, step: 0.1, value: sides?.width ?? 3, label: 'Side stone size', show: (v) => `${v.toFixed(1)} mm wide`, ends: ['Smaller', 'Larger'], onInput: (v) => { s.sideSize = v; liveBuild(); }, onChange: () => update() })),
         sub('Side stone angle', null,
-          range({ min: 0, max: 60, step: 1, value: sides?.angle ?? 15, label: 'Side stone angle', show: (v) => (v === 0 ? 'Flat (0°)' : `${v}°`), ends: ['Flat', 'Steep'], onInput: (v) => { s.sideAngle = v; liveBuild(); }, onChange: () => update() })));
+          range({ min: 0, max: sides?.maxAngle ?? 60, step: 1, value: sides?.angle ?? 15, label: 'Side stone angle', show: (v) => (v === 0 ? 'Flat (0°)' : `${v}°`), ends: ['Flat', 'Steep'], onInput: (v) => { s.sideAngle = v; liveBuild(); }, onChange: () => update() })));
     }
     if (d.specs.accents.count) setting.push(sub('Accent stones', `${d.specs.accents.count} · ${d.specs.accents.carats.toFixed(2)} ct`, gemSwatches(['diamond', 'lab', 'sapphire', 'ruby', 'emerald', 'pinkdiamond', 'yellowsapphire', 'tanzanite'], s.accentGem, (v) => setR('accentGem', v), 'Accent stones')));
     out.push(part('setting', 'Setting', HEADS[s.head].label, ...setting));
@@ -1031,8 +1032,8 @@ const PANELS = {
       sub('Prongs and setting', s.settingMetal === 'match' ? 'As the band' : METALS[s.settingMetal].label, metalSwatches(['match', ...Object.keys(METALS)], s.settingMetal, (v) => setE('settingMetal', v), 'Setting metal')),
       sub('Gold', null, pills([['14k', { label: '14 karat' }], ['18k', { label: '18 karat' }]], s.karat, (v) => setE('karat', v), 'Gold purity')),
       sub('Band finish', BASE_FINISHES[s.finish].label, pills(Object.entries(BASE_FINISHES), s.finish, (v) => setE('finish', v), 'Band finish'))));
-    out.push(part('size', 'Ring size', `EU ${s.size}`,
-      el('select', { 'aria-label': 'Ring size', on: { change: (e) => setE('size', Number(e.target.value)) } }, ...EU_SIZES.map((v) => new Option(sizeLabelEU(v), v, false, v === s.size))),
+    out.push(part('size', 'Ring size', `US ${euToUs(s.size)}`,
+      el('select', { 'aria-label': 'Ring size', on: { change: (e) => setE('size', Number(e.target.value)) } }, ...BAND_SIZES.map((v) => sizeOption(v, s.size))),
       el('p', { class: 'note' }, s.coverage === 'full' ? 'Stones go all the way round, so an eternity band cannot be resized later: the number of stones follows the size.' : 'The plain part of the band can be resized later, a size or so either way.'),
       sp.engravable ? null : el('p', { class: 'note' }, 'This setting is open underneath all the way round, so there is no solid inside to engrave. Set the stones ¾ or ½ of the way round for a plain part to engrave.')));
     if (sp.engravable) out.push(inscriptionPart(s, () => eternityView('inside'), (k, v) => setE(k, v)));
@@ -1051,8 +1052,8 @@ const PANELS = {
     const liveW = (key) => (v) => { r[key] = v; if (key === 'width' && r.autoThickness) r.thickness = autoThickness(v); if (st.linked && !PERSONAL.has(key)) st[other()][key] = v; liveBuild(); };
     const out = [];
     // Size, width and thickness.
-    out.push(part('fit', 'Size and width', `EU ${r.size} · ${r.width.toFixed(1)} mm`,
-      sub('Ring size', null, el('select', { 'aria-label': 'Ring size', on: { change: (e) => setW('size', Number(e.target.value)) } }, ...EU_SIZES.map((v) => new Option(sizeLabelEU(v), v, false, v === r.size)))),
+    out.push(part('fit', 'Size and width', `US ${euToUs(r.size)} · ${r.width.toFixed(1)} mm`,
+      sub('Ring size', null, el('select', { 'aria-label': 'Ring size', on: { change: (e) => setW('size', Number(e.target.value)) } }, ...BAND_SIZES.map((v) => sizeOption(v, r.size)))),
       sub('Width', null, measure({ value: r.width, min: 2, max: 10, label: 'Width', name: widthName, ticks: [2, 3, 4, 5, 6, 7, 8, 9, 10], onLive: liveW('width'), onSet: (v) => setW('width', v) })),
       sub('Thickness', `${d.thickness.toFixed(2)} mm`,
         el('label', { class: 'toggle' }, el('input', { type: 'checkbox', checked: r.autoThickness, on: { change: (e) => setW('autoThickness', e.target.checked) } }), 'Match thickness to width'),
@@ -1220,7 +1221,7 @@ function renderBuy() {
     const st = cur.st, p = cur.prices;
     const r = st[st.active], spec = cur.designs[st.active].specs;
     $('price').textContent = money(p[st.active].total);
-    $('spec').textContent = `${r.width.toFixed(1)} mm wide · EU ${r.size} · ${spec.grams.toFixed(1)} g`;
+    $('spec').textContent = `${r.width.toFixed(1)} mm wide · US ${euToUs(r.size)} · ${spec.grams.toFixed(1)} g`;
     $('add').textContent = 'Add to bag';
     $('pline').textContent = `A ${r.width.toFixed(1)} mm ${PROFILES[r.profile].label.toLowerCase()} band${r.sections > 1 ? ` in ${r.sections} sections` : ` in ${METALS[r.metal].label.toLowerCase()}`}.`;
     bd.replaceChildren(...p[st.active].lines.map(line));
@@ -1269,11 +1270,11 @@ $('add').addEventListener('click', async () => {
     item = { name: `${cur.name} with a ${dm.carat.toFixed(2)} ct ${SHAPES[dm.shape].label.toLowerCase()}`, detail: `${$('pline').textContent} US ${cur.st.size}${cur.st.ringEngraving ? `, engraved “${cur.st.ringEngraving}”` : ''}.`, price: total };
     detail = { type: 'ring-builder:add-to-cart', design: { ...cur.st }, diamond: dm, specs: cur.design.specs, price: { ...cur.price, total } };
   } else if (cur.kind === 'eternity') {
-    item = { name: `${cur.name} eternity band`, detail: `${$('pline').textContent} EU ${cur.st.size}.`, price: cur.price.total };
+    item = { name: `${cur.name} eternity band`, detail: `${$('pline').textContent} US ${euToUs(cur.st.size)}.`, price: cur.price.total };
     detail = { type: 'eternity-builder:add-to-cart', design: { ...cur.st }, specs: cur.design.specs, price: cur.price };
   } else {
     const st = cur.st, rings = [st.active];
-    item = { name: `${cur.name} wedding band`, detail: `EU ${st[st.active].size}, ${st[st.active].width.toFixed(1)} mm wide`, price: cur.prices[st.active].total };
+    item = { name: `${cur.name} wedding band`, detail: `US ${euToUs(st[st.active].size)}, ${st[st.active].width.toFixed(1)} mm wide`, price: cur.prices[st.active].total };
     detail = { type: 'band-builder:add-to-cart', rings, her: { design: st.her, specs: cur.designs.her.specs, price: cur.prices.her }, his: { design: st.his, specs: cur.designs.his.specs, price: cur.prices.his } };
   }
   // A picture of the piece as designed, for the bag.

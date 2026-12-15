@@ -60,7 +60,7 @@ export const SHANKS = {
 };
 
 export const CARATS = [0.5, 0.75, 1, 1.5, 2, 2.5, 3];
-export const RING_SIZES = Array.from({ length: 17 }, (_, i) => 3 + i * 0.5);
+export const RING_SIZES = Array.from({ length: 33 }, (_, i) => 3 + i * 0.25);   // US 3 to 11 in quarter sizes
 
 export const DEFAULT_RING = {
   shape: 'round', carat: 1, gem: 'diamond', head: 'four-prong', shank: 'pave',
@@ -445,8 +445,33 @@ export function buildRing(input = {}) {
       const up = [Math.sin(th), Math.cos(th)], right = [Math.cos(th), -Math.sin(th)];
       return pose([xJ - up[0] * fMid + right[0] * zJoin, yCollar - up[1] * fMid + right[1] * zJoin], th);
     };
+    // Where the girdle alone would let the stone sit; and the band or frame pushing it further out.
+    const girdleClear = (q) => { const [px, py] = toBand(q, 0, zFront); return px >= clearAt(py + sCrown * 0.5) && px >= clearAt(py); };
+    const fits = (q) => {
+      // The inner end of the side stone's girdle, and the top of its crown there, clear of the
+      // centre stone; the frame clear of its pavilion; the stone and frame clear of the band.
+      const [fx, fy] = toBand(q, fLow, zFront);
+      return girdleClear(q) && fx >= pavilionAt(fy) + gap + fT && lowest(q) >= 0.3;
+    };
+    // As close in as `ok` allows with the lean th(xJ).
+    const closest = (th, ok) => {
+      let lo = collarFace - fT * 0.3, hi = lo + 10;
+      if (ok(placeAt(lo, th(lo)))) return lo;
+      for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (ok(placeAt(mid, th(mid)))) hi = mid; else lo = mid; }
+      return hi;
+    };
+    // The side stones always touch the centre stone, girdle to girdle. Leant too far, their frames
+    // would meet the band first and push them out, so the lean stops at the steepest that touches.
+    const touches = (th) => closest(th, fits) - closest(th, girdleClear) <= 0.02;
+    let maxLean = 60;
+    if (!touches(() => 60 * DEG)) {
+      let lo = 0, hi = 60;
+      for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (touches(() => mid * DEG)) lo = mid; else hi = mid; }
+      maxLean = Math.floor(lo);
+    }
     const manual = Number(o.sideAngle) >= 0;
-    const tilt = (xJ) => {
+    const tilt = (xJ) => Math.min(lean(xJ), maxLean * DEG);
+    const lean = (xJ) => {
       if (manual) return clamp(Number(o.sideAngle), 0, 60) * DEG;
       if (flatEnd) {
         // A baguette slopes down the shoulder until its outer end nearly meets the band.
@@ -459,18 +484,7 @@ export function buildRing(input = {}) {
       for (let k = 0; k < 6; k++) th = 0.7 * placeAt(xJ, th).phi;
       return th;
     };
-    const fits = (s) => {
-      // The inner end of the side stone's girdle, and the top of its crown there, clear of the
-      // centre stone; the frame clear of its pavilion; the stone and frame clear of the band.
-      const [px, py] = toBand(s, 0, zFront), [fx, fy] = toBand(s, fLow, zFront);
-      return px >= clearAt(py + sCrown * 0.5) && px >= clearAt(py) && fx >= pavilionAt(fy) + gap + fT && lowest(s) >= 0.3;
-    };
-    // As close in as fits.
-    let lo = collarFace - fT * 0.3, hi = lo + 10;
-    if (!fits(placeAt(lo, tilt(lo)))) {
-      for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (fits(placeAt(mid, tilt(mid)))) hi = mid; else lo = mid; }
-    } else hi = lo;
-    const xJoin = hi;
+    const xJoin = closest(tilt, fits);
     const s = placeAt(xJoin, tilt(xJoin));
     const prongTs = sideProngDirections(sideKey, sc.ratio).map((d) => {
       let best = 0, bv = -Infinity;
@@ -565,7 +579,7 @@ export function buildRing(input = {}) {
     sideReach = Math.max(0, outer - (W / 2 + headReach));
     // Where the side basket's plate meets the band, measured along the band.
     sideFoot = (R + tTop) * Math.asin(clamp(plateFoot[0] / Math.hypot(plateFoot[0], plateFoot[1]), 0, 1)) + plateT;
-    sideInfo = { shape: sideKey, width: round(ws, 2), length: round(ws * sc.ratio, 2), angle: Math.round(s.th / DEG), carats: round(caratsOf(sideKey, ws, accentGemDensity(o)), 3), maxWidth };
+    sideInfo = { shape: sideKey, width: round(ws, 2), length: round(ws * sc.ratio, 2), angle: Math.round(s.th / DEG), maxAngle: maxLean, carats: round(caratsOf(sideKey, ws, accentGemDensity(o)), 3), maxWidth };
   }
 
   // ── Shank ──

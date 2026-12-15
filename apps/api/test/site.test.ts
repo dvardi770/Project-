@@ -152,7 +152,7 @@ describe.skipIf(!url)("the store's own website", () => {
     expect(ring.json()).toMatchObject({ kind: 'ring', title: expect.stringContaining('1.50 ct Oval'), price: { currency: 'USD' } });
     expect(Number(ring.json().price.amount)).toBeGreaterThan(0);
     const band = await api(practiceSite, 'POST', '/custom/quote', { kind: 'band', design: { width: 4, size: 54 } });
-    expect(band.json().properties['Ring size']).toBe('EU 54');
+    expect(band.json().properties['Ring size']).toBe('US 6.75');
     expect((await api(practiceSite, 'POST', '/custom/quote', { kind: 'ring', design: { engraving: '<script>' } })).statusCode).toBeLessThan(500);
     expect((await api(practiceSite, 'POST', '/custom/quote', { kind: 'brooch', design: {} })).statusCode).toBe(400);
     expect(await db.checkoutSession.count()).toBe(before);
@@ -183,7 +183,7 @@ describe.skipIf(!url)("the store's own website", () => {
     expect(page).toMatchObject({ status: 'placed', practice: true, total: body.total });
     expect(page.items.map((i: { kind: string }) => i.kind)).toEqual(['ring', 'ring', 'band']);
     expect(page.items[0].title).toContain(shop.lineItem.title.split(' in ')[0]);
-    expect(page.items[2]).toMatchObject({ ringSize: 'EU 60', engraving: 'Always', jobBagNumber: orders[2]!.jobBagNumber });
+    expect(page.items[2]).toMatchObject({ ringSize: 'US 9.25', engraving: 'Always', jobBagNumber: orders[2]!.jobBagNumber });
     expect(page.items[1].ringSize).toBe('US 6');
   });
 

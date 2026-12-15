@@ -356,7 +356,7 @@ radiant, asscher, pear, marquise, heart, baguette, trillion), any stone size and
   size and hands it to `engine/cadEternity.mjs`, which lays it round the finger. Shoppers see finished
   prongs; the maker pack and the weight use the band as cast (`finished: false`). Overlapping metal (a
   prong through a rail, neighbouring seats meeting) is weighed once, so the grams are the band's real
-  weight and the making price follows from them. The classic two-prong in 3.9 mm round stones, EU 52,
+  weight and the making price follows from them. The classic two-prong in 3.9 mm round stones, US 6 (EU 52),
   14K gold weighs about 3.1 g. The API knows the same list (`BUILT_IN_ETERNITY_STYLES` in
   `apps/api/src/services/eternityStyles.ts`; its test checks the two agree).
 
@@ -525,15 +525,21 @@ choice fits any other without CAD files (see the ring lab's README):
   double halo, 4 and 6 prong, compass, double prong, claw, hidden and secret halos, bezels, tulip, three
   stone), 21 shanks (pavé, tapered, knife edge, bold, cathedral, twist, braided, channel…),
   separate head and shank metals, accent stones and ring size. It shows total carats and grams of metal
-  and prices them with a breakdown.
+  and prices them with a breakdown. Three-stone side stones lean only as far as keeps them touching the
+  centre stone: the engine works out that steepest angle for each design (`specs.sides.maxAngle`, from
+  about 20° to 50°) and the angle slider stops there.
 - **Band builder** (`band-builder.html`): one band, every option on one scrolling page: profile, width,
   thickness, shape and size; metals (two-tone layouts) and finishes (polished, satin, matte, hammered);
   diamonds; engraving inside, shown in 3D. It opens on a plain polished 4 mm comfort band in 14K yellow
   gold.
 - **Eternity builder** (`eternity-builder.html`): the engine's three eternity band styles and any of the
   store's own (see Eternity styles; `?styles=<url>` lists the store's) in any stone shape, stone size
-  (and, for long shapes, along or across the band), ring size (EU), metal and stone colour. It shows the number of
+  (and, for long shapes, along or across the band), ring size, metal and stone colour. It shows the number of
   stones, total carats and grams. Prices come from `engine/pricing.mjs` like the other builders.
+
+All three offer US ring sizes in quarter steps (ring builder 3–11, bands 3–13; the shop's widget too).
+Bands and eternity bands are made to the size's inside circumference in mm (the engine's `size`, an EU
+size to a tenth: `usToEu` / `euToUs` in `engine/materials.mjs`); orders and maker packs show the US size.
 
 Both keep the design in the link (share), work embedded (`?embed`), and hand the design, specs and price
 to the store page with a `ring-builder:add-to-cart` / `band-builder:add-to-cart` event (and

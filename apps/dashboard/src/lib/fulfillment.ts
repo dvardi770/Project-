@@ -2,6 +2,7 @@
  * Order history and the hand-off of a paid ring to the platform's foundry.
  */
 import type { CastingOrderStatus, CastingStage, PrismaClient } from '@jewelry/db';
+import { usSizeOfOrder } from '@jewelry/shared/ring-size';
 
 export interface OrderRow {
   id: string;
@@ -124,7 +125,7 @@ export async function listOrders(db: PrismaClient, tenantId: string, limit = 100
     settingName: o.settingVariant?.setting.name ?? customTitle(o.customDesign),
     metal: o.metal ? metalLabel(o.metal, o.headMetal) : customMetal(o.customDesign),
     stone: o.customDesign ? customStones(o.customDesign) : describeStone(o.centerStoneSnapshot),
-    ringSize: o.ringSize.toString(),
+    ringSize: String(usSizeOfOrder(Number(o.ringSize), asCustom(o.customDesign)?.kind)),
     engraving: o.engraving,
     total: o.retailTotal.toFixed(2),
     currency: o.currency,

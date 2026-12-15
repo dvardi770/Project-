@@ -12,6 +12,7 @@
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { MetalType } from '@jewelry/db';
+import { usSizeOfCircumference } from '@jewelry/shared/ring-size';
 import type { EternityStyleFiles } from './eternityStyles';
 
 /** apps/ring-lab/configurator in this repository (and in the Docker image). */
@@ -191,7 +192,7 @@ export async function priceDesign(builderDir: string, kind: DesignKind, input: u
   const properties: Record<string, string> = {
     Band: `${Number(s.width).toFixed(1)} mm ${profile}, ${Number(s.thickness).toFixed(2)} mm thick`,
     Metal: metals,
-    'Ring size': `EU ${s.size}`,
+    'Ring size': `US ${usSizeOfCircumference(Number(s.size))}`,
   };
   if (s.stones.count) properties.Stones = `${s.stones.count} diamonds, ${ct(s.stones.carats)} total`;
   if (s.sections > 1) properties.Sections = String(s.sections);
@@ -233,7 +234,7 @@ async function priceEternityDesign(builderDir: string, e: Engine, input: unknown
     Stones: `${s.stones.count} × ${shape} ${gem}, ${size}, ${ct(s.stones.carats)} total`,
     ...(s.orientation ? { Direction: DIRECTIONS[s.orientation] ?? String(s.orientation) } : {}),
     Metal: metal,
-    'Ring size': `EU ${s.size}`,
+    'Ring size': `US ${usSizeOfCircumference(Number(s.size))}`,
   };
   return {
     kind: 'eternity',

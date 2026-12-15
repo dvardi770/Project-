@@ -112,6 +112,19 @@ const haloStone = (W, L) => clamp(0.2 * Math.min(W, L), 1.1, 1.9);
 
 /** Builds a ring: metal meshes for the head and shank, stone placements, specs. */
 export function buildRing(input = {}) {
+  // Three stone: side stones leant so far that they would meet the band lift the whole head
+  // instead of moving away from the centre stone, so they always touch it. A build that finds it
+  // must stand taller says by how much, and the ring is built again that much higher.
+  let raise = 0;
+  for (let pass = 0; pass < 4; pass++) {
+    const ring = makeRing(input, raise, pass === 3);
+    if (!ring.raiseBy) return ring;
+    raise += ring.raiseBy;
+  }
+}
+
+/** One build, the three-stone head `raise` mm taller than it sits by itself; `last`: no more raising. */
+function makeRing(input, raise, last) {
   const o = { ...DEFAULT_RING, ...input };
   if (!SHAPES[o.shape]) throw new Error(`unknown shape ${o.shape}`);
   const head = HEADS[o.head], shank = SHANKS[o.shank];
@@ -146,7 +159,7 @@ export function buildRing(input = {}) {
   // lower ring lies on the finger in its place, so the centre stone sits low, its culet just over it.
   // The lower ring is flat and as thick as the bridge that runs into it from the band.
   const ringT = clamp(tTop * 0.5, 0.7, 0.9), ringW = clamp(rp * 1.5, 0.55, 0.95);
-  const yGirdle = head.sides ? R + ringT + 0.25 + depth : bandTop + depth + clearance;
+  const yGirdle = head.sides ? R + ringT + 0.25 + depth + raise : bandTop + depth + clearance;
 
   stones.centre.push(matrix([1, 0, 0], [0, 1, 0], [0, 0, 1], W, [0, yGirdle, 0]));
 
@@ -433,12 +446,17 @@ export function buildRing(input = {}) {
     const aboveBand = (q) => Math.hypot(q[0], q[1]) - bandAt(Math.atan2(q[0], q[1]));
     // Where the stone's points are (in the band's x-y plane) for a placement.
     const toBand = (s, ly, lz) => [s.c[0] + s.up[0] * ly - s.right[0] * lz, s.c[1] + s.up[1] * ly - s.right[1] * lz];
-    // The lowest points of stone and frame above the band (outer end, middle, culet).
-    const lowest = (s) => Math.min(aboveBand(toBand(s, fLow, zBack)), aboveBand(toBand(s, fLow, (zBack + zFront) / 2)), aboveBand(toBand(s, -sDepth, oc[1] * ws)));
+    // The lowest points of stone and frame above the band (outer end, middle, culet), with the
+    // head `lift` mm higher.
+    const lowest = (s, lift = 0) => Math.min(...[[fLow, zBack], [fLow, (zBack + zFront) / 2], [-sDepth, oc[1] * ws]].map(([ly, lz]) => {
+      const [x, y] = toBand(s, ly, lz);
+      return aboveBand([x, y + lift]);
+    }));
     const pose = (c, th) => ({ phi: Math.atan2(c[0], c[1]), th, c, right: [Math.cos(th), -Math.sin(th)], up: [Math.sin(th), Math.cos(th)] });
     // The frame's inner end sits on the centre's collar, its middle level with the collar's, so
     // the lines of the three baskets run into each other (as in the CAD). xJ: how far out along
-    // the band that joint is; at least the collar's outer face.
+    // the band that joint is. Leant steeply, the side stone pushes in past the collar's outer face
+    // (the frame then runs into the collar), so that it still touches the centre stone.
     const collarFace = Math.max(...collarLoop(96).map((q) => q[0])) + rp * 0.45;
     const zJoin = zFront - fT * 0.05;
     const placeAt = (xJ, th) => {
@@ -459,18 +477,31 @@ export function buildRing(input = {}) {
       for (let k = 0; k < 6; k++) th = 0.7 * placeAt(xJ, th).phi;
       return th;
     };
-    const fits = (s) => {
-      // The inner end of the side stone's girdle, and the top of its crown there, clear of the
-      // centre stone; the frame clear of its pavilion; the stone and frame clear of the band.
+    // The inner end of the side stone's girdle, and the top of its crown there, clear of the
+    // centre stone; the frame (its face just inside the girdle's edge) as clear of its pavilion.
+    const touching = (s) => {
       const [px, py] = toBand(s, 0, zFront), [fx, fy] = toBand(s, fLow, zFront);
-      return px >= clearAt(py + sCrown * 0.5) && px >= clearAt(py) && fx >= pavilionAt(fy) + gap + fT && lowest(s) >= 0.3;
+      return px >= clearAt(py + sCrown * 0.5) && px >= clearAt(py) && fx >= pavilionAt(fy) + gap;
     };
-    // As close in as fits.
-    let lo = collarFace - fT * 0.3, hi = lo + 10;
-    if (!fits(placeAt(lo, tilt(lo)))) {
-      for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (fits(placeAt(mid, tilt(mid)))) hi = mid; else lo = mid; }
-    } else hi = lo;
-    const xJoin = hi;
+    // As close in as `ok` allows.
+    const closest = (ok) => {
+      let lo = 0, hi = collarFace + 10;
+      for (let k = 0; k < 44; k++) { const mid = (lo + hi) / 2; if (ok(placeAt(mid, tilt(mid)))) hi = mid; else lo = mid; }
+      return hi;
+    };
+    // Against the centre stone; the stone and frame clear of the band too.
+    let xJoin = closest(touching);
+    if (lowest(placeAt(xJoin, tilt(xJoin))) < 0.3) {
+      if (!last) {
+        // Leant this far, the side stones would meet the band: the head stands taller (the
+        // least that clears it, found by halving) and the ring is built again.
+        let lo = 0, hi = 8;
+        const s0 = placeAt(xJoin, tilt(xJoin));
+        for (let k = 0; k < 30; k++) { const mid = (lo + hi) / 2; if (lowest(s0, mid) >= 0.3) hi = mid; else lo = mid; }
+        return { raiseBy: hi + 0.02 };
+      }
+      xJoin = closest((s) => touching(s) && lowest(s) >= 0.3);
+    }
     const s = placeAt(xJoin, tilt(xJoin));
     const prongTs = sideProngDirections(sideKey, sc.ratio).map((d) => {
       let best = 0, bv = -Infinity;
@@ -565,7 +596,8 @@ export function buildRing(input = {}) {
     sideReach = Math.max(0, outer - (W / 2 + headReach));
     // Where the side basket's plate meets the band, measured along the band.
     sideFoot = (R + tTop) * Math.asin(clamp(plateFoot[0] / Math.hypot(plateFoot[0], plateFoot[1]), 0, 1)) + plateT;
-    sideInfo = { shape: sideKey, width: round(ws, 2), length: round(ws * sc.ratio, 2), angle: Math.round(s.th / DEG), carats: round(caratsOf(sideKey, ws, accentGemDensity(o)), 3), maxWidth };
+    // raised: how much taller the head stands so that steep side stones still touch the centre.
+    sideInfo = { shape: sideKey, width: round(ws, 2), length: round(ws * sc.ratio, 2), angle: Math.round(s.th / DEG), raised: round(raise, 2), carats: round(caratsOf(sideKey, ws, accentGemDensity(o)), 3), maxWidth };
   }
 
   // ── Shank ──

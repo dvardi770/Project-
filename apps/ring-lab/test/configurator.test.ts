@@ -441,6 +441,29 @@ describe('ring builder', () => {
     expect(buildRing({ head: 'three-stone', sideAngle: 60 }).specs.sides.angle).toBe(60);
   });
 
+  it('keeps three-stone side stones against the centre stone at every angle', () => {
+    for (const shape of ['round', 'oval']) {
+      const raised: number[] = [];
+      for (const sideAngle of [0, 15, 30, 45, 60]) {
+        const r = buildRing({ head: 'three-stone', shape, sideShape: 'round', sideAngle });
+        expect(r.specs.sides.angle).toBe(sideAngle);
+        const [centre, side] = r.stones.filter((s: { role: string }) => s.role === 'centre');
+        const c = centre.matrices[0], m = side.matrices.find((q: number[]) => q[12] > 0);
+        // Seen from above, the side stone's inner edge (its z axis points at the centre stone)
+        // against the centre stone's girdle: leant or flat, they touch, no gap between them.
+        const gap = m[12] + 0.5 * m[8] - c[0] / 2;
+        expect(gap, `${shape} at ${sideAngle}°`).toBeGreaterThan(-0.05);
+        expect(gap, `${shape} at ${sideAngle}°`).toBeLessThan(0.2);
+        raised.push(r.specs.sides.raised);
+      }
+      // Leant far, the side stones would meet the band: the head stands taller instead.
+      expect(raised[0]).toBe(0);
+      expect(raised[1]).toBe(0);
+      expect(raised[4]).toBeGreaterThan(1);
+      expect([...raised].sort((a, b) => a - b)).toEqual(raised);
+    }
+  });
+
   it('keeps side stones in proportion to the centre stone', () => {
     for (const sideShape of Object.keys(SIDE_SHAPES)) for (const carat of [0.5, 1, 3]) {
       const auto = buildRing({ head: 'three-stone', shape: 'round', carat, sideShape });

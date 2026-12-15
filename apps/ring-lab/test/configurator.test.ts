@@ -438,13 +438,7 @@ describe('ring builder', () => {
     expect(Math.hypot(m[8], m[9])).toBeGreaterThan(Math.abs(m[10]) + 1);
     expect(Math.abs(m[2])).toBeGreaterThan(Math.abs(m[0]) + 1);
     expect(buildRing({ head: 'three-stone', sideAngle: 0 }).specs.sides.angle).toBe(0);
-    // Leant further, the frames would meet the band and push the side stones away from the centre
-    // stone: the lean stops at the steepest that keeps them touching it.
-    const steep = buildRing({ head: 'three-stone', sideAngle: 60 }).specs.sides;
-    expect(steep.maxAngle).toBeGreaterThan(20);
-    expect(steep.maxAngle).toBeLessThan(60);
-    expect(steep.angle).toBe(steep.maxAngle);
-    expect(buildRing({ head: 'three-stone', sideAngle: steep.maxAngle - 5 }).specs.sides.angle).toBe(steep.maxAngle - 5);
+    expect(buildRing({ head: 'three-stone', sideAngle: 60 }).specs.sides.angle).toBe(60);
   });
 
   it('keeps side stones in proportion to the centre stone', () => {

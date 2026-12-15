@@ -79,8 +79,6 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
 - Ring sizes: every builder offers US quarter sizes. Rings carry the US size; bands and eternity bands carry the
   inside circumference in mm (EU, to a tenth) of the chosen US size (`usToEu` / `euToUs` in `engine/materials.mjs`,
   `@jewelry/shared/ring-size` for the API), and every label shows the US size.
-- Three-stone side stones always touch the centre stone: `buildRing` limits the lean to the steepest that touches
-  (`specs.sides.maxAngle`), and the builders' angle sliders end there.
 - Eternity builder (`apps/ring-lab/configurator/eternity-builder.html`): every store has the engine's three
   styles (`engine/eternityStyles.mjs`: classic two-prong, shared prong, three-prong heart), made from
   measurements in proportion to the stone and handed to `engine/cadEternity.mjs` as one stone's section;

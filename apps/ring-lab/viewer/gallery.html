@@ -309,7 +309,7 @@ let frame = null;
 // combo in the chosen metal, shape and colour.
 function show3d() {
   const c = combos[state.combo];
-  const q = new URLSearchParams({ combo: c.id, metal: state.metal, shape: state.shape, colour: state.colour, rotate: '1' });
+  const q = new URLSearchParams({ combo: c.id, metal: state.metal, shape: state.shape, colour: state.colour });
   const src = `viewer.html?embed&${q}`;
   if (!frame) {
     frame = document.createElement('iframe');

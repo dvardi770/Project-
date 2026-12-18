@@ -577,7 +577,7 @@ the design), and the widget draws everything in the shopper's browser with the r
   (`apps/widget/src/studio.ts`). The widget asks for what is on screen, in order, and keeps the photos.
 - **Settings step.** The cards show each setting with the chosen centre stone shape (the "Centre stone"
   bar), 60 at a time ("Show more settings"); only the cards on or near the screen are drawn. A card
-  opens the setting's page: photos (face up, angled, front, side), the 360° and live 3D, its shapes,
+  opens the setting's page: photos (lying down, angled, front, side), the 360° and live 3D, its shapes,
   centre stone sizes (0.5 to 3 ct, within the setting's range) and metals, each of which redraws the
   photos, then the setting price and its details. The shape chosen there starts the diamond search, and
   so does a size: stones within about 15% of it.
@@ -589,7 +589,11 @@ the design), and the widget draws everything in the shopper's browser with the r
 - **Review step.** The same gallery with the chosen diamond's shape and carat, in the chosen metal.
   On the store's own website the bag keeps a small copy of the photo.
 - The 360° and 3D frame `viewer.html?embed&design=…&metal=…&shape=…&carat=…` (`&headMetal=…` for a
-  two-tone ring, `&pose=flat&still` for the 360°). three.js comes from jsDelivr, as for the builders.
+  two-tone ring, `&pose=flat&rotate=1&still` for the 360°). three.js comes from jsDelivr, as for the builders.
+- The shop's card picture and the first photo show the ring lying on its side, stone towards the camera,
+  as jewellers photograph rings (the 360° opens on the same view). Only the 360° turns by itself: the
+  3D and every builder stay still until the shopper turns the ring (the builders keep a "Turn
+  automatically" switch, off at the start).
 
 The practice store's designs are drawn this way. Every centre stone shape the shop sells is cut by
 the engine, the heart included (its two halves are mirror images, so the stone shader follows light

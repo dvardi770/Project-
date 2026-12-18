@@ -69,7 +69,7 @@ export interface RenderSet {
   combo: string;
   /**
    * The live 3D viewer page (the same engine as the photos and video). Options go in the query:
-   * `?embed&combo=…&metal=…&shape=…&colour=…&rotate=1`.
+   * `?embed&combo=…&metal=…&shape=…&colour=…` (still until the shopper turns it).
    */
   viewerUrl: string;
 }

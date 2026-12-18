@@ -433,7 +433,7 @@ await scenario('review shows rendered photos from four angles, a 360° video and
   await w(page).getByRole('button', { name: 'Live 3D' }).click();
   const src = await hero.locator('iframe').getAttribute('src');
   assert.match(src, /^https:\/\/renders\.ringbuilder\.test\/sample\/viewer\.html\?embed&/);
-  assert.match(src, /combo=round-halo&metal=white&shape=round&colour=white&rotate=1/);
+  assert.match(src, /combo=round-halo&metal=white&shape=round&colour=white$/);
   await w(page).getByText('Rendered from the design files.').waitFor();
   await shot(page, '3-review-rendered');
 });
@@ -463,7 +463,7 @@ await scenario('review shows rendered photos from four angles, a 360° video and
     await w(page).getByRole('button', { name: '360° video' }).click();
     assert.equal(await hero.locator('video').getAttribute('src'), `${base}/spin.mp4`);
     await w(page).getByRole('button', { name: 'Live 3D' }).click();
-    assert.match(await hero.locator('iframe').getAttribute('src'), /viewer\.html\?embed&combo=round-halo&metal=platinum&rotate=1/);
+    assert.match(await hero.locator('iframe').getAttribute('src'), /viewer\.html\?embed&combo=round-halo&metal=platinum$/);
     await w(page).getByText('Your ring is made to order.').waitFor();
     await shot(page, '3-review-phone-fallback');
     // Once the list loads (the next time the review opens), the photos match the chosen diamond.
@@ -477,7 +477,7 @@ await scenario('review shows rendered photos from four angles, a 360° video and
 
 await scenario('settings drawn live: stone shape on the cards, a setting page with shapes and metals, 360° and 3D, the shape carried to the diamonds and the review', { globals: ASKED, live: true }, async (page) => {
   const asked = () => page.evaluate(() => window.__asked);
-  // The card is drawn by the engine, face up, in white metal with a round stone.
+  // The card is drawn by the engine, lying on its side, in white metal with a round stone.
   await w(page).locator('.card img.live').waitFor();
   assert.equal(await w(page).locator('.card img.live').count(), 1);
   assert.match(await w(page).locator('.card img.live').getAttribute('src'), /^data:image\/jpeg;base64,/);

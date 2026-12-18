@@ -313,7 +313,7 @@ select:hover, input[type="text"]:hover { border-color: var(--hover); }
         <div id="show-wrap"><h3>Show</h3><div id="show"></div></div>
         <h3>Background</h3>
         <div id="backgrounds"></div>
-        <label class="toggle"><input type="checkbox" id="spin" checked> Turn slowly by itself</label>
+        <label class="toggle"><input type="checkbox" id="spin"> Turn slowly by itself</label>
       </div>
       <div class="views" id="views" role="group" aria-label="Views"></div>
       <label class="zoom"><span>Zoom</span><input id="zoom" type="range" min="0" max="100" value="50" aria-label="Zoom"></label>
@@ -1297,7 +1297,7 @@ $('share').addEventListener('click', async () => {
 });
 
 // ─── The stage's controls ───────────────────────────────────────────────────
-const ui = { background: 'white', spin: true };
+const ui = { background: 'white', spin: false };
 function renderViews() {
   const views = cur.kind === 'rings' ? [['head', 'Head'], ['top', 'Top'], ['side', 'Side'], ['front', 'Front']]
     : cur.kind === 'eternity' ? [['overview', 'Whole band'], ['stones', 'Stones'], ['top', 'From above'], ['inside', 'Inside']]

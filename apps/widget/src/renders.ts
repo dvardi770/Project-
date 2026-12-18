@@ -65,7 +65,7 @@ const isVideo = (url: string) => /\.(mp4|webm|mov)(\?|#|$)/i.test(url);
  */
 export function photoGallery(images: string[], spinUrl: string | null, set: RenderSet | null, viewerUrl: string | null, metal: string): RenderedRing | null {
   const viewer = set && viewerUrl
-    ? `${viewerUrl}?embed&${new URLSearchParams({ combo: set.combo, metal: metalColour(metal), rotate: '1' })}`
+    ? `${viewerUrl}?embed&${new URLSearchParams({ combo: set.combo, metal: metalColour(metal) })}`
     : null;
   if (!images.length || (images.length < 2 && !spinUrl && !viewer)) return null;
   const photos = images.map((url, i): RenderedPhoto => {
@@ -109,7 +109,7 @@ export function pickRendered(
   if (!variant) return null;
   // The live 3D shows the same ring as the photos: this combo, metal, shape and colour.
   const query = new URLSearchParams({
-    combo: combo.id, metal: metalKey, shape: exact ? wanted : combo.designedShape, colour: variant.colour, rotate: '1',
+    combo: combo.id, metal: metalKey, shape: exact ? wanted : combo.designedShape, colour: variant.colour,
   });
   const base = `${set.baseUrl}/media/${variant.dir}`;
   return {

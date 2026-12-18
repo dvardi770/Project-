@@ -33,6 +33,10 @@ const gemVertex = /* glsl */`
   varying vec3 vW2;
   varying float vScale;
   varying vec3 vCentre;
+  // Seen from low down (a ring lying on its side, a side view), the stone's lights are lifted as
+  // a photographer would set them for that shot: the studio turns with the camera so the stone
+  // is lit as if seen from at least 55 degrees above. From higher up nothing changes.
+  varying mat3 vLift;
   void main() {
     mat4 m = modelMatrix;
     #ifdef USE_INSTANCING
@@ -47,6 +51,18 @@ const gemVertex = /* glsl */`
     vW0 = m[0].xyz / vScale;
     vW1 = m[1].xyz / vScale;
     vW2 = m[2].xyz / vScale;
+    vec3 v = normalize(cameraPosition - m[3].xyz);
+    float e = asin(clamp(v.y, -1.0, 1.0)), want = max(e, 0.96);
+    vec2 h = v.xz;
+    vLift = mat3(1.0);
+    if (want > e + 1e-3 && length(h) > 1e-4) {
+      h = normalize(h);
+      vec3 c = vec3(h.x * cos(want), sin(want), h.y * cos(want));
+      vec3 k = normalize(cross(v, c));
+      float a = want - e, ca = cos(a), sa = sin(a);
+      mat3 K = mat3(0.0, k.z, -k.y, -k.z, 0.0, k.x, k.y, -k.x, 0.0);
+      vLift = mat3(ca) + sa * K + (1.0 - ca) * outerProduct(k, k);
+    }
   }`;
 
 const gemFragment = /* glsl */`
@@ -70,6 +86,7 @@ const gemFragment = /* glsl */`
   varying vec3 vW1;
   varying vec3 vW2;
   varying float vScale;
+  varying mat3 vLift;
 
   // A heart (MIRROR) is traced in its right half only: light reaching the mirror between the
   // halves (planes[0]) carries on into the left half, which is the right half mirrored. flipX
@@ -84,7 +101,7 @@ const gemFragment = /* glsl */`
     vec3 w = normalize(mat3(vW0, vW1, vW2) * localDir);
     float toCamera = dot(w, normalize(cameraPosition - vCentre));
     float shade = 1.0 - cameraShade * smoothstep(0.93, 0.985, toCamera);
-    return textureLod(envMap, w, 0.0).rgb * shade;
+    return textureLod(envMap, vLift * w, 0.0).rgb * shade;
   }
 
   // The facet a ray inside the stone leaves through is the nearest plane ahead of it.
@@ -284,7 +301,7 @@ function featherTexture() {
 export const PHOTO_STUDIO = {
   // The horizon is the studio's walls: lit enough that a ring's sides and profile, which face
   // them, read as bright metal (not black), yet darker than the lights, for contrast.
-  top: 1.5, horizon: 0.3, floor: 0.8, edge: 0.55,
+  top: 1.5, horizon: 0.16, floor: 0.7, edge: 0.4,
   // direction, half size across and along (sine of the angle), brightness: long, narrow soft
   // lights, as photographers use for polished metal, so every curve carries a clean highlight.
   lights: [
@@ -396,7 +413,7 @@ function studioMaps(renderer, { soft = false } = {}) {
     : make({ top: 1.3, mid: 0.58, low: 0.72, keys: [2.8, 5.2, 4.4, 2.2, 3.6, 2.4], spark: 7, flag: 0.2, size: 512 });
   // The stones' studio is darker than the metal's, with bright lights and many small ones: dark
   // facets beside bright ones (a diamond's contrast), sparkle, and fire from the small lights.
-  const stoneCube = make({ top: 0.9, mid: 0.08, low: 0.03, keys: [3.6, 7.8, 6.6, 2.7, 4.7, 3.2], spark: 14, glint: 10, flag: 0.0, size: 512 });
+  const stoneCube = make({ top: 1.35, mid: 0.12, low: 0.03, keys: [4.2, 8.6, 7.4, 3.2, 5.4, 3.8], spark: 14, glint: 10, flag: 0.0, size: 512 });
   const pmrem = new THREE.PMREMGenerator(renderer);
   const metal = pmrem.fromCubemap(metalCube.texture).texture;
   pmrem.dispose();
@@ -514,7 +531,7 @@ export class Stage {
    */
   constructor(container, options = {}) {
     this.container = container;
-    this.options = { background: '#ffffff', autoRotate: true, rotateSpeed: 3.2, adaptive: true, touchScroll: true, ...options };
+    this.options = { background: '#ffffff', autoRotate: false, rotateSpeed: 3.2, adaptive: true, touchScroll: true, ...options };
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -1042,6 +1059,54 @@ export class Stage {
   }
 
   /** Camera distance at which every corner of `box` is inside `margin` of the frame. */
+  /**
+   * Frames the design itself (not its bounding box) from a direction: the camera aims at the
+   * middle of the ring as the picture shows it, and comes as close as keeps all of it inside
+   * `margin` of the frame. For still photos, where a loose box leaves the ring off centre.
+   */
+  frameTight({ polar, azimuth, margin = 0.9 }) {
+    this.turntable.updateMatrixWorld(true);
+    const pts = [], v = new THREE.Vector3(), m = new THREE.Matrix4();
+    for (const o of this.objects) {
+      if (!o.isMesh || !o.visible) continue;
+      const P = o.geometry.attributes.position;
+      if (o.isInstancedMesh) {
+        o.geometry.computeBoundingBox();
+        const b = o.geometry.boundingBox;
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m);
+          m.premultiply(o.matrixWorld);
+          for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) pts.push(v.set(x, y, z).applyMatrix4(m).clone());
+        }
+      } else {
+        const step = Math.max(1, Math.floor(P.count / 4000));
+        for (let i = 0; i < P.count; i += step) pts.push(v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).clone());
+      }
+    }
+    if (!pts.length) return;
+    // The picture's axes: right and up as the camera will see them.
+    const dir = new THREE.Vector3().setFromSpherical(new THREE.Spherical(1, (polar * Math.PI) / 180, (azimuth * Math.PI) / 180));
+    const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize(), up = dir.clone().cross(right).normalize();
+    let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity;
+    for (const p of pts) { const a = p.dot(right), b = p.dot(up); r0 = Math.min(r0, a); r1 = Math.max(r1, a); u0 = Math.min(u0, b); u1 = Math.max(u1, b); }
+    const mid = pts.reduce((c, p) => c.add(p), new THREE.Vector3()).divideScalar(pts.length);
+    // Slide the aim along the picture's axes to the middle of what it shows.
+    const target = mid.clone()
+      .addScaledVector(right, (r0 + r1) / 2 - mid.dot(right))
+      .addScaledVector(up, (u0 + u1) / 2 - mid.dot(up));
+    const cam = this.camera.clone();
+    cam.near = 0.01; cam.far = 1e6; cam.updateProjectionMatrix();
+    const fits = (d) => {
+      cam.position.copy(target).addScaledVector(dir, d);
+      cam.lookAt(target);
+      cam.updateMatrixWorld();
+      return pts.every((c) => { const q = c.clone().project(cam); return q.z < 1 && Math.abs(q.x) <= margin && Math.abs(q.y) <= margin; });
+    };
+    let lo = 1, hi = 2000;
+    for (let i = 0; i < 30; i++) { const d = (lo + hi) / 2; if (fits(d)) hi = d; else lo = d; }
+    this.look({ target, polar, azimuth, distance: hi, animate: false, rotateAfter: false });
+  }
+
   distanceToFit(box, target, polar, azimuth, margin, camera = this.camera) {
     // A copy that sees any distance: the search below must not stop at the camera's far plane.
     const cam = camera.clone();

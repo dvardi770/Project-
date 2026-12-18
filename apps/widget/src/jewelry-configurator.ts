@@ -142,7 +142,7 @@ const previewShape = (s: Setting) => (s.compatibleShapes.includes('ROUND') ? 'RO
 
 /** The photo angles the engine draws, in gallery order. */
 const LIVE_VIEWS = [
-  ['face', 'Face up'],
+  ['face', 'Lying down'],
   ['threequarter', 'Angled'],
   ['front', 'Front'],
   ['side', 'Side'],
@@ -1020,7 +1020,7 @@ export class JewelryConfigurator extends LitElement {
   }): TemplateResult {
     const viewerUrl = o.live.viewerUrl;
     const view = o.view === '360' || o.view === '3d' || LIVE_VIEWS.some(([id]) => id === o.view) ? o.view : 'face';
-    // The photo on show first, then the face-up one (also the 360°'s thumbnail), then the rest.
+    // The photo on show first, then the lying-down one (also the 360°'s thumbnail), then the rest.
     const order = [view, ...LIVE_VIEWS.map(([id]) => id)].filter((x, i, a) => LIVE_VIEWS.some(([id]) => id === x) && a.indexOf(x) === i);
     const photos = new Map(order.map((id) => [id, this.livePhoto(o.spec, id)]));
     const pending = (label: string) => html`<span class="drawing" role="img" aria-label="Drawing the ${label.toLowerCase()} view">${o.illustration}<i class="spinner" aria-hidden="true"></i></span>`;

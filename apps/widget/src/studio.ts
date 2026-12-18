@@ -39,14 +39,15 @@ export const liveShape = (shape: string | null | undefined): string | null =>
 export const liveMetal = (metal: string): string =>
   metal.startsWith('YELLOW') ? 'yellow' : metal.startsWith('ROSE') ? 'rose' : metal.startsWith('PLATINUM') ? 'platinum' : 'white';
 
-/** The live viewer's address for a ring: the 360° (lying down, turning, no dragging) or free 3D. */
+/** The live viewer's address for a ring: the 360° (lying down, turning, no dragging) or free 3D (still until the shopper turns it). */
 export function liveViewerUrl(viewerUrl: string, spec: StudioSpec, mode: '360' | '3d'): string {
-  const q = new URLSearchParams({ design: JSON.stringify(spec.design), metal: spec.metal, rotate: '1' });
+  const q = new URLSearchParams({ design: JSON.stringify(spec.design), metal: spec.metal });
   if (spec.headMetal && spec.headMetal !== spec.metal) q.set('headMetal', spec.headMetal);
   if (spec.shape) q.set('shape', spec.shape);
   if (spec.carat) q.set('carat', String(spec.carat));
   if (mode === '360') {
     q.set('pose', 'flat');
+    q.set('rotate', '1');
     q.set('still', '');
   }
   return `${viewerUrl}?embed&${q}`;

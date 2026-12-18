@@ -209,7 +209,7 @@ in the main README).
   rather than replacing it, so a long job can be split (one run per shape, or a metal added
   later) and every finished variant stays listed. Needs ffmpeg.
 - **Live 3D for the ring builder** (`configurator/viewer.html`): one combo of a collection on the
-  builder's stage, `viewer.html?embed&combo=…&metal=…&shape=…&colour=…&rotate=1`, read from the
+  builder's stage, `viewer.html?embed&combo=…&metal=…&shape=…&colour=…`, read from the
   collection's manifest. The media renderer drives the same page (`window.studio`).
 - **Render studio page** (`viewer/gallery.html`): a product page with the photos, thumbnails
   for the four angles, the 360° video and live 3D, and choices for setting, metal, shape and

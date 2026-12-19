@@ -35,7 +35,7 @@ const gemVertex = /* glsl */`
   varying vec3 vCentre;
   // Seen from low down (a ring lying on its side, a side view), the stone's lights are lifted as
   // a photographer would set them for that shot: the studio turns with the camera so the stone
-  // is lit as if seen from at least 55 degrees above. From higher up nothing changes.
+  // is lit as if seen from at least 50 degrees above. From higher up nothing changes.
   varying mat3 vLift;
   void main() {
     mat4 m = modelMatrix;
@@ -52,7 +52,7 @@ const gemVertex = /* glsl */`
     vW1 = m[1].xyz / vScale;
     vW2 = m[2].xyz / vScale;
     vec3 v = normalize(cameraPosition - m[3].xyz);
-    float e = asin(clamp(v.y, -1.0, 1.0)), want = max(e, 0.96);
+    float e = asin(clamp(v.y, -1.0, 1.0)), want = max(e, 0.87);
     vec2 h = v.xz;
     vLift = mat3(1.0);
     if (want > e + 1e-3 && length(h) > 1e-4) {
@@ -413,7 +413,8 @@ function studioMaps(renderer, { soft = false } = {}) {
     : make({ top: 1.3, mid: 0.58, low: 0.72, keys: [2.8, 5.2, 4.4, 2.2, 3.6, 2.4], spark: 7, flag: 0.2, size: 512 });
   // The stones' studio is darker than the metal's, with bright lights and many small ones: dark
   // facets beside bright ones (a diamond's contrast), sparkle, and fire from the small lights.
-  const stoneCube = make({ top: 1.35, mid: 0.12, low: 0.03, keys: [4.2, 8.6, 7.4, 3.2, 5.4, 3.8], spark: 14, glint: 10, flag: 0.0, size: 512 });
+  // Lights much brighter than these wash a stone out to a flat glassy white.
+  const stoneCube = make({ top: 1.0, mid: 0.09, low: 0.02, keys: [3.0, 6.4, 5.4, 2.3, 3.9, 2.7], spark: 14, glint: 10, flag: 0.0, size: 512 });
   const pmrem = new THREE.PMREMGenerator(renderer);
   const metal = pmrem.fromCubemap(metalCube.texture).texture;
   pmrem.dispose();
@@ -578,7 +579,7 @@ export class Stage {
       blur: new Pass(blurFragment, { tColor: { value: null }, step: { value: new THREE.Vector2() } }),
       average: new Pass(averageFragment, { tFrame: { value: null }, tSum: { value: null }, weight: { value: 1 } }),
       compose: new Pass(composeFragment, {
-        tColor: { value: null }, tGlow: { value: null }, glow: { value: 0.09 }, exposure: { value: 1.0 },
+        tColor: { value: null }, tGlow: { value: null }, glow: { value: 0.05 }, exposure: { value: 1.0 },
         background: { value: new THREE.Color(this.options.background) },
       }),
     };
@@ -704,7 +705,7 @@ export class Stage {
         // fire is nature's: stronger reads as rainbow flecks all over a stone at rest.
         dispersion: { value: g.dispersion * (accent ? 0.35 : 1.0) },
         absorption: { value: new THREE.Vector3(...g.absorption) },
-        brightness: { value: accent ? 1.25 : 1.0 },
+        brightness: { value: accent ? 1.25 : 0.95 },
         bounces: { value: (accent ? 4 : 7) + (c.mirror ? 3 : 0) },
         channel: { value: -1 },
         iorJitter: { value: 0 },

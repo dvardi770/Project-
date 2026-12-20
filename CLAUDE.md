@@ -35,7 +35,8 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
 - `apps/ring-lab/configurator` — ring and band builders made from measurements (no CAD): `engine/cuts.mjs`
   (facet-plane gem cuts; the stone shader traces the same planes), `ring.mjs` / `band.mjs` (geometry,
   carats, grams), `pricing.mjs`, `stage.mjs` (three.js stage; `resolution.mjs` sets its sharpness; `diamond.mjs` is the diamond engine: spectral
-  fire, exact Fresnel, the stones' light-tent studio). Engine modules other than `stage.mjs` are
+  fire, exact Fresnel, the stones' light-tent studio; `metal.mjs` is the metal engine: the metal's light
+  tent, the ring's own reflection across its finger hole, deeper colour in darker reflections). Engine modules other than `stage.mjs` are
   plain math with no three.js, tested in `test/configurator.test.ts`; `pnpm --filter @jewelry/ring-lab
   test:e2e` drives both pages in Chromium.
 - `apps/ring-lab` — 3D configurator and render studio (plain ESM JavaScript, not typechecked): `.3dm`

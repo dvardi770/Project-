@@ -83,15 +83,24 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
   - Weights use the cross-section's area (Pappus), less the metal cut away for channels and slots:
     a 4 mm 14k band is about 5 g. Older shared links (layouts and diamond settings) still open.
 - **Stage** (`engine/stage.mjs`), built for 60 frames per second on phones:
-  - Stones are traced through their own facet planes in the shader, with Fresnel reflection at each
-    facet and up to 7 bounces. While the ring turns, fire is added where light leaves the stone (one
-    trace instead of three); when it stops, the picture is refined over 14 steps, each tracing red,
-    green and blue separately at slightly varied refractive indices, with sub-pixel offsets. A heart
-    is traced in its right half: light reaching the mirror carries on as its mirror image.
-  - The stones' studio is darker than the metal's, with bright lights and many small ones (sparkle and
-    fire), and the camera's own side is a little darker, as the camera and photographer are in a
-    real photo: that gives a diamond its dark-and-bright contrast instead of a glassy white. A centre
-    stone's fire is shown at 1.35 × nature's, as jewellery photographs show it.
+  - Stones: the diamond engine (`engine/diamond.mjs`). Each pixel follows light through the stone's
+    own facet planes, with the exact Fresnel law of a dielectric at every facet (both
+    polarisations; all of it reflected beyond the critical angle). While the ring turns, up to 7
+    bounces and fire added where light leaves the stone (one trace). When it stops, the picture is
+    refined over 14 steps with sub-pixel offsets; each step traces three wavelengths of visible light
+    (one from each third of the spectrum) at the stone's refractive index for that wavelength
+    (Cauchy's formula fitted to its index and dispersion), up to 10 bounces, and colours them with
+    the CIE 1931 observer, balanced so that each step adds up to white: the rainbow flecks are real
+    dispersion, the colours and sizes a camera sees. A heart is traced in its right half: light
+    reaching the mirror carries on as its mirror image. The girdle is frosted, as on a real stone.
+    Light from below the girdle comes back off the setting in its metal's colour (a stone in yellow
+    gold warms a little), the metal found as the part nearest the stone.
+  - The stones' studio is a jeweller's light tent: bright walls and ceiling with about 200 soft
+    panels of different strengths and 230 darker cards scattered round them by a fixed random
+    sequence (the same on every device), plus a few small bright lamps for sparkle, and the camera's
+    own side a little darker. Through the facets this becomes a crisp mosaic of white and grey, as
+    in a product photograph, instead of glare. Each panel and card is drawn once into a cube map as
+    a small instanced square, so building it takes a moment on any phone.
   - Metal: physically based, in a studio of softboxes rendered once into an environment map;
     finishes as normal maps at real scale (brushed ones anisotropic); a deep, warm yellow gold, a
     rich rose and a crisp, slightly cool white. Both builders and the shop's photos, 360° videos

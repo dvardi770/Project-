@@ -26,7 +26,9 @@ import { Resolution } from '../configurator/engine/resolution.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { indexAt, stepWavelengths, wavelengthRGB, studioLights, studioFlags, DIAMOND_STUDIO, VISIBLE } from '../configurator/engine/diamond.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
-import { GEMS } from '../configurator/engine/materials.mjs';
+import { GEMS, METALS } from '../configurator/engine/materials.mjs';
+// @ts-expect-error plain JavaScript module without type declarations
+import { studioAt, studioShader, fromAngles, ringCentre, METAL_STUDIO, RICHNESS, METAL_PARS, METAL_TRACE } from '../configurator/engine/metal.mjs';
 
 type Geometry = { positions: Float32Array; normals: Float32Array; index: Uint16Array | Uint32Array };
 
@@ -1058,5 +1060,97 @@ describe('diamond engine', () => {
     // End to end all the way round: each card reaches its neighbours.
     const step = (2 * Math.PI) / cards.length, chord = 2 * Math.sin((25 * Math.PI) / 180) * Math.tan(step / 2);
     expect(2 * cards[0][1][0]).toBeGreaterThan(chord);
+  });
+});
+
+describe('metal engine', () => {
+  type V = [number, number, number];
+  const at = (azimuth: number, elevation: number) => studioAt(fromAngles(azimuth, elevation));
+
+  it('lights the tent like a jeweller’s: a white table, brighter straight down, a dark line where it meets the wall', () => {
+    expect(at(150, -80)).toBeGreaterThan(at(150, -20));
+    expect(at(150, -20)).toBeGreaterThan(at(150, -1));
+    // Just above the table's edge the low wall is darker than the table just below it.
+    expect(at(150, 1)).toBeLessThan(at(150, -1));
+    // The top is the brightest part of the tent's walls.
+    expect(at(150, 88)).toBeGreaterThan(at(150, 30));
+  });
+
+  it('darkens the opening the camera looks in through, and nowhere goes black', () => {
+    expect(at(0, 15)).toBeLessThan(0.5 * at(180, 15));
+    for (let az = -180; az <= 180; az += 7.5) for (let el = -89; el <= 89; el += 4) {
+      const c = at(az, el);
+      expect(c).toBeGreaterThan(0.05);
+      // The same either side of the camera.
+      expect(at(-az, el)).toBeCloseTo(c, 9);
+    }
+  });
+
+  it('adds its lights and lays its dark strips where they are set', () => {
+    const [l] = METAL_STUDIO.lights;
+    const az = (l.round[0] + l.round[1]) / 2, el = (l.el[0] + l.el[1]) / 2;
+    expect(at(az, el) - studioAt(fromAngles(az, el), { ...METAL_STUDIO, lights: [] })).toBeGreaterThan(l.power * 0.5);
+    const [s] = METAL_STUDIO.strips;
+    const se = (s.el[0] + s.el[1]) / 2;
+    expect(at(s.round, se)).toBeLessThan(studioAt(fromAngles(s.round, se), { ...METAL_STUDIO, strips: [] }) * (1 - s.power * 0.9));
+  });
+
+  it('writes the same tent into the shader, with every number in it', () => {
+    const glsl = studioShader();
+    expect(glsl).toContain('void main()');
+    for (const v of [...METAL_STUDIO.table, ...METAL_STUDIO.wall, METAL_STUDIO.low, METAL_STUDIO.top]) expect(glsl).toContain(Number(v).toFixed(4));
+    expect(glsl.match(/c \+= /g)).toHaveLength(METAL_STUDIO.lights.length);
+    expect(glsl.match(/c \*= 1\.0 - /g)).toHaveLength(METAL_STUDIO.strips.length + 1);
+    // round() is a GLSL function: the angle round the tent has another name.
+    expect(glsl).not.toMatch(/float round\b/);
+  });
+
+  it('gives every metal a depth of colour, the golds deeper than the white metals', () => {
+    for (const metal of Object.keys(METALS)) expect(RICHNESS[metal]).toBeGreaterThanOrEqual(0);
+    expect(RICHNESS.yellow).toBeGreaterThan(RICHNESS.white);
+    expect(RICHNESS.rose).toBeGreaterThan(RICHNESS.platinum);
+    // The shader follows the reflection across the hole and keeps occlusion off the inner surface.
+    expect(METAL_PARS).toContain('float probeMarch');
+    expect(METAL_PARS).toContain('float probeInner');
+    expect(METAL_TRACE).toContain('probeMarch(p, d)');
+  });
+
+  // Points on a round band (a torus: radius 9, tube 0.9) with a head on top, turned and moved.
+  function ringPoints(turn: (p: V) => V): V[] {
+    const pts: V[] = [];
+    for (let i = 0; i < 180; i++) for (let j = 0; j < 12; j++) {
+      const a = (i / 180) * 2 * Math.PI, b = (j / 12) * 2 * Math.PI, r = 9 + 0.9 * Math.cos(b);
+      pts.push(turn([r * Math.cos(a), r * Math.sin(a), 0.9 * Math.sin(b)]));
+    }
+    for (let i = 0; i < 400; i++) {
+      const a = i * 2.39996, z = 1 - (2 * (i + 0.5)) / 400, h = Math.sqrt(1 - z * z);
+      pts.push(turn([2.5 * h * Math.cos(a), 12.5 + 2.5 * z, 2.5 * h * Math.sin(a)]));
+    }
+    return pts;
+  }
+  const c = Math.cos(0.7), s = Math.sin(0.7);
+  const turn = ([x, y, z]: V): V => [c * x + s * z + 3, y - 2, -s * x + c * z + 5];
+
+  it('finds the middle of a ring’s finger hole and its axis, wherever the ring is turned', () => {
+    const ring = ringCentre(ringPoints(turn));
+    expect(ring).not.toBeNull();
+    const [cx, cy, cz] = ring.centre;
+    // On the inside of the band, which the head on the outside does not pull.
+    expect(Math.hypot(cx - 3, cy + 2, cz - 5)).toBeLessThan(0.02);
+    // The finger runs along the band's axis (the turned z).
+    expect(Math.abs(ring.axis[0] * s + ring.axis[2] * c)).toBeGreaterThan(0.99);
+    expect(ring.inner).toBeCloseTo(8.1, 1);
+    expect(ring.outer).toBeGreaterThan(9.5);
+    expect(ring.outer).toBeLessThan(10);
+  });
+
+  it('finds no ring where metal fills the middle', () => {
+    const disc: V[] = [];
+    for (let i = 0; i < 2000; i++) {
+      const r = 10 * Math.sqrt((i + 0.5) / 2000), a = i * 2.39996;
+      disc.push([r * Math.cos(a), r * Math.sin(a), (i % 2) * 0.5]);
+    }
+    expect(ringCentre(disc)).toBeNull();
+    expect(ringCentre([[0, 0, 0]])).toBeNull();
   });
 });

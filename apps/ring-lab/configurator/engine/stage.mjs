@@ -23,6 +23,9 @@ import {
   DIAMOND_VERTEX, DIAMOND_FRAGMENT, DIAMOND_STUDIO, STUDIO_DOME, STUDIO_PIECE_VERTEX, STUDIO_PIECE_FRAGMENT,
   studioLights, studioFlags, indexAt, stepWavelengths,
 } from './diamond.mjs';
+import {
+  METAL_STUDIO, RICHNESS, studioShader, ringCentre, PROBE_VERTEX, PROBE_FRAGMENT, METAL_VERTEX, METAL_PARS, METAL_TRACE, METAL_RICH,
+} from './metal.mjs';
 
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -129,30 +132,6 @@ function featherTexture() {
 }
 
 /**
- * The soft studio for metal, as a jewellery photographer lights polished gold: a bright top, a
- * white table, a darker horizon between them and long soft lights round the ring. Every light is
- * computed per direction with smooth falloff (no textures), so reflections flow in clean
- * gradients, with no blotches or lines, and polished metal shows bright highlights beside deep
- * reflections: rich gold rather than flat colour.
- */
-export const PHOTO_STUDIO = {
-  // The horizon is the studio's walls: lit enough that a ring's sides and profile, which face
-  // them, read as bright metal (not black), yet darker than the lights, for contrast.
-  top: 1.5, horizon: 0.16, floor: 0.7, edge: 0.4,
-  // direction, half size across and along (sine of the angle), brightness: long, narrow soft
-  // lights, as photographers use for polished metal, so every curve carries a clean highlight.
-  lights: [
-    [[0, 1, 0.08], [0.45, 0.45], 3.2],
-    [[-1, 0.25, 0.45], [0.11, 0.65], 7],
-    [[1, 0.2, -0.3], [0.11, 0.65], 6.5],
-    [[0.25, 0.35, 1], [0.5, 0.11], 5],
-    [[0, 0.22, -1], [0.65, 0.08], 4],
-    [[-0.8, -0.15, -0.9], [0.3, 0.08], 2.5],
-    [[0.9, -0.1, 0.6], [0.09, 0.4], 3],
-  ],
-  size: 1024,
-};
-/**
  * The stones' studio (diamond.mjs) drawn into an environment map, with blurred levels for frost:
  * the walls, then every light added and every card laid over them, each as a small instanced
  * square, so even hundreds of them take a moment on any device.
@@ -199,40 +178,15 @@ function diamondStudio(renderer, o = DIAMOND_STUDIO) {
   return rt;
 }
 
-function photoStudio(renderer, o = PHOTO_STUDIO) {
-  o = { ...PHOTO_STUDIO, ...o };
-  const n = 8;
-  const dirs = [], sizes = [], power = [];
-  for (let i = 0; i < n; i++) {
-    const l = o.lights[i];
-    dirs.push(l ? new THREE.Vector3(...l[0]).normalize() : new THREE.Vector3(0, 1, 0));
-    sizes.push(l ? new THREE.Vector2(...l[1]) : new THREE.Vector2(1, 1));
-    power.push(l ? l[2] : 0);
-  }
+/** The metal's light tent (metal.mjs), drawn once into a cube map. */
+function metalStudio(renderer, o = METAL_STUDIO) {
   const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, defines: { EDGE: o.edge.toFixed(3) },
-    uniforms: { top: { value: o.top }, horizon: { value: o.horizon }, ground: { value: o.floor }, dirs: { value: dirs }, sizes: { value: sizes }, power: { value: power } },
+    side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float top; uniform float horizon; uniform float ground; uniform vec3 dirs[${n}]; uniform vec2 sizes[${n}]; uniform float power[${n}];
-      varying vec3 vDir;
-      void main() {
-        vec3 v = normalize(vDir);
-        float y = v.y;
-        float c = y > 0.0 ? mix(horizon, top, smoothstep(0.0, 0.85, y)) : mix(horizon, ground, smoothstep(0.0, 0.6, -y));
-        for (int i = 0; i < ${n}; i++) {
-          vec3 d = dirs[i];
-          float k = dot(v, d);
-          if (power[i] <= 0.0 || k <= 0.0) continue;
-          vec3 t = abs(d.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), d));
-          vec3 u = cross(d, t);
-          float r = length(vec2(dot(v, t) / sizes[i].x, dot(v, u) / sizes[i].y));
-          c += power[i] * (1.0 - smoothstep(EDGE, 1.0, r));
-        }
-        gl_FragColor = vec4(vec3(c), 1.0);
-      }`,
+    fragmentShader: studioShader(o),
   });
   const scene = new THREE.Scene();
-  const sphere = new THREE.Mesh(new THREE.SphereGeometry(60, 128, 64), material);
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(60, 256, 128), material);
   scene.add(sphere);
   const rt = new THREE.WebGLCubeRenderTarget(o.size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   new THREE.CubeCamera(0.5, 200, rt).update(renderer, scene);
@@ -285,7 +239,7 @@ function studioMaps(renderer, { soft = false } = {}) {
     return rt;
   };
   const metalCube = soft
-    ? photoStudio(renderer)
+    ? metalStudio(renderer)
     : make({ top: 1.3, mid: 0.58, low: 0.72, keys: [2.8, 5.2, 4.4, 2.2, 3.6, 2.4], spark: 7, flag: 0.2, size: 512 });
   const stoneCube = diamondStudio(renderer);
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -485,6 +439,12 @@ export class Stage {
     none.needsUpdate = true;
     this.aoUniforms = { aoTex: { value: none }, aoSize: { value: new THREE.Vector2(1, 1) }, aoAmount: { value: 0 } };
     this.ao = null;
+    // The ring seen from the middle of its finger hole (bakeProbe), for its own reflection.
+    this.probe = { rt: null, empty: new THREE.WebGLCubeRenderTarget(4, { type: THREE.HalfFloatType }), turn: 0 };
+    this.probeUniforms = {
+      probeMap: { value: this.probe.empty.texture }, probeSmooth: { value: this.probe.empty.texture }, probeTurn: { value: new THREE.Matrix3() }, probeCentre: { value: new THREE.Vector3() },
+      probeReach: { value: 1 }, probeAmount: { value: 0 }, probeMetals: { value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, 1, 1)] },
+    };
     this.objects = [];
     this.samples = 0;
     this.frameTimes = [];
@@ -542,6 +502,7 @@ export class Stage {
       metalness: 1, roughness: f.roughness, envMap: this.maps.metal, envMapIntensity: 1,
     });
     m.color.setRGB(...(this.options.metalTones?.[metal] ?? METALS[metal].f0), THREE.LinearSRGBColorSpace);
+    m.userData.metal = metal;
     // A soft studio: a mirror polish, so the studio's lights read as crisp highlights.
     if (this.options.studio === 'soft' && finish === 'polished') m.roughness = 0.045;
     // Brushed and matte metal scatter the studio's light: a touch less bright than polish.
@@ -559,22 +520,29 @@ export class Stage {
     // Crevices (under the basket, between prongs and halo stones, inside the band) see less of
     // the studio: the baked occlusion dims their reflections, as in a photograph. Never below 30%:
     // metal deep in a channel or a gallery still catches light bouncing off its walls.
+    // The metal engine (metal.mjs): the ring's own reflection across its hole, and darker
+    // reflections in the metal's deeper colour.
+    const richness = this.options.studio === 'soft' ? RICHNESS[metal] ?? 0 : 0;
     m.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.aoUniforms);
+      Object.assign(shader.uniforms, this.aoUniforms, this.probeUniforms, { richness: { value: richness } });
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aoIndex;\nuniform sampler2D aoTex;\nuniform vec2 aoSize;\nvarying float vAo;')
+        .replace('#include <common>', '#include <common>\nattribute float aoIndex;\nuniform sampler2D aoTex;\nuniform vec2 aoSize;\nvarying float vAo;\nvarying vec3 vProbeWorld;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           { vec2 c = (vec2(mod(aoIndex, aoSize.x), floor(aoIndex / aoSize.x)) + 0.5) / aoSize;
-            vec4 a = textureLod(aoTex, c, 0.0); vAo = a.y > 1e-4 ? a.x / a.y : 1.0; }`);
+            vec4 a = textureLod(aoTex, c, 0.0); vAo = a.y > 1e-4 ? a.x / a.y : 1.0; }
+          ${METAL_VERTEX}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float aoAmount;\nvarying float vAo;')
+        .replace('#include <common>', `#include <common>\nuniform float aoAmount;\nvarying float vAo;\n${METAL_PARS}`)
+        .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${METAL_TRACE}`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${METAL_RICH}`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-          { float occ = mix(1.0, clamp(vAo * 1.12, 0.3, 1.0), aoAmount);
+          { // Where the ring's own reflection was followed, that already says what the metal sees.
+            float occ = mix(1.0, clamp(vAo * 1.12, 0.3, 1.0), aoAmount * (1.0 - max(0.8 * probeHit, probeInner)));
             reflectedLight.indirectDiffuse *= occ;
             float dotNVo = saturate(dot(geometryNormal, geometryViewDir));
             reflectedLight.indirectSpecular *= computeSpecularOcclusion(dotNVo, occ, material.roughness); }`);
     };
-    m.customProgramCacheKey = () => 'metal-baked-occlusion';
+    m.customProgramCacheKey = () => 'metal-engine';
     this.metalMaterials.set(key, m);
     return m;
   }
@@ -638,6 +606,7 @@ export class Stage {
     this.root.updateMatrixWorld(true);
     this.bakeShadow();
     this.bakeOcclusion();
+    this.bakeProbe(groups.length);
     if (refit || !this.fitted) this.fit(!this.fitted ? false : true);
     // The next frames carry the rebuild, the bakes and new shaders: they do not time the drawing.
     this.resolution.pause(performance.now());
@@ -726,6 +695,80 @@ export class Stage {
     ao.points.uniforms.aoSize.value.set(width, height);
     const sphere = this.bounds().getBoundingSphere(new THREE.Sphere());
     ao.job = total ? { next: 0, sphere, fade: null } : null;
+  }
+
+  /**
+   * The ring seen from the middle of its finger hole (metal.mjs, PROBE_*): each direction's
+   * nearest surface, its distance and normal, so the metal can follow its reflection across the
+   * hole. Drawn once per design, with the turntable at rest.
+   */
+  bakeProbe(rings = 1) {
+    const pr = this.probe, u = this.probeUniforms;
+    u.probeAmount.value = 0;
+    // One ring only: two bands side by side have no single hole to look out from.
+    if (this.options.studio !== 'soft' || rings !== 1) return;
+    const metal = this.objects.filter((o) => o.isMesh && o.userData.owned);
+    const pts = [], v = new THREE.Vector3();
+    const total = metal.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
+    const step = Math.max(1, Math.floor(total / 9000));
+    for (const mesh of metal) {
+      const P = mesh.geometry.attributes.position;
+      for (let i = 0; i < P.count; i += step) { v.fromBufferAttribute(P, i).applyMatrix4(mesh.matrixWorld); pts.push([v.x, v.y, v.z]); }
+    }
+    const ring = ringCentre(pts);
+    if (!ring || !(ring.inner > 0.5)) return;
+    if (!pr.rt) {
+      // Two copies: one read texel by texel, for where surfaces are (a blend at a part's edge would
+      // put a surface where there is none); one read blended, for normals that turn smoothly.
+      const target = (filter) => new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: filter, magFilter: filter });
+      pr.rt = target(THREE.NearestFilter);
+      pr.smooth = target(THREE.LinearFilter);
+      pr.material = (id) => new THREE.ShaderMaterial({
+        uniforms: { probeCentre: { value: new THREE.Vector3() }, probeId: { value: id } },
+        vertexShader: PROBE_VERTEX, fragmentShader: PROBE_FRAGMENT, side: THREE.DoubleSide,
+      });
+      pr.materials = [pr.material(0), pr.material(1), pr.material(2)];
+    }
+    const centre = new THREE.Vector3(...ring.centre);
+    for (const m of pr.materials) m.uniforms.probeCentre.value.copy(centre);
+    // The metals, in order of first appearance: 1 and 2 (a two-tone ring's head and band; a band's
+    // third metal and on are seen in the second's colour).
+    const metals = [];
+    for (const mesh of metal) if (!metals.includes(mesh.material.userData.metal)) metals.push(mesh.material.userData.metal);
+    const swapped = [];
+    for (const o of this.objects) {
+      if (!o.isMesh) continue;
+      const id = o.userData.owned ? Math.min(2, metals.indexOf(o.material.userData.metal) + 1) : 0;
+      swapped.push([o, o.material]);
+      o.material = pr.materials[id];
+    }
+    const shadowWas = this.shadow.plane.visible;
+    this.shadow.plane.visible = false;
+    const r = this.renderer, clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
+    r.setClearColor(0x000000, 0);
+    for (const target of [pr.rt, pr.smooth]) {
+      const cam = new THREE.CubeCamera(0.01, ring.outer * 8 + 10, target);
+      cam.position.copy(centre);
+      cam.update(r, this.scene);
+    }
+    r.setClearColor(clear, alpha);
+    for (const [o, m] of swapped) o.material = m;
+    this.shadow.plane.visible = shadowWas;
+    u.probeMap.value = pr.rt.texture;
+    u.probeSmooth.value = pr.smooth.texture;
+    u.probeCentre.value.copy(centre);
+    u.probeReach.value = ring.outer * 2.4;
+    metals.slice(0, 2).forEach((name, i) => u.probeMetals.value[i].set(...(this.options.metalTones?.[name] ?? METALS[name]?.f0 ?? [0.9, 0.9, 0.9])));
+    if (metals.length === 1) u.probeMetals.value[1].copy(u.probeMetals.value[0]);
+    u.probeAmount.value = 1;
+  }
+
+  /** Turns the ring's own reflection with the turntable. */
+  turnProbe() {
+    const a = this.turntable.rotation.y;
+    if (a === this.probe.turn) return;
+    this.probe.turn = a;
+    this.probeUniforms.probeTurn.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-a));
   }
 
   /** Does a few more directions of the occlusion bake; fades the result in when finished. */
@@ -849,13 +892,16 @@ export class Stage {
     t.camera.near = Math.max(0.05, dist - reach * 2); t.camera.far = dist + reach * 2;
     t.camera.updateProjectionMatrix();
     this.setGemMode();
-    const aoWas = this.aoUniforms.aoAmount.value;
+    this.faceStudio(t.camera, target);
+    const aoWas = this.aoUniforms.aoAmount.value, probeWas = this.probeUniforms.probeAmount.value;
     this.aoUniforms.aoAmount.value = 0;
+    this.probeUniforms.probeAmount.value = 0;
     r.setClearColor(0x000000, 0);
     r.setRenderTarget(t.rt);
     r.clear();
     r.render(t.scene, t.camera);
     this.aoUniforms.aoAmount.value = aoWas;
+    this.probeUniforms.probeAmount.value = probeWas;
     const c = this.post.compose.material.uniforms;
     const glow = c.glow.value;
     c.tColor.value = t.rt.texture; c.tGlow.value = t.black; c.glow.value = 0;
@@ -1186,9 +1232,21 @@ export class Stage {
     }
   }
 
+  /**
+   * Turns the metal's light tent round the ring to face the camera (metal.mjs), as a turntable
+   * turns the ring under fixed lights.
+   */
+  faceStudio(camera = this.camera, target = this.controls.target) {
+    this.turnProbe();
+    if (this.options.studio !== 'soft') return;
+    const turn = Math.atan2(camera.position.x - target.x, camera.position.z - target.z);
+    for (const m of this.metalMaterials.values()) m.envMapRotation.set(0, turn, 0);
+  }
+
   renderMoving() {
     const r = this.renderer;
     this.camera.clearViewOffset();
+    this.faceStudio();
     this.setGemMode();
     r.setClearColor(0x000000, 0);
     r.setRenderTarget(this.frameRT);
@@ -1210,6 +1268,7 @@ export class Stage {
     this.camera.setViewOffset(pw, ph, jx, jy, pw, ph);
     const avg = this.post.average;
     const lights = stepWavelengths(n);
+    this.faceStudio();
     for (let channel = 0; channel < 3; channel++) {
       this.setGemMode(lights[channel]);
       r.setClearColor(0x000000, 0);

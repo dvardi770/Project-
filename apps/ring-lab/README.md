@@ -105,12 +105,28 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
     of their natural fire (accent stones a tenth): more reads as rainbow flecks all over the stone.
     Each panel and card is drawn once into a cube map as a small instanced square, so building it
     takes a moment on any phone.
-  - Metal: physically based, in a studio of softboxes rendered once into an environment map;
-    finishes as normal maps at real scale (brushed ones anisotropic); a deep, warm yellow gold, a
-    rich rose and a crisp, slightly cool white. Both builders and the shop's photos, 360° videos
-    and live 3D use a soft studio (round lights whose edges blend into the room): polished
-    surfaces show flowing gradients instead of the shapes of the lights, and the metals keep their
-    depth of colour; `metalTones` can still override a metal's colour.
+  - Metal: the metal engine (`engine/metal.mjs`), physically based; finishes as normal maps at real
+    scale (brushed ones anisotropic). Both builders and the shop's photos, 360° videos and live 3D
+    use the soft studio (`studio: 'soft'`): a jeweller's light tent drawn once into a cube map from
+    a formula (`METAL_STUDIO`; `studioAt` is its twin in plain JavaScript, tested). A white table
+    under the ring, brightest straight down and dimmer towards the tent's wall, so the curve of a
+    band sweeps through a full range of greys; a darker line where the table meets the wall;
+    walls brighter behind the ring than at its sides, the top brightest; large soft lights at the
+    sides and above; thin dark strips (a photographer's black cards); and a darker opening where
+    the camera looks in. Like the stones' studio it turns with the camera, as on a turntable. The
+    numbers were set by measuring the metal in real product photos (yellow, white and rose gold,
+    platinum): the darkest, middle and brightest tones and their colour land in the photos' range.
+    The ring's own reflection: from the middle of the finger hole the ring is drawn once per
+    design into a cube map (each direction's nearest surface, its distance, normal and metal);
+    the metal shader follows each reflection across the hole through it, so the inside of a band
+    shows the band opposite, in its own colour, with a second bounce of the tent (a two-tone ring
+    shows each metal in the other). The hole's middle is the circle through the band's inner
+    surface, so a head cannot pull it off centre; a pair of bands or anything with metal in its
+    middle gets no self-reflection. The inner surface skips the baked occlusion, which the
+    reflection already accounts for. Darker reflections take the metal's colour more deeply, as
+    light that has bounced off gold twice does (`RICHNESS`), keeping the same brightness. The
+    alloys' colours (`METALS` in `materials.mjs`): an 18k yellow, a rose gold, a rhodium white and
+    a slightly greyer platinum; `metalTones` can still override a metal's colour.
   - Ambient occlusion baked per vertex on the GPU each time the design changes: the design is
     seen from 64 directions and each metal vertex counts how much of the studio it can see, so
     crevices under the basket, between prongs and halo stones and inside the band are shaded as in

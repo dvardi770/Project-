@@ -23,6 +23,10 @@ import { restingPose, samplePoints, posed } from '../configurator/engine/pose.mj
 import { shapeOfName } from '../configurator/engine/cad.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { Resolution } from '../configurator/engine/resolution.mjs';
+// @ts-expect-error plain JavaScript module without type declarations
+import { indexAt, stepWavelengths, wavelengthRGB, studioLights, studioFlags, VISIBLE } from '../configurator/engine/diamond.mjs';
+// @ts-expect-error plain JavaScript module without type declarations
+import { GEMS } from '../configurator/engine/materials.mjs';
 
 type Geometry = { positions: Float32Array; normals: Float32Array; index: Uint16Array | Uint32Array };
 
@@ -977,5 +981,54 @@ describe('3D sharpness', () => {
     const r = new Resolution(2);
     run(r, 0, 100, 10, false);
     expect(r.ratio).toBe(2);
+  });
+});
+
+describe('diamond engine', () => {
+  type Light = { lambda: number; weight: number[] };
+
+  it("gives a diamond its own refractive index in yellow light and its fire across blue to red", () => {
+    const { ior, dispersion } = GEMS.diamond;
+    expect(indexAt(ior, dispersion, 0.5893)).toBeCloseTo(2.417, 4);
+    // Diamond's dispersion: n(431 nm) − n(687 nm) = 0.044.
+    expect(indexAt(ior, dispersion, 0.4308) - indexAt(ior, dispersion, 0.6867)).toBeCloseTo(0.044, 4);
+    expect(indexAt(ior, dispersion, 0.4)).toBeGreaterThan(indexAt(ior, dispersion, 0.7));
+  });
+
+  it('colours each wavelength as the eye sees it: blue, green, red', () => {
+    const [b, g, r] = [0.45, 0.53, 0.63].map((l) => wavelengthRGB(l));
+    expect(b[2]).toBeGreaterThan(Math.max(b[0], b[1]));
+    expect(g[1]).toBeGreaterThan(Math.max(g[0], g[2]));
+    expect(r[0]).toBeGreaterThan(Math.max(r[1], r[2]));
+  });
+
+  it('balances every still step to white, so only real dispersion colours a stone', () => {
+    for (let n = 1; n < 40; n++) {
+      const step: Light[] = stepWavelengths(n);
+      expect(step).toHaveLength(3);
+      for (let k = 0; k < 3; k++) expect(step.reduce((sum, l) => sum + l.weight[k], 0)).toBeCloseTo(3, 6);
+      // One wavelength from each third of the visible range.
+      step.forEach((l, j) => {
+        const third = (VISIBLE[1] - VISIBLE[0]) / 3;
+        expect(l.lambda).toBeGreaterThanOrEqual(VISIBLE[0] + j * third);
+        expect(l.lambda).toBeLessThanOrEqual(VISIBLE[0] + (j + 1) * third);
+      });
+    }
+  });
+
+  it('builds the same studio on every device: lights and cards from a fixed sequence', () => {
+    const a = studioLights(), b = studioLights();
+    expect(a).toEqual(b);
+    expect(studioFlags()).toEqual(studioFlags());
+    expect(a.length).toBeGreaterThan(100);
+    for (const [dir, size, power, soft] of [...a, ...studioFlags()]) {
+      expect(Math.hypot(...dir)).toBeCloseTo(1, 6);
+      expect(size.every((s: number) => s > 0 && s < 1)).toBe(true);
+      expect(power).toBeGreaterThan(0);
+      expect(soft).toBeGreaterThanOrEqual(0);
+      expect(soft).toBeLessThanOrEqual(1);
+    }
+    // Cards darken without ever making the studio black.
+    expect(Math.max(...studioFlags().map((f: [number[], number[], number]) => f[2]))).toBeLessThan(1);
   });
 });

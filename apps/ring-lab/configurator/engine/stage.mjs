@@ -597,18 +597,18 @@ export class Stage {
         planes: { value: planes },
         envMap: { value: this.maps.stones },
         ior: { value: g.ior },
-        // A camera blends a small stone's few pixels, so its fire looks softer. A centre stone's
-        // fire is nature's: stronger reads as rainbow flecks all over a stone at rest.
-        dispersion: { value: g.dispersion * (accent ? 0.35 : 1.0) },
+        // Nature's full spread reads as rainbow flecks all over a stone at rest, clouding it. A
+        // product photo's diamond is white and crisp, with fire in a few small flecks: a sixth of
+        // it (a tenth for accent stones, whose few pixels a camera blends).
+        dispersion: { value: g.dispersion * (accent ? 0.1 : 0.15) },
         absorption: { value: new THREE.Vector3(...g.absorption) },
-        brightness: { value: accent ? 1.25 : 0.95 },
+        brightness: { value: accent ? 0.95 : 0.8 },
         bounces: { value: steps.moving },
         spectral: { value: 0 },
         eta: { value: g.ior },
         weight: { value: new THREE.Vector3(1, 1, 1) },
-        cameraShade: { value: accent ? 0.5 : 0.85 },
+        cameraShade: { value: accent ? 0.5 : 0.97 },
         frost: { value: accent ? 0.5 : 1.0 },
-        lift: { value: 0.87 },
         setting: { value: new THREE.Vector3(...(METALS[metal] ?? METALS.white).f0) },
       },
       vertexShader: DIAMOND_VERTEX,

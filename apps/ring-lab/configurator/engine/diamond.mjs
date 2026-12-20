@@ -12,9 +12,11 @@
  *   (Cauchy's formula, fitted to the gem's index and dispersion), turned into colour with the
  *   CIE 1931 observer. Rainbow flecks come out the colours and sizes a camera sees.
  * - The girdle is frosted, as on a real diamond: light through it is scattered, not sharp.
- * - The stones sit in a photographer's light tent (DIAMOND_STUDIO): bright walls with hundreds of
- *   soft panels and darker cards, which the facets break into a crisp mosaic of white and grey.
- *   The camera, and the photographer behind it, darken the light from their side.
+ * - The stones sit in a photographer's light tent (DIAMOND_STUDIO) that stays put round the
+ *   camera while the ring turns, as on a turntable: bright all round, with the dark lens, two dark
+ *   rings round it and fine dark cards. Seen through the facets this gives a product photo's
+ *   stone: bright white facets, a crisp dark star round the middle, fine dark slivers out to the
+ *   edge, and little fire.
  * - Below the girdle a stone looks into its setting: that light comes back off the metal, in the
  *   metal's colour.
  */
@@ -94,11 +96,10 @@ export const DIAMOND_VERTEX = /* glsl */`
   varying vec3 vW2;
   varying float vScale;
   varying vec3 vCentre;
-  uniform float lift;
-  // Seen from low down (a ring lying on its side, a side view), the stone's lights are lifted as
-  // a photographer would set them for that shot: the studio turns with the camera so the stone
-  // is lit as if seen from at least lift radians above. From higher up nothing changes.
-  varying mat3 vLift;
+  // The stones' studio turns with the camera, as a photographer's light tent does: a ring on a
+  // turntable turns inside lights that stay put round the camera. vFacing takes a world direction
+  // to the studio's: y towards the camera, z up the picture.
+  varying mat3 vFacing;
   void main() {
     mat4 m = modelMatrix;
     #ifdef USE_INSTANCING
@@ -114,21 +115,16 @@ export const DIAMOND_VERTEX = /* glsl */`
     vW1 = m[1].xyz / vScale;
     vW2 = m[2].xyz / vScale;
     vec3 v = normalize(cameraPosition - m[3].xyz);
-    float e = asin(clamp(v.y, -1.0, 1.0)), want = max(e, lift);
-    vec2 h = v.xz;
-    vLift = mat3(1.0);
-    if (want > e + 1e-3 && length(h) > 1e-4) {
-      h = normalize(h);
-      vec3 c = vec3(h.x * cos(want), sin(want), h.y * cos(want));
-      vec3 k = normalize(cross(v, c));
-      float a = want - e, ca = cos(a), sa = sin(a);
-      mat3 K = mat3(0.0, k.z, -k.y, -k.z, 0.0, k.x, k.y, -k.x, 0.0);
-      vLift = mat3(ca) + sa * K + (1.0 - ca) * outerProduct(k, k);
-    }
+    // The picture's up: the camera's own up, in the world.
+    vec3 up = transpose(mat3(viewMatrix)) * vec3(0.0, 1.0, 0.0);
+    up = normalize(up - v * dot(up, v));
+    vFacing = transpose(mat3(cross(v, up), v, up));
   }`;
 
 export const DIAMOND_FRAGMENT = /* glsl */`
   #define SETTING_LIGHT 0.6
+  // The studio's white balance: a touch cool, as a clean white diamond photographs.
+  #define STUDIO_TINT vec3(0.98, 0.995, 1.02)
   uniform vec4 planes[PLANES];
   uniform samplerCube envMap;
   uniform float ior;
@@ -155,7 +151,7 @@ export const DIAMOND_FRAGMENT = /* glsl */`
   varying vec3 vW1;
   varying vec3 vW2;
   varying float vScale;
-  varying mat3 vLift;
+  varying mat3 vFacing;
 
   // A heart (MIRROR) is traced in its right half only: light reaching the mirror between the
   // halves (planes[0]) carries on into the left half, which is the right half mirrored. flipX
@@ -171,8 +167,9 @@ export const DIAMOND_FRAGMENT = /* glsl */`
   vec3 studio(vec3 localDir, float blur) {
     vec3 w = toWorld(localDir);
     float toCamera = dot(w, normalize(cameraPosition - vCentre));
-    float shade = 1.0 - cameraShade * smoothstep(0.93, 0.985, toCamera) * (1.0 - min(blur / 4.0, 1.0));
-    vec3 light = textureLod(envMap, vLift * w, blur).rgb * shade;
+    // The lens: a sharp-edged dark patch about 8 degrees round, as a lens in a tent is.
+    float shade = 1.0 - cameraShade * smoothstep(0.988, 0.991, toCamera) * (1.0 - min(blur / 4.0, 1.0));
+    vec3 light = textureLod(envMap, vFacing * w, blur).rgb * shade * STUDIO_TINT;
     // Below the girdle the stone looks into its setting: the studio's light comes back off the
     // metal, dimmer and in the metal's colour (a stone in yellow gold warms in its pavilion).
     float under = smoothstep(-0.2, -0.6, localDir.y);
@@ -282,25 +279,31 @@ export const DIAMOND_FRAGMENT = /* glsl */`
   }`;
 
 /**
- * The stones' studio: a photographer's light tent. Diamonds are photographed inside a white
- * tent lit from outside, so nearly every direction a stone looks is bright, in soft tones that
- * differ a little from panel to panel (the mosaic of white and pale grey facets), with darker
- * seams and dark cards for contrast, the lens and camera dark where they look in, and a few
- * small bright lamps for sparkle (and, through dispersion, fire).
- * Directions are y up; sizes are half widths across and along (sine of the angle).
+ * The stones' studio: a photographer's light tent. Its directions are the camera's (+y towards
+ * the camera, +z up the picture: see vFacing), so the lights stay put while the ring turns, as on
+ * a turntable, and every view of a stone is lit as a product photo is. Bright round the camera,
+ * dimmer towards the tent's far side; the lens dark (in the shader); two dark rings round the
+ * lens, which the facets turn into the star of dark arrows round a stone's middle; and fine dark
+ * cards, which become crisp slivers in the outer facets. The bright parts are bright enough to
+ * show pure white, and the edges are sharp: soft edges or grey walls read as a milky haze.
+ * Sizes are half widths across and along (sine of the angle); elevations are measured from the
+ * plane across the camera's line (90: towards the camera).
  */
 export const DIAMOND_STUDIO = {
-  top: 0.85, horizon: 0.7, floor: 0.65,
+  top: 1.6, horizon: 0.8, floor: 0.5,
   // Large lights: direction, half size [across, along], brightness added, softness of the edge (0 hard … 1 soft).
   lights: [],
-  // Many panels of different sizes and strengths round the stone (placed by a fixed random
-  // sequence): through the facets they break into the fine mosaic of a real diamond.
-  panels: { count: 200, seed: 7, elevation: [-60, 89], across: [0.02, 0.1], along: [0.03, 0.18], power: [0.4, 2.0], soft: 0.4 },
-  // Darker cards among them (how much darker, 0 … 1), for the grey facets.
-  cards: { count: 230, seed: 11, elevation: [-60, 89], across: [0.015, 0.08], along: [0.02, 0.15], power: [0.6, 0.95], soft: 0.4 },
+  // A few large bright panels round the camera (placed by a fixed random sequence): pure white facets.
+  panels: { count: 24, seed: 7, elevation: [20, 80], across: [0.06, 0.2], along: [0.15, 0.4], power: [2, 4], soft: 0.05 },
+  // Fine dark cards (how much darker, 0 … 1) 25–85 degrees from the camera, where a stone's outer
+  // facets look: crisp dark slivers in bright facets.
+  cards: { count: 250, seed: 11, elevation: [5, 65], across: [0.004, 0.018], along: [0.05, 0.25], power: [0.8, 0.97], soft: 0.05 },
   // Darker seams and cards placed by hand: direction, half size, how much darker (0 … 1), softness.
   flags: [],
-  sparkles: { count: 14, size: [0.01, 0.016], power: [8, 16], elevation: [20, 75] },
+  // Dark rings round the camera: angle from it and width in degrees, how much darker.
+  rings: [{ radius: 25, width: 5, power: 0.95 }, { radius: 55, width: 6, power: 0.92 }],
+  // Small lamps: glints, and a little fire where their light splits into colours.
+  sparkles: { count: 20, size: [0.006, 0.012], power: [10, 30], elevation: [10, 80] },
   size: 1024,
 };
 
@@ -326,7 +329,14 @@ export function studioLights(o = DIAMOND_STUDIO) {
 
 /** The studio's darker seams and cards as [direction, [across, along], darkening, softness]. */
 export function studioFlags(o = DIAMOND_STUDIO) {
-  return [...(o.flags ?? []), ...(o.cards ? scatter(o.cards) : [])];
+  return [...(o.flags ?? []), ...(o.rings ?? []).flatMap(ringCards), ...(o.cards ? scatter(o.cards) : [])];
+}
+
+/** A dark ring round the camera (the studio's +y) as cards end to end: radius and width in degrees. */
+function ringCards({ radius, width, power, soft = 0.05 }) {
+  const DEG = Math.PI / 180, n = Math.max(12, Math.ceil(radius * 1.2));
+  const along = Math.sin(radius * DEG) * Math.tan(Math.PI / n) * 1.15, across = Math.sin((width / 2) * DEG);
+  return Array.from({ length: n }, (_, i) => [fromAngles((i * 360) / n, 90 - radius), [along, across], power, soft]);
 }
 
 /**

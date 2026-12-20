@@ -95,12 +95,15 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
     reaching the mirror carries on as its mirror image. The girdle is frosted, as on a real stone.
     Light from below the girdle comes back off the setting in its metal's colour (a stone in yellow
     gold warms a little), the metal found as the part nearest the stone.
-  - The stones' studio is a jeweller's light tent: bright walls and ceiling with about 200 soft
-    panels of different strengths and 230 darker cards scattered round them by a fixed random
-    sequence (the same on every device), plus a few small bright lamps for sparkle, and the camera's
-    own side a little darker. Through the facets this becomes a crisp mosaic of white and grey, as
-    in a product photograph, instead of glare. Each panel and card is drawn once into a cube map as
-    a small instanced square, so building it takes a moment on any phone.
+  - The stones' studio is a jeweller's light tent: white walls and ceiling with about 420 bright
+    panels of different strengths and 800 narrow darker cards scattered round them by a fixed random
+    sequence (the same on every device), all with sharp edges, plus a few small bright lamps for
+    sparkle, and a dark, sharp-edged patch where the camera looks in, white balanced a touch cool.
+    Through the facets this becomes a clear mosaic of white facets and crisp dark slivers, as in a
+    product photograph, instead of glare or a milky haze. Stones get less than half of their natural
+    fire (accent stones a fifth): under a light tent a real stone shows little, and the full spread
+    reads as a rainbow haze. Each panel and card is drawn once into a cube map as a small instanced
+    square, so building it takes a moment on any phone.
   - Metal: physically based, in a studio of softboxes rendered once into an environment map;
     finishes as normal maps at real scale (brushed ones anisotropic); a deep, warm yellow gold, a
     rich rose and a crisp, slightly cool white. Both builders and the shop's photos, 360° videos

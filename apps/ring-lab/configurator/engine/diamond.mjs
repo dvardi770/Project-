@@ -12,9 +12,10 @@
  *   (Cauchy's formula, fitted to the gem's index and dispersion), turned into colour with the
  *   CIE 1931 observer. Rainbow flecks come out the colours and sizes a camera sees.
  * - The girdle is frosted, as on a real diamond: light through it is scattered, not sharp.
- * - The stones sit in a photographer's light tent (DIAMOND_STUDIO): bright walls with hundreds of
- *   soft panels and darker cards, which the facets break into a crisp mosaic of white and grey.
- *   The camera, and the photographer behind it, darken the light from their side.
+ * - The stones sit in a photographer's light tent (DIAMOND_STUDIO): white walls with hundreds of
+ *   sharp-edged panels and narrow darker cards, which the facets break into a clear mosaic of
+ *   white facets and crisp dark slivers. The camera darkens a sharp-edged patch round its own
+ *   direction.
  * - Below the girdle a stone looks into its setting: that light comes back off the metal, in the
  *   metal's colour.
  */
@@ -129,6 +130,8 @@ export const DIAMOND_VERTEX = /* glsl */`
 
 export const DIAMOND_FRAGMENT = /* glsl */`
   #define SETTING_LIGHT 0.6
+  // The studio's white balance: a touch cool, as a clean white diamond photographs.
+  #define STUDIO_TINT vec3(0.98, 0.995, 1.02)
   uniform vec4 planes[PLANES];
   uniform samplerCube envMap;
   uniform float ior;
@@ -171,8 +174,9 @@ export const DIAMOND_FRAGMENT = /* glsl */`
   vec3 studio(vec3 localDir, float blur) {
     vec3 w = toWorld(localDir);
     float toCamera = dot(w, normalize(cameraPosition - vCentre));
-    float shade = 1.0 - cameraShade * smoothstep(0.93, 0.985, toCamera) * (1.0 - min(blur / 4.0, 1.0));
-    vec3 light = textureLod(envMap, vLift * w, blur).rgb * shade;
+    // The camera's dark patch: sharp-edged (about 17 degrees round), as a lens in a tent is.
+    float shade = 1.0 - cameraShade * smoothstep(0.952, 0.96, toCamera) * (1.0 - min(blur / 4.0, 1.0));
+    vec3 light = textureLod(envMap, vLift * w, blur).rgb * shade * STUDIO_TINT;
     // Below the girdle the stone looks into its setting: the studio's light comes back off the
     // metal, dimmer and in the metal's colour (a stone in yellow gold warms in its pavilion).
     float under = smoothstep(-0.2, -0.6, localDir.y);
@@ -283,21 +287,21 @@ export const DIAMOND_FRAGMENT = /* glsl */`
 
 /**
  * The stones' studio: a photographer's light tent. Diamonds are photographed inside a white
- * tent lit from outside, so nearly every direction a stone looks is bright, in soft tones that
- * differ a little from panel to panel (the mosaic of white and pale grey facets), with darker
- * seams and dark cards for contrast, the lens and camera dark where they look in, and a few
- * small bright lamps for sparkle (and, through dispersion, fire).
+ * tent lit from outside, so nearly every direction a stone looks is bright, in tones that differ
+ * a little from panel to panel (the mosaic of white facets), with narrow dark cards for the
+ * crisp dark slivers, the lens and camera dark where they look in, and a few small bright lamps
+ * for sparkle (and, through dispersion, fire). Edges are sharp: soft ones read as a milky haze.
  * Directions are y up; sizes are half widths across and along (sine of the angle).
  */
 export const DIAMOND_STUDIO = {
-  top: 0.85, horizon: 0.7, floor: 0.65,
+  top: 1.0, horizon: 0.9, floor: 0.8,
   // Large lights: direction, half size [across, along], brightness added, softness of the edge (0 hard … 1 soft).
   lights: [],
   // Many panels of different sizes and strengths round the stone (placed by a fixed random
   // sequence): through the facets they break into the fine mosaic of a real diamond.
-  panels: { count: 200, seed: 7, elevation: [-60, 89], across: [0.02, 0.1], along: [0.03, 0.18], power: [0.4, 2.0], soft: 0.4 },
-  // Darker cards among them (how much darker, 0 … 1), for the grey facets.
-  cards: { count: 230, seed: 11, elevation: [-60, 89], across: [0.015, 0.08], along: [0.02, 0.15], power: [0.6, 0.95], soft: 0.4 },
+  panels: { count: 420, seed: 7, elevation: [-60, 89], across: [0.012, 0.07], along: [0.02, 0.13], power: [0.2, 1.2], soft: 0.08 },
+  // Narrow darker cards among them (how much darker, 0 … 1), for the dark slivers.
+  cards: { count: 800, seed: 11, elevation: [-60, 89], across: [0.005, 0.03], along: [0.02, 0.18], power: [0.55, 0.95], soft: 0.06 },
   // Darker seams and cards placed by hand: direction, half size, how much darker (0 … 1), softness.
   flags: [],
   sparkles: { count: 14, size: [0.01, 0.016], power: [8, 16], elevation: [20, 75] },

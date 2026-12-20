@@ -12,10 +12,10 @@
  *   (Cauchy's formula, fitted to the gem's index and dispersion), turned into colour with the
  *   CIE 1931 observer. Rainbow flecks come out the colours and sizes a camera sees.
  * - The girdle is frosted, as on a real diamond: light through it is scattered, not sharp.
- * - The stones sit in a photographer's light tent (DIAMOND_STUDIO): white walls with hundreds of
- *   sharp-edged panels and narrow darker cards, which the facets break into a clear mosaic of
- *   white facets and crisp dark slivers. The camera darkens a sharp-edged patch round its own
- *   direction.
+ * - The stones sit in a dark jeweller's studio (DIAMOND_STUDIO): dim walls with hundreds of bright,
+ *   sharp-edged panels and small hot lamps, which the facets break into a clear, high-contrast
+ *   mosaic of bright white and deep dark facets, with glints and fire as the stone turns. The
+ *   camera darkens a sharp-edged patch round its own direction.
  * - Below the girdle a stone looks into its setting: that light comes back off the metal, in the
  *   metal's colour.
  */
@@ -286,25 +286,27 @@ export const DIAMOND_FRAGMENT = /* glsl */`
   }`;
 
 /**
- * The stones' studio: a photographer's light tent. Diamonds are photographed inside a white
- * tent lit from outside, so nearly every direction a stone looks is bright, in tones that differ
- * a little from panel to panel (the mosaic of white facets), with narrow dark cards for the
- * crisp dark slivers, the lens and camera dark where they look in, and a few small bright lamps
- * for sparkle (and, through dispersion, fire). Edges are sharp: soft ones read as a milky haze.
+ * The stones' studio: a dark room with many bright panels. A diamond looks clear and sparkly
+ * when its facets swing between bright white and deep dark: dim walls, about a third of the
+ * room bright panels (more of them overhead, where a face-up stone looks most), narrow dark
+ * cards across them, the lens and camera dark where they look in, and small hot lamps for glints
+ * (and, through dispersion, fire). Edges are sharp: soft ones, or a mostly bright room, read as
+ * a milky haze.
  * Directions are y up; sizes are half widths across and along (sine of the angle).
  */
 export const DIAMOND_STUDIO = {
-  top: 1.0, horizon: 0.9, floor: 0.8,
+  top: 0.24, horizon: 0.17, floor: 0.12,
   // Large lights: direction, half size [across, along], brightness added, softness of the edge (0 hard … 1 soft).
   lights: [],
-  // Many panels of different sizes and strengths round the stone (placed by a fixed random
-  // sequence): through the facets they break into the fine mosaic of a real diamond.
-  panels: { count: 420, seed: 7, elevation: [-60, 89], across: [0.012, 0.07], along: [0.02, 0.13], power: [0.2, 1.2], soft: 0.08 },
-  // Narrow darker cards among them (how much darker, 0 … 1), for the dark slivers.
-  cards: { count: 800, seed: 11, elevation: [-60, 89], across: [0.005, 0.03], along: [0.02, 0.18], power: [0.55, 0.95], soft: 0.06 },
+  // Many bright panels of different sizes and strengths round the stone (placed by a fixed
+  // random sequence), denser overhead: through the facets they break into a crisp mosaic.
+  panels: { count: 300, seed: 7, elevation: [-20, 89], across: [0.015, 0.08], along: [0.03, 0.18], power: [1.5, 5.0], soft: 0.05 },
+  // Narrow darker cards across them (how much darker, 0 … 1), for dark slivers in bright facets.
+  cards: { count: 200, seed: 11, elevation: [-60, 89], across: [0.005, 0.03], along: [0.02, 0.18], power: [0.6, 0.95], soft: 0.05 },
   // Darker seams and cards placed by hand: direction, half size, how much darker (0 … 1), softness.
   flags: [],
-  sparkles: { count: 14, size: [0.01, 0.016], power: [8, 16], elevation: [20, 75] },
+  // Small hot lamps: glints, and fire where their light splits into colours.
+  sparkles: { count: 40, size: [0.006, 0.012], power: [20, 60], elevation: [10, 80] },
   size: 1024,
 };
 

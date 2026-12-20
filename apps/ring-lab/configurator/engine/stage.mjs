@@ -597,10 +597,10 @@ export class Stage {
         planes: { value: planes },
         envMap: { value: this.maps.stones },
         ior: { value: g.ior },
-        // Under a light tent a real stone shows little fire: its full spread reads as a rainbow
-        // haze over the stone at rest, so stones get less than half of it. A camera blends a
-        // small stone's few pixels, so its fire looks softer still.
-        dispersion: { value: g.dispersion * (accent ? 0.2 : 0.45) },
+        // Nature's full spread reads as rainbow flecks all over a stone at rest, clouding it:
+        // a little over half keeps the fire in flashes. A camera blends a small stone's few
+        // pixels, so its fire looks softer still.
+        dispersion: { value: g.dispersion * (accent ? 0.25 : 0.55) },
         absorption: { value: new THREE.Vector3(...g.absorption) },
         brightness: { value: accent ? 1.25 : 0.95 },
         bounces: { value: steps.moving },

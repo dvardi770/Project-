@@ -87,11 +87,12 @@ async function designFor(spec) {
       frame: r.frame, bandTop: r.frame.radius,
     };
   }
-  // Lying down (the 360° video): on its side, resting on band and head. A heart lies point down,
-  // as hearts are shown.
-  if (spec.pose === 'flat') {
+  // Lying down (the 360° video): on its side, resting on band and head. 'face' (the shop's main
+  // photo) keeps the stone level, facing the camera. A heart lies point down, as hearts are shown.
+  if (spec.pose === 'flat' || spec.pose === 'face') {
     const pointDown = (spec.shape ?? spec.design?.shape ?? spec.designedShape) === 'heart';
-    design = { ...posed(design, restingPose(design, design.bandTop + 0.3, { pointDown })), flat: true, headAlong: pointDown ? 1 : -1 };
+    const pose = restingPose(design, design.bandTop + 0.3, { pointDown, level: spec.pose === 'face' });
+    design = { ...posed(design, pose), flat: true, headAlong: pointDown ? 1 : -1 };
   }
   return design;
 }
@@ -142,11 +143,13 @@ function turntableView(headAlong = -1) {
 }
 
 /**
- * The shop's main photo: the ring lying on its side, as jewellers photograph it, seen from a
- * little above the table on the stone's side, framed close (the 360° opens on the same view).
+ * The shop's main photo: the ring lying on its side with its stone level, as a product photo
+ * poses it, seen from 11° above the table on the stone's side, so the stone faces the camera
+ * nearly squarely (its star of arrows near the middle) and the band curves away behind it;
+ * framed close.
  */
 function lyingView(headAlong = -1) {
-  stage.frameTight({ polar: 61, azimuth: headAlong > 0 ? 0 : 180, margin: 0.86 });
+  stage.frameTight({ polar: 79, azimuth: headAlong > 0 ? 0 : 180, margin: 0.9 });
 }
 
 // ── Embedded in the ring builder: one combo from the collection's manifest ──
@@ -192,7 +195,7 @@ if (studioMode) {
       try {
         // The face photo (the shop's card and the first photo) is the ring lying on its side.
         const lying = m.view === 'face';
-        const spec = liveSpec(m.spec?.design ?? {}, { ...(m.spec ?? {}), pose: lying ? 'flat' : null });
+        const spec = liveSpec(m.spec?.design ?? {}, { ...(m.spec ?? {}), pose: lying ? 'face' : null });
         // The same ring from another angle needs no rebuilding.
         const key = JSON.stringify(spec);
         if (key !== shown) { shownDesign = await show(spec); shown = key; }

@@ -24,7 +24,7 @@ import { shapeOfName } from '../configurator/engine/cad.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { Resolution } from '../configurator/engine/resolution.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
-import { indexAt, stepWavelengths, wavelengthRGB, studioLights, studioFlags, VISIBLE } from '../configurator/engine/diamond.mjs';
+import { indexAt, stepWavelengths, wavelengthRGB, studioLights, studioFlags, DIAMOND_STUDIO, VISIBLE } from '../configurator/engine/diamond.mjs';
 // @ts-expect-error plain JavaScript module without type declarations
 import { GEMS } from '../configurator/engine/materials.mjs';
 
@@ -784,6 +784,19 @@ describe('poses for photos and the 360° video', () => {
     const headLow = Math.min(...pts.filter((_, i) => upright[i][1] > ring.frame.radius + 0.3).map((p) => p[1]));
     expect(headLow).toBeLessThan(0.05);
   });
+
+  it('keeps the stone level for the shop photo (level), still on the table', () => {
+    const ring = buildRing({ head: 'four-prong', shank: 'pave' });
+    const design = asDesign(ring);
+    const lying = posed(design, restingPose(design, ring.frame.radius + 0.3, { level: true }));
+    const m = lying.groups[0].matrix;
+    // The finger axis stands upright and the stone's axis (its y) lies level, towards −z.
+    expect(Math.abs(m[9])).toBeCloseTo(1, 6);
+    expect(m[5]).toBeCloseTo(0, 6);
+    expect(m[6]).toBeLessThan(-0.99);
+    const pts = samplePoints(lying) as number[][];
+    expect(Math.min(...pts.map((p) => p[1]))).toBeCloseTo(0, 3);
+  });
 });
 
 describe('CAD rings', () => {
@@ -1020,7 +1033,7 @@ describe('diamond engine', () => {
     const a = studioLights(), b = studioLights();
     expect(a).toEqual(b);
     expect(studioFlags()).toEqual(studioFlags());
-    expect(a.length).toBeGreaterThan(100);
+    expect(a.length).toBe(DIAMOND_STUDIO.panels.count + DIAMOND_STUDIO.sparkles.count);
     for (const [dir, size, power, soft] of [...a, ...studioFlags()]) {
       expect(Math.hypot(...dir)).toBeCloseTo(1, 6);
       expect(size.every((s: number) => s > 0 && s < 1)).toBe(true);
@@ -1030,5 +1043,20 @@ describe('diamond engine', () => {
     }
     // Cards darken without ever making the studio black.
     expect(Math.max(...studioFlags().map((f: [number[], number[], number]) => f[2]))).toBeLessThan(1);
+  });
+
+  it('rings the camera (the studio’s +y) with dark cards at each ring’s angle', () => {
+    const ring = { radius: 25, width: 5, power: 0.9 };
+    const cards = studioFlags({ ...DIAMOND_STUDIO, cards: null, flags: [], rings: [ring] });
+    expect(cards.length).toBeGreaterThanOrEqual(12);
+    for (const [dir, size, power] of cards) {
+      expect((Math.acos(dir[1]) * 180) / Math.PI).toBeCloseTo(25, 6);
+      expect(power).toBe(0.9);
+      // Across the ring: the ring's width.
+      expect(size[1]).toBeCloseTo(Math.sin((2.5 * Math.PI) / 180), 6);
+    }
+    // End to end all the way round: each card reaches its neighbours.
+    const step = (2 * Math.PI) / cards.length, chord = 2 * Math.sin((25 * Math.PI) / 180) * Math.tan(step / 2);
+    expect(2 * cards[0][1][0]).toBeGreaterThan(chord);
   });
 });

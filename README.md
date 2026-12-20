@@ -590,8 +590,9 @@ the design), and the widget draws everything in the shopper's browser with the r
   On the store's own website the bag keeps a small copy of the photo.
 - The 360° and 3D frame `viewer.html?embed&design=…&metal=…&shape=…&carat=…` (`&headMetal=…` for a
   two-tone ring, `&pose=flat&rotate=1&still` for the 360°). three.js comes from jsDelivr, as for the builders.
-- The shop's card picture and the first photo show the ring lying on its side, stone towards the camera,
-  as jewellers photograph rings (the 360° opens on the same view). Only the 360° turns by itself: the
+- The shop's card picture and the first photo show the ring lying on its side with its stone level, facing
+  the camera from a little above the table, the band curving away behind it, as jewellers photograph rings
+  (the 360° shows the ring resting on band and head, turning). Only the 360° turns by itself: the
   3D and every builder stay still until the shopper turns the ring (the builders keep a "Turn
   automatically" switch, off at the start).
 

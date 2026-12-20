@@ -35,8 +35,10 @@ export function samplePoints(design, step = 7) {
  * band and its head. `headAbove`: points higher than this (upright) count as the head.
  * `pointDown`: lie on the other side, so the stone's +z end (a heart's point) is at the bottom of
  * the picture; the head then points along +z instead of −z.
+ * `level`: keep the stone's axis level instead of tipping the head down to the table (a product
+ * photo's pose: the stone faces a camera a little above the table squarely, its arrows centred).
  */
-export function restingPose(design, headAbove, { pointDown = false } = {}) {
+export function restingPose(design, headAbove, { pointDown = false, level = false } = {}) {
   const pts = samplePoints(design);
   const head = pts.filter((p) => p[1] > headAbove), band = pts.filter((p) => p[1] <= headAbove);
   // Finger axis upright: the head now points along −z (+z when pointDown). Tipping by a about x
@@ -46,7 +48,8 @@ export function restingPose(design, headAbove, { pointDown = false } = {}) {
   const gap = (a) => { const m = posed(a); return lowest(head, m) - lowest(band, m); };
   let lo = -Math.PI / 4, hi = Math.PI / 4;
   // The head must come down to the table: find the tilt where head and band touch together.
-  if (head.length && gap(lo) * gap(hi) < 0) {
+  if (level) lo = hi = 0;
+  else if (head.length && gap(lo) * gap(hi) < 0) {
     for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (gap(lo) * gap(mid) <= 0) hi = mid; else lo = mid; }
   } else lo = hi = 0;
   const m = posed((lo + hi) / 2);

@@ -95,16 +95,16 @@ nothing needs a CAD file per variant: an **engagement ring builder** and a **wed
     reaching the mirror carries on as its mirror image. The girdle is frosted, as on a real stone.
     Light from below the girdle comes back off the setting in its metal's colour (a stone in yellow
     gold warms a little), the metal found as the part nearest the stone.
-  - The stones' studio is a dark room with many bright panels: dim walls, about 300 bright
-    sharp-edged panels of different strengths (denser overhead, where a face-up stone looks most)
-    with 200 narrow darker cards across them, placed by a fixed random sequence (the same on every
-    device), 40 small hot lamps for glints, and a dark, sharp-edged patch where the camera looks in,
-    white balanced a touch cool. Through the facets this becomes a clear, high-contrast mosaic of
-    bright white and deep dark facets that flashes as the stone turns, instead of glare or a milky
-    haze (a mostly bright room, or soft edges, read as cloudy). Stones get a little over half of
-    their natural fire (accent stones a quarter): the full spread reads as rainbow flecks all over
-    the stone. Each panel and card is drawn once into a cube map as a small instanced square, so
-    building it takes a moment on any phone.
+  - The stones' studio is a photographer's light tent that stays put round the camera while the
+    ring turns, as on a turntable, so every view is lit as a product photo is: bright round the
+    camera and dimmer towards the far side, a few large bright panels, the lens a sharp-edged dark
+    patch about 8° round, two dark rings round it (25° and 55° out) and 250 fine dark cards, placed
+    by a fixed random sequence (the same on every device), white balanced a touch cool. Through the
+    facets this gives the look of a jeweller's product photo: bright white facets, a crisp star of
+    dark arrows round the stone's middle and fine dark slivers out to its edge. Stones get a sixth
+    of their natural fire (accent stones a tenth): more reads as rainbow flecks all over the stone.
+    Each panel and card is drawn once into a cube map as a small instanced square, so building it
+    takes a moment on any phone.
   - Metal: physically based, in a studio of softboxes rendered once into an environment map;
     finishes as normal maps at real scale (brushed ones anisotropic); a deep, warm yellow gold, a
     rich rose and a crisp, slightly cool white. Both builders and the shop's photos, 360° videos

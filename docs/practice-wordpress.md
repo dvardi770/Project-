@@ -51,7 +51,9 @@ every metal and with the diamond they choose, so there are no photos to host any
 
 **Good to know about Render's free plan:**
 - A free server goes to sleep when nobody uses it. The first visit after a pause can take about a minute.
-  Each time it wakes it weighs the practice rings again, so pages are slower for about ten minutes.
+  It weighs the practice rings again only after an update that changed the ring designs, so pages are
+  slower for about ten minutes after such an update. A Nivoda download carries on where it stopped when
+  the server wakes again.
 - Free databases are temporary. Check Render's current terms. To practise for longer, choose a paid database.
 
 ## 2. Show the ring builder on WordPress

@@ -9,8 +9,10 @@
  * an order's own making price is worked out again with its stone and size (services/manufacturing.ts).
  * Nothing here is a real price.
  */
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { DiamondShape, MetalType, MountingStyle } from '@jewelry/db';
 import { DEFAULT_BUILDER_DIR } from '../src/services/customDesign';
 import { GRAMS_PER_OUNCE, STOCKED } from '../src/services/manufacturing';
@@ -109,6 +111,31 @@ export async function loadRingEngine(builderDir = DEFAULT_BUILDER_DIR): Promise<
     gramsOf: materials.gramsOf,
     density: (metal, karat) => materials.METALS[metal].density[metal === 'platinum' ? 'pt' : karat],
   };
+}
+
+/**
+ * A fingerprint of everything a practice ring's weights and prices come from: the engine files the
+ * weighing runs (ring.mjs and materials.mjs, and what they import), this file (the rings, their
+ * metals and the sample prices), practice-store.ts (what is written) and the stocked metals. Start-up weighs the rings again only when
+ * it changes, so the drawing engines (stage, diamond, metal) can change without a weighing.
+ */
+export async function weighingFingerprint(builderDir = DEFAULT_BUILDER_DIR): Promise<string> {
+  const files = new Set<string>();
+  const visit = async (file: string): Promise<void> => {
+    if (files.has(file)) return;
+    files.add(file);
+    const text = await readFile(file, 'utf8');
+    for (const [, rel] of text.matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g)) await visit(join(dirname(file), rel!));
+  };
+  await visit(join(builderDir, 'engine', 'ring.mjs'));
+  await visit(join(builderDir, 'engine', 'materials.mjs'));
+  const hash = createHash('sha256');
+  const add = (name: string, bytes: Buffer) => hash.update(name).update('\0').update(bytes).update('\0');
+  for (const file of [...files].sort()) add(relative(builderDir, file), await readFile(file));
+  for (const own of ['./practice-rings.ts', './practice-store.ts', '../src/services/manufacturing.ts']) {
+    add(own, await readFile(fileURLToPath(new URL(own, import.meta.url))));
+  }
+  return hash.digest('hex');
 }
 
 export interface PracticeRing {

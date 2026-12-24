@@ -9,7 +9,7 @@ import { encryptJson, parseEncryptionKey } from '@jewelry/platforms';
 import { MemoryCache, inventoryEpoch } from '@jewelry/shared/cache';
 import { loadConfig } from '../src/config';
 import { runCartCleanup } from '../src/jobs/cartCleanup';
-import { runFeedSync } from '../src/jobs/feedSync';
+import { NIVODA_PROGRESS_KEY, runFeedSync } from '../src/jobs/feedSync';
 import { runMetalPrices } from '../src/jobs/metalPrices';
 import { MAX_ATTEMPTS, runPlatformCharges } from '../src/jobs/platformCharges';
 import { runSupplierHolds } from '../src/jobs/supplierHolds';
@@ -262,6 +262,36 @@ describe.skipIf(!url)('worker jobs', () => {
 
     it('does nothing without Nivoda credentials', async () => {
       expect(await runFeedSync({ db, cache: new MemoryCache(), log: quiet, nivoda: null })).toBeNull();
+    });
+
+    it('carries on a run cut short by a restart, and forgets it once finished', async () => {
+      await db.appState.deleteMany();
+      const asked: string[] = [];
+      // Two natural stones and one lab-grown, a page each; the first run fails on the second page.
+      const answer = (fail: boolean) =>
+        vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+          const query = JSON.parse(String(init?.body)).query as string;
+          if (query.includes('authenticate')) return json({ data: { authenticate: { username_and_password: { token: 't' } } } });
+          if (query.includes('diamonds_by_query_count')) return json({ data: { as: { diamonds_by_query_count: 1 } } });
+          const lab = query.includes('labgrown: true');
+          const offset = Number(query.match(/offset: (\d+)/)![1]);
+          asked.push(`${lab ? 'lab' : 'natural'}@${offset}`);
+          if (!lab && offset === 1 && fail) return json({ errors: [{ message: 'Internal error' }] });
+          const items = lab ? (offset === 0 ? [nivodaItem(23, 90000)] : []) : [nivodaItem(21 + offset, 500000)];
+          return json({ data: { as: { diamonds_by_query: { total_count: lab ? 1 : 2, items } } } });
+        });
+      const sync = (fail: boolean) =>
+        runFeedSync({ db, cache: new MemoryCache(), log: quiet, nivoda: { username: 'u', password: 'p', pageSize: 1, fetch: answer(fail) as typeof fetch, sleep: async () => {} } });
+
+      await expect(sync(true)).rejects.toThrow(/Internal error/);
+      const noted = await db.appState.findUniqueOrThrow({ where: { key: NIVODA_PROGRESS_KEY } });
+      expect(noted.value).toMatchObject({ origin: 'NATURAL', offset: 1, fetched: 1 });
+
+      asked.length = 0;
+      const result = await sync(false);
+      expect(asked).toEqual(['natural@1', 'lab@0', 'lab@1']);
+      expect(result).toMatchObject({ fetched: 3, upserted: 3, syncRunId: (noted.value as { syncRunId: string }).syncRunId });
+      expect(await db.appState.findUnique({ where: { key: NIVODA_PROGRESS_KEY } })).toBeNull();
     });
   });
 

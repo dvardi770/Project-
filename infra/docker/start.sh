@@ -5,9 +5,9 @@
 # unless RUN_WORKER=false, the background worker (daily metal prices, billing fees and made-to-order
 # work, cart cleanup, the diamond feed when configured) runs in the same container.
 #
-# The practice store weighs its 273 rings with the 3D engine on every start: about ten minutes on a
-# small server (a tenth of a processor), longer than a host such as Render waits for a new server to
-# answer. So the API does not wait for it, and the worker starts after it, so the two never weigh and
+# The practice store weighs its 273 rings with the 3D engine when their designs changed since the
+# last weighing (otherwise its start-up takes seconds): about ten minutes on a small server (a tenth of
+# a processor), longer than a host such as Render waits for a new server to answer. So the API does not wait for it, and the worker starts after it, so the two never weigh and
 # work at the same time on little memory.
 set -e
 cd /app

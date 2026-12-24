@@ -932,3 +932,14 @@ model EternityStyle {
   @@index([tenantId, isActive, position])
   @@map("eternity_styles")
 }
+
+/// What the servers remember between restarts, one JSON value per key: which ring designs the
+/// practice store last weighed ('practice-rings'), and how far the Nivoda feed sync got
+/// ('feed-sync:nivoda'), so a restart carries on instead of starting over.
+model AppState {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("app_state")
+}

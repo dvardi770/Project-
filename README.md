@@ -144,11 +144,14 @@ rose head on a white or platinum band). Prices follow the making price: the engi
 (1 ct round, US 6; head and band each in its own metal) at sample metal prices (gold $4,000, platinum
 $1,600 an ounce), plus 30%, plus its accent diamonds at $900 a carat. Wedding and eternity bands are not
 in the shop; they stay in the band and eternity builders (the eternity builder has the engine's own
-styles, see Eternity styles). Every start-up (`--ensure`) weighs all 273 again (about
-15 seconds on a laptop, about ten minutes on a server with a tenth of a processor such as Render's free
-plan) and writes only what changed, so when the ring builder's designs change, the shop's weights, prices
-and side stones follow on the next deploy. In the Docker image the server answers while this runs (the
-shop shows the earlier prices until it is done), and the worker starts after it. The sample diamonds stand in until a
+styles, see Eternity styles). When the ring builder's designs have changed since the last weighing,
+start-up (`--ensure`) weighs all 273 again (about 15 seconds on a laptop, about ten minutes on a server
+with a tenth of a processor such as Render's free plan) and writes only what changed, so the shop's
+weights, prices and side stones follow on the next deploy. Otherwise it only checks them, in a few seconds:
+the database keeps a fingerprint of the designs last weighed (`AppState`: the engine files the weighing
+runs, the ring list, the sample prices), and a ring that is missing, or missing a metal, is weighed on its
+own. In the Docker image the server answers while this runs (the shop shows the earlier prices until it is
+done), and the worker starts after it. The sample diamonds stand in until a
 diamond feed brings stones (Nivoda's test account included): while the feed has some, start-up puts the
 sample diamonds away. Practice mode refuses to run beside another store, and start-up then carries on
 without it. The Docker image (`infra/docker/Dockerfile`) and `render.yaml` start a
@@ -474,6 +477,10 @@ waits until the practice store's start-up has weighed its rings, so the two neve
     range (`DEFAULT_NIVODA_RANGE`: 0.30–20 ct, D–J, FL–SI2, GIA or IGI, with a photo).
   - A search returns at most 50,000 stones, so a carat range with more is split in two until each part
     fits. The log gives each part's count and how long it will take.
+  - A whole run takes days, so it notes how far it got after every page (`AppState`, key
+    `feed-sync:nivoda`). A run cut short by a restart, a deploy or a server put to sleep carries on from
+    there, under the same run, so its end still withdraws only stones it never saw. A run started more
+    than a week ago (or over other filters) starts over.
   - `NIVODA_ENDPOINT` points it at Nivoda's test server
     (`https://intg-customer-staging.nivodaapi.net/api/diamonds`, test account in the guide, §3.1).
   - Steps in plain words: `docs/melore-site.md` (Connect Nivoda's diamonds).

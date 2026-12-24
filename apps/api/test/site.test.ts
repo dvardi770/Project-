@@ -355,18 +355,40 @@ describe.skipIf(!url)("the store's own website", () => {
     }
   });
 
-  it('weighs the rings again at start-up, putting right a changed price and leaving the rest alone', async () => {
+  it('weighs the rings again at start-up only when their designs changed, putting right a changed price', async () => {
     const where = { setting: { tenantId, sku: 'PRACTICE-CLASSIC-SOLITAIRE' }, metal: 'WHITE_GOLD_14K' as const, headMetal: null };
     const before = await db.virtualSettingVariant.findFirstOrThrow({ where });
     const other = await db.virtualSettingVariant.findFirstOrThrow({ where: { ...where, metal: 'PLATINUM_950' } });
-    await db.virtualSettingVariant.update({ where: { id: before.id }, data: { castingCost: '1.00' } });
+    const rose = await db.virtualSettingVariant.findFirstOrThrow({ where: { ...where, metal: 'ROSE_GOLD_14K' } });
+    const cost = async (id: string) => (await db.virtualSettingVariant.findUniqueOrThrow({ where: { id } })).castingCost.toFixed(2);
+    const remembered = await db.appState.findUniqueOrThrow({ where: { key: 'practice-rings' } });
+    const site = { site: 'https://my-shop.example.com', ensure: true, rings: 'featured' as const };
     const log = console.log;
-    console.log = () => {};
+    const lines: string[] = [];
+    console.log = (...a: unknown[]) => void lines.push(a.join(' '));
     try {
-      await practice({ site: 'https://my-shop.example.com', ensure: true, rings: 'featured' }, db);
-      expect((await db.virtualSettingVariant.findUniqueOrThrow({ where: { id: before.id } })).castingCost.toFixed(2)).toBe(before.castingCost.toFixed(2));
-      // A price that was already right is not written again.
+      // The same designs as last time: nothing is weighed, so a restart is quick.
+      await db.virtualSettingVariant.update({ where: { id: before.id }, data: { castingCost: '1.00' } });
+      await practice(site, db);
+      expect(lines.join('\n')).toMatch(/0 weighed, the rest unchanged/);
+      expect(await cost(before.id)).toBe('1.00');
+      // A ring missing a metal is weighed and put right, whatever the designs.
+      await db.virtualSettingVariant.update({ where: { id: rose.id }, data: { isActive: false } });
+      await practice(site, db);
+      expect(lines.join('\n')).toMatch(/1 weighed, the rest unchanged/);
+      expect((await db.virtualSettingVariant.findUniqueOrThrow({ where: { id: rose.id } })).isActive).toBe(true);
+      expect(await cost(before.id)).toBe(before.castingCost.toFixed(2));
+
+      // New designs: every ring is weighed again; a price that was already right is not written again.
+      await db.virtualSettingVariant.update({ where: { id: before.id }, data: { castingCost: '1.00' } });
+      await db.appState.update({ where: { key: 'practice-rings' }, data: { value: { fingerprint: 'older designs' } } });
+      lines.length = 0;
+      await practice(site, db);
+      expect(lines.join('\n')).toMatch(/Weighing \d+ practice rings/);
+      expect(await cost(before.id)).toBe(before.castingCost.toFixed(2));
       expect((await db.virtualSettingVariant.findUniqueOrThrow({ where: { id: other.id } })).updatedAt).toEqual(other.updatedAt);
+      // ...and the designs are remembered for the next start.
+      expect((await db.appState.findUniqueOrThrow({ where: { key: 'practice-rings' } })).value).toEqual(remembered.value);
     } finally {
       console.log = log;
     }

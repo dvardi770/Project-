@@ -3,8 +3,9 @@
 The server now has its own website, so you don't need WordPress. It has four parts:
 
 - **Shop**: choose a ring setting and a certified diamond. Each setting has its own page with photos
-  from four angles, a 360° view and live 3D, which change as you pick the stone shape and metal. The
-  review shows the ring with the diamond you chose, in its shape and size.
+  from four angles, a 360° view and live 3D, which change as you pick the stone shape and metal. Each
+  diamond has its own page too: its 360° video, its photo, its grading certificate and your ring drawn
+  with it, before you choose it. The review shows the ring with the diamond you chose, in its shape and size.
 - **Design a ring**: the 3D ring builder, on the whole screen.
 - **Wedding bands**: the 3D band builder, one ring or a matching pair, on the whole screen.
 - **Merchant**: a link to your dashboard, where orders arrive as job bags.
@@ -94,7 +95,7 @@ its own copy, so the shop stays fast. Your Nivoda login never goes anywhere else
 each, so the server reads about 6,000 stones an hour. It reads only stones a ring builder sells:
 
 - natural and lab-grown, every shape;
-- 0.30 to 5 carats, colour D to J, clarity down to SI2;
+- 0.30 to 20 carats, colour D to J, clarity down to SI2;
 - graded by GIA or IGI;
 - for sale now, with a photo.
 

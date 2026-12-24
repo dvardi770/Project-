@@ -471,7 +471,7 @@ waits until the practice store's start-up has weighed its rings, so the two neve
   - It waits `NIVODA_REQUEST_GAP_SECONDS` (default 30, as Nivoda asks) between requests. Every
     Nivoda request from the worker counts, holds included. That is about 6,000 stones an hour.
   - It fetches only stones for sale now (`availability: AVAILABLE`, `hide_memo`) within the builder's
-    range (`DEFAULT_NIVODA_RANGE`: 0.30–5 ct, D–J, FL–SI2, GIA or IGI, with a photo).
+    range (`DEFAULT_NIVODA_RANGE`: 0.30–20 ct, D–J, FL–SI2, GIA or IGI, with a photo).
   - A search returns at most 50,000 stones, so a carat range with more is split in two until each part
     fits. The log gives each part's count and how long it will take.
   - `NIVODA_ENDPOINT` points it at Nivoda's test server
@@ -578,9 +578,16 @@ the design), and the widget draws everything in the shopper's browser with the r
 - **Settings step.** The cards show each setting with the chosen centre stone shape (the "Centre stone"
   bar), 60 at a time ("Show more settings"); only the cards on or near the screen are drawn. A card
   opens the setting's page: photos (lying down, angled, front, side), the 360° and live 3D, its shapes,
-  centre stone sizes (0.5 to 3 ct, within the setting's range) and metals, each of which redraws the
+  centre stone sizes (0.5 to 5 ct, within the setting's range) and metals, each of which redraws the
   photos, then the setting price and its details. The shape chosen there starts the diamond search, and
-  so does a size: stones within about 15% of it.
+  so does a size: stones within about 15% of it. The practice rings take 0.5 to 20 ct stones
+  (`MAX_CENTRE_CARAT`); their price is weighed with a 1 ct stone, the making price with the chosen one.
+- **Diamonds step.** The carat slider moves in steps (0.05–0.1 ct below 2 ct, 0.25 ct to 4 ct, then
+  wider, up to 30 ct), from the setting's smallest to its largest stone. Each diamond opens its own page
+  before it is chosen: the supplier's 360° video (a video file plays in the page; another site's player
+  is framed, sandboxed, with a link to open it in a tab), its photo, its grading report (the grades as on
+  the report, depth and table included, and a link to the lab's own report when the feed gives one) and
+  the ring drawn with it. "Choose this diamond" there opens the review.
 - **Two-tone metals.** A variant can have a head in another metal than its band
   (`VirtualSettingVariant.headMetal`; null when the ring is all one metal, `metal` is then the band's).
   The setting's page shows these under "Two-tone", each tile split corner to corner by a slender line,

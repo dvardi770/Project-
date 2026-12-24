@@ -36,8 +36,11 @@ const DIAMONDS = Array.from({ length: 30 }, (_, i) => ({
   id: `dia-${i + 1}`, inventory: i === 2 ? 'MERCHANT' : 'FEED', origin: i % 2 ? 'LAB_GROWN' : 'NATURAL', shape: i % 3 ? 'ROUND' : 'OVAL',
   carat: 0.7 + i * 0.05, color: 'DEFGHIJ'[i % 7], clarity: ['VVS1', 'VS1', 'VS2', 'SI1'][i % 4], cut: 'EXCELLENT', polish: 'EXCELLENT', symmetry: 'EXCELLENT', fluorescence: 'NONE',
   lab: 'GIA', certificateNumber: `21414${i}`, certificateUrl: `https://www.gia.edu/report-check?reportno=21414${i}`,
-  measurements: { lengthMm: 6.4, widthMm: 6.4, depthMm: 3.9, lwRatio: 1 }, imageUrl: img(`dia-${i + 1}`), videoUrl: `https://v360.ringbuilder.test/dia-${i + 1}`, deliveryDays: 7, price: usd(1500 + i * 210.5),
+  measurements: { lengthMm: 6.4, widthMm: 6.4, depthMm: 3.9, lwRatio: 1 }, depthPercent: 61.8, tablePercent: 57, imageUrl: img(`dia-${i + 1}`), videoUrl: `https://v360.ringbuilder.test/dia-${i + 1}`, deliveryDays: 7, price: usd(1500 + i * 210.5),
 }));
+// A supplier's video as a file, and a stone whose links are not to be trusted.
+DIAMONDS[3].videoUrl = 'https://cdn.ringbuilder.test/dia-4.mp4';
+Object.assign(DIAMONDS[4], { imageUrl: null, videoUrl: 'javascript:window.__xss=1', certificateUrl: 'javascript:window.__xss=1' });
 
 // A render collection's manifest (apps/ring-lab), with one rendered variant of the Round Halo.
 const RENDER_MANIFEST = {
@@ -215,12 +218,16 @@ const w = (page) => page.locator('jewelry-configurator');
 const shot = async (page, name) => shots && (await page.screenshot({ path: join(shots, `${name}.png`) }));
 const setRange = (locator, value) => locator.evaluate((el, v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, value);
 const lastDiamondQuery = () => api.requests.filter((r) => r.path === '/api/v1/diamonds').at(-1).q;
+/** Opens a diamond's own page from the list and chooses it there: the review opens. */
+async function chooseDiamond(page, row) {
+  await (typeof row === 'object' && !(row instanceof RegExp) ? row : w(page).getByRole('button', { name: row })).click();
+  await w(page).locator('.product-info').getByRole('button', { name: 'Choose this diamond' }).click();
+  await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
+}
 async function buildRing(page) {
   await w(page).getByRole('button', { name: /Classic Solitaire/ }).click();
   await w(page).getByRole('button', { name: 'Choose a diamond', exact: true }).click();
-  await w(page).getByRole('button', { name: /^Select 0\.75 ct Round/ }).click();
-  await w(page).getByRole('button', { name: 'Review ring', exact: true }).click();
-  await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
+  await chooseDiamond(page, /^View 0\.75 ct Round/);
 }
 
 console.log('jewelry-configurator e2e');
@@ -305,7 +312,7 @@ await scenario('step 2 searches diamonds with shape, carat, colour and price sli
   await w(page).getByText('10 diamonds').waitFor();
   assert.equal(lastDiamondQuery().shape, 'OVAL');
 
-  await setRange(w(page).getByLabel('Maximum carat'), 1.5);
+  await setRange(w(page).getByLabel('Maximum carat'), 12); // the carat slider's stops: 0.5, 0.6, 0.7, 0.75 … 1.5 is the 13th
   await setRange(w(page).getByLabel('Minimum colour'), 1);
   await setRange(w(page).getByLabel('Maximum colour'), 3);
   await setRange(w(page).getByLabel('Maximum price'), 10); // $5,000
@@ -316,7 +323,7 @@ await scenario('step 2 searches diamonds with shape, carat, colour and price sli
   assert.deepEqual({ caratMax: q.caratMax, color: q.color, priceMax: q.priceMax, priceMin: q.priceMin, page: q.page }, { caratMax: '1.5', color: 'E,F,G', priceMax: '5000', priceMin: undefined, page: '1' });
 
   // thumbs cannot cross
-  await setRange(w(page).getByLabel('Minimum carat'), 2.5);
+  await setRange(w(page).getByLabel('Minimum carat'), 20); // 2.5 ct
   await w(page).getByText('1.50 ct – 1.50 ct').waitFor();
 
   await w(page).getByLabel('Sort by').selectOption('price_desc');
@@ -324,6 +331,54 @@ await scenario('step 2 searches diamonds with shape, carat, colour and price sli
   await w(page).getByRole('button', { name: 'Lab-Grown' }).click();
   await page.waitForTimeout(400);
   assert.deepEqual({ sort: lastDiamondQuery().sort, origin: lastDiamondQuery().origin }, { sort: 'price_desc', origin: 'LAB_GROWN' });
+});
+
+await scenario("a diamond's own page shows its video, photo and grading report before the review", {}, async (page) => {
+  await w(page).getByRole('button', { name: /Classic Solitaire/ }).click();
+  await w(page).getByRole('button', { name: 'Choose a diamond', exact: true }).click();
+  await w(page).getByRole('button', { name: /^View 0\.75 ct Round/ }).click();
+  await w(page).getByRole('heading', { name: '0.75 ct Round' }).waitFor();
+  // The supplier's 360° video first: another site's page, in a sandboxed frame, or in a tab of its own.
+  const frame = w(page).locator('.hero iframe');
+  assert.equal(await frame.getAttribute('src'), 'https://v360.ringbuilder.test/dia-2');
+  assert.match(await frame.getAttribute('sandbox'), /allow-scripts/);
+  assert.equal(await w(page).getByRole('link', { name: /Open it in a new tab/ }).getAttribute('href'), 'https://v360.ringbuilder.test/dia-2');
+  await w(page).getByText('With the Classic Solitaire in 14K White Gold: $2,710.50').waitFor();
+  await shot(page, '2-diamond-page-video');
+  // Its photo.
+  await w(page).getByRole('button', { name: 'Photo', exact: true }).click();
+  await w(page).locator('.hero img[src="https://cdn.ringbuilder.test/dia-2.svg"]').waitFor();
+  // Its grading report, and the lab's own report a click away.
+  await w(page).getByRole('button', { name: 'Certificate', exact: true }).click();
+  const report = w(page).locator('.report');
+  await report.getByText('GIA grading report').waitFor();
+  await report.getByText('Report no. 214141').waitFor();
+  await report.getByText('61.8%').waitFor();
+  assert.equal(await report.getByRole('link', { name: /See the full GIA report/ }).getAttribute('href'), 'https://www.gia.edu/report-check?reportno=214141');
+  await shot(page, '2-diamond-page-report');
+  // Back to the list, at that diamond: nothing is chosen yet.
+  await w(page).getByRole('button', { name: '← All diamonds' }).click();
+  await w(page).getByRole('heading', { name: 'Choose your diamond' }).waitFor();
+  assert.ok(await w(page).getByRole('button', { name: 'Review ring', exact: true }).isDisabled());
+  await page.waitForFunction(() => /^View 0\.75 ct Round/.test(document.querySelector('jewelry-configurator').shadowRoot.activeElement?.getAttribute('aria-label') ?? ''));
+  // Links that are not https never reach the page: no video, no report link.
+  await w(page).getByRole('button', { name: /^View 0\.90 ct Round/ }).click();
+  await w(page).locator('.report').waitFor();
+  assert.equal(await w(page).locator('.hero iframe, .hero video').count(), 0);
+  assert.equal(await w(page).getByRole('button', { name: 'Video', exact: true }).count(), 0);
+  assert.equal(await w(page).locator('a[href^="javascript"]').count(), 0);
+  await w(page).getByText('Ask us for a copy of the full report.').waitFor();
+  assert.equal(await page.evaluate(() => window.__xss), undefined);
+  // A video file plays in the page; the bar's button chooses the diamond too.
+  await w(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await w(page).getByRole('button', { name: /^View 0\.85 ct Oval/ }).click();
+  assert.equal(await w(page).locator('.hero video').getAttribute('src'), 'https://cdn.ringbuilder.test/dia-4.mp4');
+  await w(page).locator('.bar').getByRole('button', { name: 'Choose this diamond' }).click();
+  await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
+  await w(page).locator('.summary').getByText('0.85 ct Oval').waitFor();
+  // Back in the list, the chosen diamond shows as chosen.
+  await w(page).locator('.summary').getByRole('button', { name: 'Change' }).nth(1).click();
+  await w(page).getByRole('button', { name: /^View 0\.85 ct Oval.*, selected$/ }).waitFor();
 });
 
 await scenario('Shopify: adds the priced variant through /cart/add.js', { globals: 'window.Shopify = { shop: "x.myshopify.com", routes: { root: "/" } };' }, async (page) => {
@@ -409,16 +464,14 @@ await scenario('a diamond that sold meanwhile is reported and removed', {}, asyn
   assert.ok(await w(page).getByRole('button', { name: 'Add to Cart' }).isDisabled());
   await w(page).getByRole('button', { name: 'Choose another diamond' }).click();
   await w(page).getByRole('heading', { name: 'Choose your diamond' }).waitFor();
-  assert.equal(await w(page).getByRole('button', { name: /^Select 0\.75 ct Round/ }).count(), 0);
+  assert.equal(await w(page).getByRole('button', { name: /^View 0\.75 ct Round/ }).count(), 0);
   assert.ok(await w(page).getByRole('button', { name: 'Review ring', exact: true }).isDisabled());
 });
 
 await scenario('review shows rendered photos from four angles, a 360° video and live 3D', {}, async (page) => {
   await w(page).getByRole('button', { name: /Round Halo/ }).click();
   await w(page).getByRole('button', { name: 'Choose a diamond', exact: true }).click();
-  await w(page).getByRole('button', { name: /^Select 0\.95 ct Round/ }).click(); // the halo takes 0.9–1.2 ct
-  await w(page).getByRole('button', { name: 'Review ring', exact: true }).click();
-  await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
+  await chooseDiamond(page, /^View 0\.95 ct Round/); // the halo takes 0.9–1.2 ct
   const hero = w(page).locator('.hero.rendered');
   // Platinum is shown with the white-metal renders; the angled view comes first.
   const base = 'https://renders.ringbuilder.test/sample/media/round-halo/white-round-white';
@@ -448,9 +501,7 @@ await scenario('review shows rendered photos from four angles, a 360° video and
     api.failRenders = true;
     await w(page).getByRole('button', { name: /Round Halo/ }).click();
     await w(page).getByRole('button', { name: 'Choose a diamond', exact: true }).click();
-    await w(page).getByRole('button', { name: /^Select 0\.95 ct Round/ }).click();
-    await w(page).getByRole('button', { name: 'Review ring', exact: true }).click();
-    await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
+    await chooseDiamond(page, /^View 0\.95 ct Round/);
     const hero = w(page).locator('.hero.rendered');
     await hero.locator(`img[src="${base}/threequarter.webp"]`).waitFor();
     assert.equal(await w(page).locator('.render-thumb').count(), 6); // four views, 360°, 3D
@@ -514,8 +565,13 @@ await scenario('settings drawn live: stone shape on the cards, a setting page wi
   await w(page).getByRole('button', { name: 'Choose an oval diamond' }).click();
   await w(page).locator('.stone').first().waitFor();
   assert.equal(lastDiamondQuery().shape, 'OVAL');
-  await w(page).getByRole('button', { name: /^Select 0\.85 ct Oval/ }).click();
-  await w(page).getByRole('button', { name: 'Review ring', exact: true }).click();
+  // The diamond's own page draws the ring with it before it is chosen.
+  await w(page).getByRole('button', { name: /^View 0\.85 ct Oval/ }).click();
+  await w(page).getByRole('button', { name: 'On your ring' }).click();
+  await w(page).getByText('Your Classic Solitaire in Platinum 950, drawn with this 0.85 ct diamond.').waitFor();
+  await w(page).locator('.hero img.live').waitFor();
+  await shot(page, '8-diamond-on-ring');
+  await w(page).locator('.product-info').getByRole('button', { name: 'Choose this diamond' }).click();
   await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
   await w(page).getByText('Drawn with your 0.85 ct oval diamond. Your ring is made to order.').waitFor();
   await page.waitForFunction(() => window.__asked.some((a) => a.spec.carat === 0.85 && a.spec.shape === 'oval' && a.spec.metal === 'platinum' && a.view === 'face'));
@@ -559,11 +615,9 @@ await scenario('settings drawn live: stone shape on the cards, a setting page wi
     // The diamond search starts round the chosen size; the ring is added in the two-tone metal.
     await w(page).getByRole('button', { name: 'Choose a round diamond' }).click();
     await w(page).locator('.stone').first().waitFor();
-    assert.deepEqual({ caratMin: lastDiamondQuery().caratMin, caratMax: lastDiamondQuery().caratMax }, { caratMin: '1.7', caratMax: '2.3' });
+    assert.deepEqual({ caratMin: lastDiamondQuery().caratMin, caratMax: lastDiamondQuery().caratMax }, { caratMin: '1.7', caratMax: '2.5' }); // on the slider's stops
     await w(page).locator('.lede', { hasText: 'For your Classic Solitaire in 14K Yellow Gold band, 14K White Gold head.' }).waitFor();
-    await w(page).locator('.stone').first().getByRole('button', { name: /^Select/ }).click();
-    await w(page).getByRole('button', { name: 'Review ring', exact: true }).click();
-    await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
+    await chooseDiamond(page, w(page).locator('.stone-main').first());
     await page.waitForFunction(() => window.__asked.some((a) => a.spec.headMetal === 'white' && a.spec.metal === 'yellow' && a.spec.carat > 1.6 && a.view === 'face'));
   });
   solitaire.variants = saved;
@@ -602,8 +656,12 @@ await scenario('phone-width layout has no horizontal overflow', { viewport: { wi
   await w(page).getByText('30 diamonds').waitFor();
   assert.deepEqual(await overflow(), []);
   await shot(page, '2-diamonds-phone');
-  await w(page).getByRole('button', { name: /^Select 0\.75 ct Round/ }).click();
-  await w(page).getByRole('button', { name: 'Review ring', exact: true }).click();
+  await w(page).getByRole('button', { name: /^View 0\.75 ct Round/ }).click();
+  await w(page).getByRole('button', { name: 'Certificate', exact: true }).click();
+  await w(page).locator('.report').waitFor();
+  assert.deepEqual(await overflow(), []);
+  await shot(page, '2-diamond-page-phone');
+  await w(page).locator('.bar').getByRole('button', { name: 'Choose this diamond' }).click();
   await w(page).getByRole('heading', { name: 'Review your ring' }).waitFor();
   assert.deepEqual(await overflow(), []);
   // tap targets

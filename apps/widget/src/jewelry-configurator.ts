@@ -55,7 +55,17 @@ const METALS = [
 const STYLES = ['SOLITAIRE', 'HALO', 'HIDDEN_HALO', 'PAVE', 'THREE_STONE', 'SIDE_STONE', 'BEZEL', 'CHANNEL', 'VINTAGE', 'CATHEDRAL'] as const;
 
 /** Centre stone sizes a setting's page can show it with (carats), within the setting's range. */
-const CARAT_CHOICES = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+const CARAT_CHOICES = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5];
+
+/** The carat slider's stops: close together where most diamonds are, further apart for large ones. */
+const CARAT_STOPS = [
+  0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.7, 1.75, 1.8, 1.9, 2, 2.25, 2.5, 2.75,
+  3, 3.25, 3.5, 3.75, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 9, 10, 11, 12, 13, 14, 15, 17.5, 20, 25, 30,
+];
+
+/** A setting's carat slider stops: the ends of its range [lo, hi], the stops between, and the sizes chosen. */
+const caratStops = (lo: number, hi: number, chosen: readonly number[] = []) =>
+  [...new Set([lo, hi, ...chosen, ...CARAT_STOPS])].filter((c) => c >= lo - 1e-9 && c <= hi + 1e-9).sort((a, b) => a - b);
 
 /** Settings loaded at a time in the list; "Show more" loads the next lot. */
 const SETTINGS_PAGE = 60;
@@ -228,6 +238,9 @@ export class JewelryConfigurator extends LitElement {
   @state() private price: [number, number] = [0, PRICE_STOPS.length];
   @state() private sort: string = 'price_asc';
   @state() private diamond: Diamond | null = null;
+  /** The diamond whose own page is open in step 2: its video, photo and grading report. */
+  @state() private stone: Diamond | null = null;
+  @state() private stoneView = 'video';
   /** Filters start collapsed when the widget is narrow, so results are visible first. */
   @state() private filtersOpen = true;
 
@@ -414,6 +427,7 @@ export class JewelryConfigurator extends LitElement {
 
     // A new setting changes which stones fit: reset the stone and its filters.
     this.diamond = null;
+    this.stone = null;
     this.shapes = [];
     const lo = Math.max(0.1, setting.centerCarat.min);
     const hi = Math.max(lo, setting.centerCarat.max);
@@ -429,6 +443,32 @@ export class JewelryConfigurator extends LitElement {
     // The setting is shown with this stone from now on.
     if (liveShape(d.shape)) this.previewShape = d.shape;
     this.previewCarat = d.carat;
+  }
+
+  /** Opens a diamond's own page: its video, photo and grading report, and the ring drawn with it. */
+  private openStone(d: Diamond): void {
+    this.stone = d;
+    this.stoneView = safeUrl(d.videoUrl) ? 'video' : safeUrl(d.imageUrl) ? 'photo' : 'report';
+    void this.updateComplete.then(() => {
+      if (this.getBoundingClientRect().top < 0) this.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      this.renderRoot.querySelector<HTMLElement>('h2')?.focus();
+    });
+  }
+
+  /** Back from a diamond's page to the list, with the focus on that diamond. */
+  private closeStone(): void {
+    const id = this.stone?.id ?? '';
+    this.stone = null;
+    void this.updateComplete.then(() => {
+      const row = [...this.renderRoot.querySelectorAll<HTMLElement>('.stone')].find((el) => el.dataset.id === id);
+      row?.querySelector<HTMLElement>('.stone-main')?.focus();
+    });
+  }
+
+  /** Takes the diamond on show and moves on to the review. */
+  private chooseStone(d: Diamond): void {
+    this.pickDiamond(d);
+    this.go(3);
   }
 
   /** The centre stone size a setting's page shows: the chosen one if the setting takes it, else 1 ct (or the nearest). */
@@ -514,13 +554,19 @@ export class JewelryConfigurator extends LitElement {
       const c = this.shownCarat(this.setting);
       const lo = Math.max(0.1, this.setting.centerCarat.min);
       const hi = Math.max(lo, this.setting.centerCarat.max);
-      const range: [number, number] = [Math.max(lo, Math.round(c * 0.85 * 100) / 100), Math.min(hi, Math.round(c * 1.15 * 100) / 100)];
+      // On the slider's stops: the nearest at or below 85% of it, and at or above 115%.
+      const stops = caratStops(lo, hi);
+      const range: [number, number] = [
+        stops.filter((x) => x <= c * 0.85 + 1e-9).at(-1) ?? lo,
+        stops.find((x) => x >= c * 1.15 - 1e-9) ?? hi,
+      ];
       if (range.join() !== this.carat.join()) {
         this.carat = range;
         this.diamonds = [];
       }
     }
     this.step = step;
+    this.stone = null;
     this.cart = { phase: 'idle' };
     this.show360 = false;
     this.renderView = 'face';
@@ -933,7 +979,7 @@ export class JewelryConfigurator extends LitElement {
                           this.caratChosen = true;
                         }}
                       >
-                        <span class="ico"><span class="size" style="--s:${Math.cbrt(c / 3).toFixed(3)}">${stoneIcon(shape)}</span></span>
+                        <span class="ico"><span class="size" style="--s:${Math.cbrt(c / carats.at(-1)!).toFixed(3)}">${stoneIcon(shape)}</span></span>
                         <span>${c} ct</span>
                       </button>
                     `,
@@ -1058,9 +1104,12 @@ export class JewelryConfigurator extends LitElement {
   // ── Step 2 ──
 
   private renderDiamonds(): TemplateResult {
+    if (this.stone) return this.renderStonePage(this.stone);
     const s = this.setting!;
     const caratLo = Math.max(0.1, s.centerCarat.min);
     const caratHi = Math.max(caratLo, s.centerCarat.max);
+    const stops = caratStops(caratLo, caratHi, this.carat);
+    const stopAt = (c: number) => Math.max(0, stops.findIndex((x) => Math.abs(x - c) < 1e-9));
     const priceLabel = (i: number) => (i >= PRICE_STOPS.length ? 'No limit' : this.money({ amount: PRICE_STOPS[i]!, currency: this.variant!.price.currency }));
     const count = this.diamondsCapped ? `${this.diamondsTotal.toLocaleString()}+` : this.diamondsTotal.toLocaleString();
 
@@ -1125,12 +1174,12 @@ export class JewelryConfigurator extends LitElement {
 
             ${this.renderRange({
               label: 'Carat',
-              min: caratLo,
-              max: caratHi,
-              step: 0.05,
-              value: this.carat,
-              format: (v) => `${v.toFixed(2)} ct`,
-              onChange: (v) => (this.carat = v),
+              min: 0,
+              max: stops.length - 1,
+              step: 1,
+              value: [stopAt(this.carat[0]), stopAt(this.carat[1])],
+              format: (i) => `${stops[i]!.toFixed(2)} ct`,
+              onChange: ([lo, hi]) => (this.carat = [stops[lo]!, stops[hi]!]),
             })}
             ${this.renderRange({
               label: 'Colour',
@@ -1247,25 +1296,203 @@ export class JewelryConfigurator extends LitElement {
     const selected = this.diamond?.id === d.id;
     const image = safeUrl(d.imageUrl);
     const pills = [d.color, d.clarity, d.cut ? titleCase(d.cut) : null].filter(Boolean) as string[];
+    const about = [
+      d.lab !== 'NONE' ? `${d.lab} certified` : 'Uncertified',
+      safeUrl(d.videoUrl) ? 'Video' : null,
+      d.deliveryDays ? `Ships in ${d.deliveryDays} days` : null,
+    ].filter(Boolean);
     return html`
-      <li class="stone ${selected ? 'selected' : ''}">
-        <span class="thumb small">${image ? html`<img src=${image} alt="" loading="lazy" />` : stoneIcon(d.shape)}</span>
-        <span class="stone-info">
-          <b>${this.diamondTitle(d)}</b>
-          <span class="pills">
-            ${pills.map((p) => html`<span class="pill">${p}</span>`)}
-            ${d.origin === 'LAB_GROWN' ? html`<span class="pill tone">Lab-grown</span>` : nothing}
-            ${d.inventory === 'MERCHANT' ? html`<span class="pill tone">In our showroom</span>` : nothing}
+      <li class="stone ${selected ? 'selected' : ''}" data-id=${d.id}>
+        <button
+          type="button"
+          class="stone-main"
+          aria-label="View ${this.diamondTitle(d)}, ${this.money(d.price)}${selected ? ', selected' : ''}"
+          @click=${() => this.openStone(d)}
+        >
+          <span class="thumb small">${image ? html`<img src=${image} alt="" loading="lazy" />` : stoneIcon(d.shape)}</span>
+          <span class="stone-info">
+            <b>${this.diamondTitle(d)}</b>
+            <span class="pills">
+              ${pills.map((p) => html`<span class="pill">${p}</span>`)}
+              ${d.origin === 'LAB_GROWN' ? html`<span class="pill tone">Lab-grown</span>` : nothing}
+              ${d.inventory === 'MERCHANT' ? html`<span class="pill tone">In our showroom</span>` : nothing}
+            </span>
+            <small class="muted">${about.join(' · ')}</small>
           </span>
-          <small class="muted">
-            ${d.lab !== 'NONE' ? `${d.lab} certified` : 'Uncertified'}${d.deliveryDays ? ` · Ships in ${d.deliveryDays} days` : ''}
-          </small>
-        </span>
-        <span class="stone-price">${this.money(d.price)}</span>
-        <button type="button" class="btn ${selected ? 'chosen' : 'ghost'} small" aria-pressed=${selected} @click=${() => this.pickDiamond(d)}>
-          ${selected ? 'Selected' : 'Select'}<span class="sr"> ${this.diamondTitle(d)}, ${this.money(d.price)}</span>
+          <span class="stone-price">${this.money(d.price)}</span>
+          <span class="btn ${selected ? 'chosen' : 'ghost'} small" aria-hidden="true">${selected ? 'Selected' : 'View'}</span>
         </button>
       </li>
+    `;
+  }
+
+  /**
+   * A diamond's own page, before it is chosen: its 360° video, photo and grading report, the ring
+   * drawn with it, its price and the ring's total.
+   */
+  private renderStonePage(d: Diamond): TemplateResult {
+    const s = this.setting!;
+    const v = this.variant!;
+    const name = `${d.carat.toFixed(2)} ct ${titleCase(d.shape).toLowerCase()} diamond`;
+    const image = safeUrl(d.imageUrl);
+    const video = safeUrl(d.videoUrl);
+    const certified = d.lab !== 'NONE';
+    const spec = this.isLive(s) ? this.liveSpec(s, v, d.shape, fromCad(s) ? undefined : d.carat) : null;
+    const onRing = spec ? this.livePhoto(spec, 'face') : null;
+    const views: [string, string][] = [
+      ...(video ? [['video', '360° video'] as [string, string]] : []),
+      ...(image ? [['photo', 'Photo'] as [string, string]] : []),
+      ['report', certified ? 'Certificate' : 'Grading'],
+      ...(spec ? [['ring', 'On your ring'] as [string, string]] : []),
+    ];
+    const view = views.some(([id]) => id === this.stoneView) ? this.stoneView : views[0]![0];
+    const ill = ringIllustration({ style: s.style, metal: v.metal, shape: d.shape, carat: d.carat, label: `Illustration of the ${s.name} with this ${name}` });
+
+    let hero: TemplateResult;
+    let caption: TemplateResult | string;
+    if (view === 'video') {
+      hero = isVideoFile(video!)
+        ? html`<video src=${video!} poster=${image ?? nothing} autoplay loop muted playsinline controls aria-label="360° video of the ${name}"></video>`
+        : html`<iframe
+            src=${video!}
+            title="360° video of the ${name}"
+            allow="autoplay; fullscreen"
+            sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+            referrerpolicy="no-referrer"
+          ></iframe>`;
+      caption = html`This diamond's own 360° video.
+        <a class="link" href=${video!} target="_blank" rel="noopener noreferrer">Open it in a new tab ↗</a>`;
+    } else if (view === 'photo') {
+      hero = html`<img src=${image!} alt="Photo of the ${name}" decoding="async" />`;
+      caption = 'A photo of this diamond.';
+    } else if (view === 'ring') {
+      hero = onRing
+        ? html`<img class="live" src=${onRing} alt="The ${s.name} in ${variantLabel(v)} with this ${name}" decoding="async" />`
+        : html`<span class="drawing" role="img" aria-label="Drawing your ring with this diamond">${ill}<i class="spinner" aria-hidden="true"></i></span>`;
+      caption = !spec!.shape
+        ? `Shown with a round centre stone; your ${titleCase(d.shape).toLowerCase()} diamond is set in the same design.`
+        : fromCad(s)
+          ? `Your ${s.name}, drawn with a ${titleCase(d.shape).toLowerCase()} diamond in its own seat.`
+          : `Your ${s.name} in ${variantLabel(v)}, drawn with this ${d.carat.toFixed(2)} ct diamond.`;
+    } else {
+      hero = this.renderReport(d);
+      caption = safeUrl(d.certificateUrl)
+        ? `The grades from the ${d.lab} report. The full report opens on ${d.lab}'s own site.`
+        : certified
+          ? `The grades from the ${d.lab} report.`
+          : 'The grades the supplier gives.';
+    }
+
+    const docIcon = html`<svg class="ico-doc" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6.5 2.5h7.5l4 4v14.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5z" fill="#fff" stroke="currentColor" stroke-width="1.2" />
+      <path d="M14 2.5V7h4M8.5 11h7M8.5 14h7M8.5 17h4.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+    </svg>`;
+    const playIcon = html`<svg class="ico-doc" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" fill="#fff" stroke="currentColor" stroke-width="1.2" />
+      <path d="M10 8.5v7l5.5-3.5z" fill="currentColor" />
+    </svg>`;
+    const thumbFor = (id: string): TemplateResult => {
+      if (id === 'video') return html`${image ? html`<img src=${image} alt="" decoding="async" />` : playIcon}<span class="tag">Video</span>`;
+      if (id === 'photo') return html`<img src=${image!} alt="" decoding="async" />`;
+      if (id === 'ring') return onRing ? html`<img src=${onRing} alt="" decoding="async" /><span class="tag">On ring</span>` : html`<i class="spinner" aria-hidden="true"></i>`;
+      return html`${docIcon}<span class="tag doc">${certified ? 'Certificate' : 'Grading'}</span>`;
+    };
+    const total = v.price.currency === d.price.currency
+      ? { amount: (Number(v.price.amount) + Number(d.price.amount)).toFixed(2), currency: v.price.currency }
+      : null;
+    const m = d.measurements;
+    const mm = m.lengthMm && m.widthMm ? `${m.lengthMm.toFixed(2)} × ${m.widthMm.toFixed(2)}${m.depthMm ? ` × ${m.depthMm.toFixed(2)}` : ''} mm` : null;
+    const chosen = this.diamond?.id === d.id;
+
+    return html`
+      <button type="button" class="link back" @click=${() => this.closeStone()}>← All diamonds</button>
+      <div class="product stone-page">
+        <div class="gallery">
+          <div class="hero rendered ${view === 'report' ? 'doc' : ''}">${hero}</div>
+          <div class="render-thumbs" role="group" aria-label="Views of this diamond">
+            ${views.map(
+              ([id, label]) => html`
+                <button type="button" class="render-thumb" aria-pressed=${view === id} aria-label=${label} @click=${() => (this.stoneView = id)}>
+                  ${thumbFor(id)}
+                </button>
+              `,
+            )}
+          </div>
+          <p class="caption">${caption}</p>
+        </div>
+        <div class="product-info">
+          <header>
+            <span class="eyebrow">${d.origin === 'LAB_GROWN' ? 'Lab-grown diamond' : 'Natural diamond'}</span>
+            <h2 tabindex="-1">${d.carat.toFixed(2)} ct ${titleCase(d.shape)}</h2>
+            <p class="product-sub">
+              ${[d.color && `${d.color} colour`, d.clarity && `${d.clarity} clarity`, d.cut && `${titleCase(d.cut)} cut`].filter(Boolean).join(' · ')}
+            </p>
+          </header>
+          <div class="product-price">
+            <span class="pick-label">Diamond price</span>
+            <b>${this.money(d.price)}</b>
+            ${total ? html`<small class="muted">With the ${s.name} in ${variantLabel(v)}: ${this.money(total)}</small>` : nothing}
+          </div>
+          <button type="button" class="btn primary wide" @click=${() => this.chooseStone(d)}>
+            ${chosen ? 'Keep this diamond' : 'Choose this diamond'}
+          </button>
+          <dl class="specs">
+            <div>
+              <dt>Certificate</dt>
+              <dd>
+                ${certified ? `${d.lab}${d.certificateNumber ? ` ${d.certificateNumber}` : ''}` : 'None'}
+                ${view !== 'report'
+                  ? html` · <button type="button" class="link" @click=${() => (this.stoneView = 'report')}>${certified ? 'View' : 'Grades'}</button>`
+                  : nothing}
+              </dd>
+            </div>
+            ${mm ? html`<div><dt>Measurements</dt><dd>${mm}</dd></div>` : nothing}
+            ${m.lwRatio && d.shape !== 'ROUND' ? html`<div><dt>Length to width</dt><dd>${m.lwRatio.toFixed(2)}</dd></div>` : nothing}
+            <div><dt>Origin</dt><dd>${d.origin === 'LAB_GROWN' ? 'Lab-grown' : 'Natural'}</dd></div>
+            ${d.inventory === 'MERCHANT' ? html`<div><dt>Where</dt><dd>In our showroom</dd></div>` : nothing}
+            ${d.deliveryDays ? html`<div><dt>Ships in</dt><dd>${d.deliveryDays} days</dd></div>` : nothing}
+          </dl>
+        </div>
+      </div>
+    `;
+  }
+
+  /** The diamond's grades laid out as on its grading report, with the lab's own report a click away. */
+  private renderReport(d: Diamond): TemplateResult {
+    const certified = d.lab !== 'NONE';
+    const report = safeUrl(d.certificateUrl);
+    const m = d.measurements;
+    const grade = (x: string | null) => (x ? titleCase(x) : null);
+    const pct = (x: number | null | undefined) => (x == null ? null : `${Number(x.toFixed(1))}%`);
+    const rows: [string, string | null][] = [
+      ['Shape', titleCase(d.shape)],
+      ['Carat weight', `${d.carat.toFixed(2)} ct`],
+      ['Colour grade', d.color],
+      ['Clarity grade', d.clarity],
+      ['Cut grade', grade(d.cut)],
+      ['Polish', grade(d.polish)],
+      ['Symmetry', grade(d.symmetry)],
+      ['Fluorescence', grade(d.fluorescence)],
+      ['Measurements', m.lengthMm && m.widthMm ? `${m.lengthMm.toFixed(2)} × ${m.widthMm.toFixed(2)}${m.depthMm ? ` × ${m.depthMm.toFixed(2)}` : ''} mm` : null],
+      ['Depth', pct(d.depthPercent)],
+      ['Table', pct(d.tablePercent)],
+      ['Origin', d.origin === 'LAB_GROWN' ? 'Laboratory-grown' : 'Natural'],
+    ];
+    return html`
+      <div class="report">
+        <header class="report-head">
+          <span class="eyebrow">${certified ? `${d.lab} grading report` : 'Grading'}</span>
+          <b>${certified ? (d.certificateNumber ? `Report no. ${d.certificateNumber}` : 'Report number not given') : 'Not graded by a laboratory'}</b>
+        </header>
+        <dl class="report-grid">
+          ${rows.filter(([, value]) => value).map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>`)}
+        </dl>
+        ${report
+          ? html`<a class="btn ghost small" href=${report} target="_blank" rel="noopener noreferrer">See the full ${d.lab} report ↗</a>`
+          : certified && d.certificateNumber
+            ? html`<p class="muted">Ask us for a copy of the full report.</p>`
+            : nothing}
+      </div>
     `;
   }
 
@@ -1486,24 +1713,35 @@ export class JewelryConfigurator extends LitElement {
           ? html`<b>${this.setting!.name}</b><small>${variantLabel(this.variant)} · ${this.money(this.variant.price)}</small>`
           : html`<small>Select a setting to continue</small>`
         : this.step === 2
-          ? this.diamond
-            ? html`<b>${this.diamondTitle(this.diamond)}</b><small>${this.money(this.diamond.price)}${this.total ? ` · Ring total ${this.money(this.total)}` : ''}</small>`
-            : html`<small>Select a diamond to continue</small>`
+          ? this.stone
+            ? html`<b>${this.diamondTitle(this.stone)}</b><small>${this.money(this.stone.price)}</small>`
+            : this.diamond
+              ? html`<b>${this.diamondTitle(this.diamond)}</b><small>${this.money(this.diamond.price)}${this.total ? ` · Ring total ${this.money(this.total)}` : ''}</small>`
+              : html`<small>Choose a diamond to continue</small>`
           : html`<small>Total</small><b class="big">${this.total ? this.money(this.total) : '—'}</b>`;
 
     return html`
       <footer class="bar">
         ${this.step > 1
-          ? html`<button type="button" class="btn ghost" ?disabled=${working} @click=${() => this.go((this.step - 1) as Step)}>Back</button>`
+          ? html`<button
+              type="button"
+              class="btn ghost"
+              ?disabled=${working}
+              @click=${() => (this.step === 2 && this.stone ? this.closeStone() : this.go((this.step - 1) as Step))}
+            >
+              Back
+            </button>`
           : html`<span></span>`}
         <span class="bar-summary" aria-live="polite">${working ? html`<small>${(this.cart as { message: string }).message}</small>` : summary}</span>
         ${this.step === 3
           ? html`<button type="button" class="btn primary" ?disabled=${working || !this.total || this.diamondGone} @click=${() => this.addToCart()}>
               ${working ? html`<span class="spinner" aria-hidden="true"></span>` : nothing} Add to Cart
             </button>`
-          : html`<button type="button" class="btn primary" ?disabled=${!this.canEnter((this.step + 1) as Step)} @click=${() => this.go((this.step + 1) as Step)}>
-              ${this.step === 1 ? 'Choose a diamond' : 'Review ring'}
-            </button>`}
+          : this.step === 2 && this.stone
+            ? html`<button type="button" class="btn primary" @click=${() => this.chooseStone(this.stone!)}>Choose this diamond</button>`
+            : html`<button type="button" class="btn primary" ?disabled=${!this.canEnter((this.step + 1) as Step)} @click=${() => this.go((this.step + 1) as Step)}>
+                ${this.step === 1 ? 'Choose a diamond' : 'Review ring'}
+              </button>`}
       </footer>
     `;
   }

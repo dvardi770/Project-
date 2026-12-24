@@ -661,15 +661,33 @@ export const styles = css`
     opacity: 0.55;
   }
   .stone {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 16px;
-    padding: 10px 14px 10px 10px;
     background: var(--_bg);
     border: 1px solid var(--_border);
     border-radius: calc(var(--_radius) + 2px);
     transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  /* The whole row opens the diamond's own page. */
+  .stone-main {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    padding: 10px 14px 10px 10px;
+    background: none;
+    border: 0;
+    border-radius: inherit;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .stone-main:focus-visible {
+    outline: 2px solid var(--_gold);
+    outline-offset: 2px;
+  }
+  .stone-main > .btn {
+    pointer-events: none;
   }
   .stone:hover {
     border-color: color-mix(in srgb, var(--_accent) 25%, var(--_border));
@@ -1028,6 +1046,7 @@ export const styles = css`
     background: rgba(255, 255, 255, 0.94);
     border: 1px solid #e6e3de;
     font-size: 0.625rem;
+    white-space: nowrap;
   }
   .render-thumb[aria-pressed='true'] {
     border-color: var(--_gold);
@@ -1042,6 +1061,70 @@ export const styles = css`
     text-align: center;
     font-size: 0.8125rem;
     color: var(--_muted);
+  }
+  /* Step 2: a diamond's own page; its grading report fills the photo frame. */
+  .hero.doc {
+    aspect-ratio: auto;
+    min-height: 0;
+    place-items: stretch;
+    border: 1px solid var(--_border);
+  }
+  .report {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    padding: 26px 28px;
+    text-align: left;
+  }
+  .report-head {
+    display: grid;
+    gap: 4px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--_border);
+  }
+  .report-head b {
+    font-family: var(--_display);
+    font-size: 1.3rem;
+    font-weight: 600;
+    font-variant-numeric: lining-nums;
+    overflow-wrap: anywhere;
+  }
+  .report-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 24px;
+    margin: 0;
+  }
+  .report-grid > div {
+    display: grid;
+    gap: 2px;
+  }
+  .report-grid dt {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--_muted);
+  }
+  .report-grid dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: lining-nums;
+  }
+  .report > .btn {
+    justify-self: start;
+  }
+  .report > p {
+    margin: 0;
+  }
+  .render-thumb .ico-doc {
+    width: 46%;
+    height: 46%;
+    color: #8f897f;
+  }
+  .hero video {
+    object-fit: contain;
+    background: #fff;
   }
   .gallery-row {
     display: flex;
@@ -1288,12 +1371,23 @@ export const styles = css`
     .filters-row .field {
       flex: 1 1 100%;
     }
-    .stone {
+    .stone-main {
       grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 12px;
     }
-    .stone .btn {
+    .stone-main > .btn {
       grid-column: 1 / -1;
+    }
+    .report {
+      padding: 18px 16px;
+    }
+    /* Small thumbs: the report's page icon says it alone. */
+    .render-thumb .tag.doc {
+      display: none;
+    }
+    .render-thumb .ico-doc {
+      width: 60%;
+      height: 60%;
     }
     .thumb.small {
       width: 60px;

@@ -119,6 +119,9 @@ export interface Diamond {
   certificateNumber: string | null;
   certificateUrl: string | null;
   measurements: { lengthMm: number | null; widthMm: number | null; depthMm: number | null; lwRatio: number | null };
+  /** Depth and table as a percentage of the width, as on the grading report (null when not given). */
+  depthPercent: number | null;
+  tablePercent: number | null;
   imageUrl: string | null;
   videoUrl: string | null;
   deliveryDays: number | null;

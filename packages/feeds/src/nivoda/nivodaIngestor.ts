@@ -71,7 +71,8 @@ export interface NivodaRange {
 }
 
 export const DEFAULT_NIVODA_RANGE: NivodaRange = {
-  carats: { from: 0.3, to: 5 },
+  // Up to the largest centre stone a ring builder setting takes (the practice rings take 20 ct).
+  carats: { from: 0.3, to: 20 },
   colors: ['D', 'E', 'F', 'G', 'H', 'I', 'J'],
   clarities: ['FL', 'IF', 'VVS1', 'VVS2', 'VS1', 'VS2', 'SI1', 'SI2'],
   labs: ['GIA', 'IGI'],

@@ -166,11 +166,11 @@ if (params.has('combo')) {
 }
 
 // ── A design given in full (the shop's live 3D and 360°) ──
-/** The design with the customer's centre stone: its shape and carat, within what the engine draws. */
+/** The design with the customer's centre stone: its shape and carat, up to the largest the shop sells (20 ct). */
 function liveSpec(design, { metal, headMetal, shape, carat, colour, pose } = {}) {
   const d = { ...design };
   const ct = Number(carat);
-  if (Number.isFinite(ct) && ct > 0) d.carat = Math.min(10, Math.max(0.1, ct));
+  if (Number.isFinite(ct) && ct > 0) d.carat = Math.min(20, Math.max(0.1, ct));
   return { kind: 'design', design: d, metal: metal || 'white', headMetal: headMetal || null, shape: shape || null, colour: colour || 'white', pose: pose || null };
 }
 if (params.has('design') && !studioMode) {

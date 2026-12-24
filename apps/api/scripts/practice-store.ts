@@ -27,6 +27,12 @@ export const PRACTICE_SLUG = 'practice';
 const STOCK_PREFIX = 'practice-';
 
 const SHAPES_FOR_SETTINGS: DiamondShape[] = ['ROUND', 'OVAL', 'CUSHION', 'PRINCESS', 'EMERALD', 'PEAR', 'RADIANT', 'ASSCHER', 'MARQUISE', 'HEART'];
+/**
+ * The largest centre stone a practice ring takes: the diamond feed's largest (DEFAULT_NIVODA_RANGE).
+ * The engine draws and weighs every head round any size; the setting's price stays the one weighed
+ * with a 1 ct stone, while the making price is weighed with the chosen stone.
+ */
+const MAX_CENTRE_CARAT = '20.00';
 
 // Markup to start from: the dashboard's default table, so it shows there and can be changed.
 const MARKUP = [
@@ -44,10 +50,16 @@ const SHAPE_MIX: [DiamondShape, number, number][] = [
   ['PEAR', 4, 1.55], ['RADIANT', 3, 1.25], ['MARQUISE', 2, 2], ['ASSCHER', 3, 1], ['HEART', 3, 1],
 ];
 const CARATS = [0.5, 0.7, 0.9, 1.0, 1.01, 1.2, 1.5, 1.7, 2.0, 2.5, 3.0];
+// Larger stones, after the others so their numbers stay the same: shape, carat, length ÷ width,
+// colour, clarity, lab-grown. The ring builder takes stones up to MAX_CENTRE_CARAT.
+const LARGE: [DiamondShape, number, number, DiamondColor, DiamondClarity, boolean][] = [
+  ['ROUND', 4.02, 1, 'F', 'VS1', false], ['OVAL', 5.11, 1.4, 'G', 'VS2', true], ['CUSHION', 6.03, 1.06, 'H', 'VS2', false],
+  ['EMERALD', 8.05, 1.42, 'G', 'VS1', true], ['PEAR', 10.2, 1.6, 'I', 'SI1', false], ['RADIANT', 15.01, 1.25, 'H', 'VS2', true],
+];
 const COLORS: DiamondColor[] = ['D', 'E', 'F', 'G', 'H', 'I', 'J'];
 const CLARITIES: DiamondClarity[] = ['IF', 'VVS1', 'VVS2', 'VS1', 'VS2', 'SI1', 'SI2'];
 // Natural wholesale per carat at G VS2, by size (USD), and how colour and clarity move it.
-const PER_CARAT = [[0.5, 2600], [0.7, 3400], [0.9, 4300], [1.0, 6200], [1.5, 8600], [2.0, 12500], [3.0, 19000]];
+const PER_CARAT = [[0.5, 2600], [0.7, 3400], [0.9, 4300], [1.0, 6200], [1.5, 8600], [2.0, 12500], [3.0, 19000], [4.0, 24000], [5.0, 28000], [8.0, 34000], [10.0, 38000]];
 const COLOR_FACTOR: Record<string, number> = { D: 1.45, E: 1.3, F: 1.18, G: 1, H: 0.88, I: 0.76, J: 0.66 };
 const CLARITY_FACTOR: Record<string, number> = { IF: 1.45, VVS1: 1.3, VVS2: 1.2, VS1: 1.1, VS2: 1, SI1: 0.86, SI2: 0.74 };
 
@@ -63,45 +75,55 @@ export function practiceDiamonds(): Prisma.DiamondCacheCreateInput[] {
   for (const [shape, count, ratio] of SHAPE_MIX) {
     for (let k = 0; k < count; k++, n++) {
       const carat = CARATS[(n * 7 + k * 3) % CARATS.length]!;
-      const color = COLORS[(n * 5 + 2) % COLORS.length]!;
-      const clarity = CLARITIES[(n * 3 + 1) % CLARITIES.length]!;
-      const lab = n % 3 === 2;
-      const fancyDiscount = shape === 'ROUND' ? 1 : 0.78;
-      const naturalPrice = carat * perCarat(carat) * COLOR_FACTOR[color]! * CLARITY_FACTOR[clarity]! * fancyDiscount;
-      const wholesale = Math.round((lab ? naturalPrice * 0.12 + 120 * carat : naturalPrice) / 5) * 5;
-      // Face-up size from weight: a round of 1 ct is about 6.4 mm across.
-      const width = (6.4 * Math.cbrt(carat)) / Math.sqrt(ratio) * (shape === 'ROUND' ? 1 : 0.97);
-      const length = width * ratio;
-      out.push({
-        source: 'NIVODA',
-        sourceStockId: `${STOCK_PREFIX}${String(n + 1).padStart(3, '0')}`,
-        supplierName: 'Practice stones',
-        lab: lab ? 'IGI' : 'GIA',
-        certificateNumber: `PRACTICE-${String(n + 1).padStart(4, '0')}`,
-        origin: lab ? 'LAB_GROWN' : 'NATURAL',
-        shape,
-        carat: carat.toFixed(2),
-        color,
-        clarity,
-        cut: shape === 'ROUND' ? (n % 2 ? 'EXCELLENT' : 'IDEAL') : null,
-        polish: 'EXCELLENT',
-        symmetry: n % 4 === 3 ? 'VERY_GOOD' : 'EXCELLENT',
-        fluorescence: n % 5 === 4 ? 'FAINT' : 'NONE',
-        lengthMm: length.toFixed(2),
-        widthMm: width.toFixed(2),
-        depthMm: (width * 0.62).toFixed(2),
-        lwRatio: ratio.toFixed(2),
-        depthPercent: shape === 'ROUND' ? '61.8' : '64.0',
-        tablePercent: shape === 'ROUND' ? '57.0' : '62.0',
-        wholesalePrice: wholesale.toFixed(2),
-        pricePerCarat: (wholesale / carat).toFixed(2),
-        locationCountry: 'US',
-        deliveryDays: 3 + (n % 5),
-        raw: { practice: true },
-      });
+      out.push(sampleStone(n, shape, carat, ratio, COLORS[(n * 5 + 2) % COLORS.length]!, CLARITIES[(n * 3 + 1) % CLARITIES.length]!, n % 3 === 2));
     }
   }
+  for (const [shape, carat, ratio, color, clarity, lab] of LARGE) out.push(sampleStone(n++, shape, carat, ratio, color, clarity, lab));
   return out;
+}
+
+function sampleStone(
+  n: number,
+  shape: DiamondShape,
+  carat: number,
+  ratio: number,
+  color: DiamondColor,
+  clarity: DiamondClarity,
+  lab: boolean,
+): Prisma.DiamondCacheCreateInput {
+  const fancyDiscount = shape === 'ROUND' ? 1 : 0.78;
+  const naturalPrice = carat * perCarat(carat) * COLOR_FACTOR[color]! * CLARITY_FACTOR[clarity]! * fancyDiscount;
+  const wholesale = Math.round((lab ? naturalPrice * 0.12 + 120 * carat : naturalPrice) / 5) * 5;
+  // Face-up size from weight: a round of 1 ct is about 6.4 mm across.
+  const width = (6.4 * Math.cbrt(carat)) / Math.sqrt(ratio) * (shape === 'ROUND' ? 1 : 0.97);
+  const length = width * ratio;
+  return {
+    source: 'NIVODA',
+    sourceStockId: `${STOCK_PREFIX}${String(n + 1).padStart(3, '0')}`,
+    supplierName: 'Practice stones',
+    lab: lab ? 'IGI' : 'GIA',
+    certificateNumber: `PRACTICE-${String(n + 1).padStart(4, '0')}`,
+    origin: lab ? 'LAB_GROWN' : 'NATURAL',
+    shape,
+    carat: carat.toFixed(2),
+    color,
+    clarity,
+    cut: shape === 'ROUND' ? (n % 2 ? 'EXCELLENT' : 'IDEAL') : null,
+    polish: 'EXCELLENT',
+    symmetry: n % 4 === 3 ? 'VERY_GOOD' : 'EXCELLENT',
+    fluorescence: n % 5 === 4 ? 'FAINT' : 'NONE',
+    lengthMm: length.toFixed(2),
+    widthMm: width.toFixed(2),
+    depthMm: (width * 0.62).toFixed(2),
+    lwRatio: ratio.toFixed(2),
+    depthPercent: shape === 'ROUND' ? '61.8' : '64.0',
+    tablePercent: shape === 'ROUND' ? '57.0' : '62.0',
+    wholesalePrice: wholesale.toFixed(2),
+    pricePerCarat: (wholesale / carat).toFixed(2),
+    locationCountry: 'US',
+    deliveryDays: 3 + (n % 5),
+    raw: { practice: true },
+  };
 }
 
 interface Options {
@@ -272,7 +294,7 @@ async function stockRings(prisma: PrismaClient, tenantId: string, opts: { featur
   const plainHeads = new Map();
   const fields = (r: PracticeRing) => ({
     name: r.name, description: r.description, style: r.style, isActive: true, cadId: r.cadId,
-    compatibleShapes: SHAPES_FOR_SETTINGS, centerCaratMin: '0.50', centerCaratMax: '3.00',
+    compatibleShapes: SHAPES_FOR_SETTINGS, centerCaratMin: '0.50', centerCaratMax: MAX_CENTRE_CARAT,
     minRingSize: '3', maxRingSize: '11', leadTimeDays: 21, bandWidthMm: r.bandWidthMm,
     // Drawn live in the shop; no rendered photos to host.
     design: { ...r.design, shape: 'round', carat: 1 }, renderKey: null,
@@ -298,7 +320,8 @@ async function stockRings(prisma: PrismaClient, tenantId: string, opts: { featur
     }
     const same = have.name === data.name && have.description === data.description && have.style === data.style && have.isActive &&
       have.cadId === data.cadId && have.bandWidthMm?.toFixed(2) === data.bandWidthMm && sameJson(have.design, data.design) &&
-      have.compatibleShapes.join() === SHAPES_FOR_SETTINGS.join() && have.renderKey === null;
+      have.compatibleShapes.join() === SHAPES_FOR_SETTINGS.join() && have.renderKey === null &&
+      have.centerCaratMin.toFixed(2) === data.centerCaratMin && have.centerCaratMax.toFixed(2) === data.centerCaratMax;
     let touched = !same;
     if (!same) await prisma.virtualSetting.update({ where: { id: have.id }, data });
     for (const v of m.variants) {

@@ -116,7 +116,7 @@ describe('NivodaClient', () => {
     // Only stones for sale now, within the builder's range.
     for (const filter of [
       'labgrown: true',
-      'sizes: { from: 0.3, to: 5 }',
+      'sizes: { from: 0.3, to: 20 }',
       'availability: AVAILABLE',
       'hide_memo: true',
       'color: [D, E, F, G, H, I, J]',
@@ -281,7 +281,7 @@ describe('ingestNivoda', () => {
       return page([item(20)], 1);
     });
     const { db, upsert, updateMany } = fakeDb();
-    const result = await ingestNivoda(db, { ...base, origins: ['NATURAL'], pageSize: 2, fetch: fetchMock });
+    const result = await ingestNivoda(db, { ...base, origins: ['NATURAL'], pageSize: 2, range: { carats: { from: 0.3, to: 5 } }, fetch: fetchMock });
     expect(bands).toEqual(['0.3-5@0', '0.3-2.649@0', '0.3-2.649@2', '0.3-2.649@4', '2.65-5@0']);
     expect(result).toMatchObject({ fetched: 6, upserted: 6 });
     expect(upsert).toHaveBeenCalledTimes(6);
@@ -299,7 +299,7 @@ describe('ingestNivoda', () => {
         if (query.includes('authenticate')) return authOk();
         if (query.includes('diamonds_by_query_count')) {
           asked.push('count');
-          expect(query).toContain('diamonds_by_query_count(query: { labgrown: false, sizes: { from: 0.3, to: 5 }');
+          expect(query).toContain('diamonds_by_query_count(query: { labgrown: false, sizes: { from: 0.3, to: 20 }');
           return countReply();
         }
         const offset = Number(query.match(/offset: (\d+)/)![1]);
@@ -317,7 +317,7 @@ describe('ingestNivoda', () => {
     });
     expect(asked).toEqual(['@0', 'count', '@2', '@4']);
     expect(a.fetched).toBe(5);
-    expect(quiet.info).toHaveBeenCalledWith(expect.stringMatching(/natural 0\.3-5 ct: 5 stones, 3 requests/));
+    expect(quiet.info).toHaveBeenCalledWith(expect.stringMatching(/natural 0\.3-20 ct: 5 stones, 3 requests/));
 
     // The count is not answered: the pages alone decide.
     asked.length = 0;

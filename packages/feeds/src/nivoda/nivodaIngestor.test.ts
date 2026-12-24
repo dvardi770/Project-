@@ -5,7 +5,11 @@ import {
   ingestNivoda,
   normalizeNivodaItem,
   splitBand,
+  usableProgress,
+  NIVODA_RESUME_MAX_AGE_MS,
   type NivodaItem,
+  type NivodaProgressStore,
+  type NivodaSyncProgress,
 } from './nivodaIngestor';
 
 function item(n: number, overrides: Partial<NivodaItem> = {}): NivodaItem {
@@ -369,5 +373,77 @@ describe('ingestNivoda', () => {
     const result = await ingestNivoda(b.db, { ...base, origins: ['NATURAL'], fetch: partial });
     expect(result.markedUnavailable).toBe(0);
     expect(b.updateMany).not.toHaveBeenCalled();
+  });
+  it('notes how far a run got, and carries on a run cut short from there', async () => {
+    let saved: NivodaSyncProgress | null = null;
+    const saves: (NivodaSyncProgress | null)[] = [];
+    const progress: NivodaProgressStore = {
+      load: async () => saved,
+      save: async (p) => {
+        saved = p && (JSON.parse(JSON.stringify(p)) as NivodaSyncProgress);
+        saves.push(saved);
+      },
+    };
+    const asked: string[] = [];
+    // Three natural stones and two lab-grown, a page each; the first run fails on the third page.
+    const answer = (failAt?: number) =>
+      vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+        const { query } = JSON.parse(String(init?.body)) as { query: string };
+        if (query.includes('authenticate')) return authOk();
+        const lab = query.includes('labgrown: true');
+        const offset = Number(query.match(/offset: (\d+)/)![1]);
+        asked.push(`${lab ? 'lab' : 'natural'}@${offset}`);
+        if (lab) return page(offset < 2 ? [item(9 + offset, { price: 60000 })] : [], 2);
+        if (offset === failAt) return json({ errors: [{ message: 'Internal error' }] });
+        return page([item(offset + 1)], 3);
+      });
+
+    const first = fakeDb();
+    await expect(ingestNivoda(first.db, { ...base, pageSize: 1, progress, fetch: answer(2) })).rejects.toThrow(/Internal error/);
+    expect(asked).toEqual(['natural@0', 'natural@1', 'natural@2']);
+    expect(saved).toMatchObject({ origin: 'NATURAL', bands: [{ from: 0.3, to: 20 }], offset: 2, fetched: 2, upserted: 2 });
+    expect(first.updateMany).not.toHaveBeenCalled();
+    const cutShort = saved!;
+
+    // The next run carries on at the third natural stone, under the same run.
+    asked.length = 0;
+    const second = fakeDb();
+    const result = await ingestNivoda(second.db, { ...base, pageSize: 1, progress, fetch: answer() });
+    expect(asked).toEqual(['natural@2', 'lab@0', 'lab@1']);
+    expect(result).toMatchObject({ syncRunId: cutShort.syncRunId, fetched: 5, upserted: 5 });
+    expect(result.startedAt.toISOString()).toBe(cutShort.startedAt);
+    expect((second.upsert.mock.calls[0]?.[0] as { create: { syncRunId: string } }).create.syncRunId).toBe(cutShort.syncRunId);
+    // A whole run: what it never saw since the first part started is withdrawn.
+    expect(second.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ lastSyncedAt: { lt: new Date(cutShort.startedAt) } }) }));
+    expect(quiet.info).toHaveBeenCalledWith(expect.stringMatching(/carrying on the run started .* \(2 fetched so far\): natural 0\.3-20 ct from stone 2/));
+    // Finished: nothing left to carry on.
+    expect(saved).toBeNull();
+    expect(saves.at(-2)).toMatchObject({ origin: 'LAB_GROWN', bands: [], offset: 0 });
+
+    // A store that cannot be read starts a new run from the beginning.
+    asked.length = 0;
+    const unreadable: NivodaProgressStore = { load: async () => Promise.reject(new Error('database asleep')), save: async () => {} };
+    await ingestNivoda(fakeDb().db, { ...base, pageSize: 1, progress: unreadable, fetch: answer() });
+    expect(asked[0]).toBe('natural@0');
+    expect(quiet.warn).toHaveBeenCalledWith(expect.stringMatching(/could not read how far the last run got/));
+  });
+
+  it('carries on only a sound run over the same stones, started less than a week ago', () => {
+    const now = Date.parse('2026-12-24T12:00:00Z');
+    const good: NivodaSyncProgress = {
+      run: 'R', syncRunId: '0b9a1c4e-9a8f-4d2b-8c51-3f1e2d4c5b6a', startedAt: '2026-12-22T12:00:00.000Z',
+      origin: 'LAB_GROWN', bands: [{ from: 0.3, to: 10.149 }, { from: 10.15, to: 20 }], offset: 150, fetched: 5000, upserted: 4990, rejected: 10, truncated: false,
+    };
+    const origins = ['NATURAL', 'LAB_GROWN'] as const;
+    expect(usableProgress(good, 'R', origins, now)).toEqual(good);
+    expect(usableProgress(good, 'other filters', origins, now)).toBeNull();
+    expect(usableProgress(good, 'R', ['NATURAL'], now)).toBeNull();
+    expect(usableProgress({ ...good, startedAt: new Date(now - NIVODA_RESUME_MAX_AGE_MS).toISOString() }, 'R', origins, now)).toBeNull();
+    expect(usableProgress({ ...good, startedAt: '2026-12-25T00:00:00Z' }, 'R', origins, now)).toBeNull();
+    expect(usableProgress({ ...good, bands: [{ from: 'x', to: 2 }] }, 'R', origins, now)).toBeNull();
+    expect(usableProgress({ ...good, offset: -1 }, 'R', origins, now)).toBeNull();
+    expect(usableProgress({ ...good, syncRunId: 'not-a-uuid' }, 'R', origins, now)).toBeNull();
+    expect(usableProgress(null, 'R', origins, now)).toBeNull();
+    expect(usableProgress('text', 'R', origins, now)).toBeNull();
   });
 });

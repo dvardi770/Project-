@@ -117,11 +117,67 @@ export interface NivodaConfig {
   maxPagesPerSlice?: number;
   /** Skip the check that prices are in a believable range for the configured priceUnit. */
   skipPriceCheck?: boolean;
+  /**
+   * Where a run notes how far it got after every page, so that a run cut short (a restart, a deploy,
+   * a server put to sleep) is carried on by the next one instead of starting over. Default: none.
+   */
+  progress?: NivodaProgressStore;
   /** Injectable for tests. Defaults to global fetch. */
   fetch?: typeof fetch;
   /** Injectable for tests. Defaults to a real timer. */
   sleep?: (ms: number) => Promise<void>;
   logger?: Pick<Console, 'info' | 'warn' | 'error'>;
+}
+
+/**
+ * How far a run got. A whole run takes days at one request every 30 seconds, so it is noted after
+ * every page and a run cut short is carried on from there (NivodaConfig.progress).
+ */
+export interface NivodaSyncProgress {
+  /** What the run reads (filters, origins, page size): only a run over the same stones carries it on. */
+  run: string;
+  syncRunId: string;
+  /** When the run started (ISO 8601): at its end, stones not seen since then are withdrawn. */
+  startedAt: string;
+  /** The origin being read, and its carat bands still to read: the first is being read. */
+  origin: StoneOrigin;
+  bands: CaratBand[];
+  /** Stones already read in the first band. */
+  offset: number;
+  fetched: number;
+  upserted: number;
+  rejected: number;
+  truncated: boolean;
+}
+
+export interface NivodaProgressStore {
+  /** The progress last saved, or null. Checked before use: anything else starts a new run. */
+  load(): Promise<unknown>;
+  /** Null: the run finished (or there is nothing to carry on). */
+  save(progress: NivodaSyncProgress | null): Promise<void>;
+}
+
+/**
+ * A run cut short is carried on for a week after it started. After that a new run starts, so no
+ * stone stays listed on the strength of a sighting older than that.
+ */
+export const NIVODA_RESUME_MAX_AGE_MS = 7 * 86_400_000;
+
+/** The saved progress, if it belongs to this run and is sound; otherwise null (start a new run). */
+export function usableProgress(raw: unknown, run: string, origins: readonly StoneOrigin[], now = Date.now()): NivodaSyncProgress | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Partial<NivodaSyncProgress>;
+  const started = Date.parse(String(p.startedAt));
+  const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
+  const sound =
+    p.run === run &&
+    typeof p.syncRunId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.syncRunId) &&
+    Number.isFinite(started) && now >= started && now - started < NIVODA_RESUME_MAX_AGE_MS &&
+    origins.includes(p.origin as StoneOrigin) &&
+    Array.isArray(p.bands) &&
+    p.bands.every((b) => !!b && typeof b === 'object' && Number.isFinite(b.from) && Number.isFinite(b.to) && b.from >= 0 && b.from <= b.to) &&
+    count(p.offset) && count(p.fetched) && count(p.upserted) && count(p.rejected) && typeof p.truncated === 'boolean';
+  return sound ? (p as NivodaSyncProgress) : null;
 }
 
 // ─── Upstream shapes (only the fields this module reads) ─────────────────────
@@ -380,6 +436,11 @@ export class NivodaClient {
     return this.range.carats;
   }
 
+  /** What a search reads (its filters and page size), as text. */
+  get searchKey(): string {
+    return JSON.stringify({ range: this.range, pageSize: this.pageSize });
+  }
+
   /** Exchange username/password for a session token. */
   async authenticate(): Promise<string> {
     // Values are embedded as GraphQL string literals; JSON.stringify produces
@@ -455,15 +516,16 @@ export class NivodaClient {
 
   /**
    * Walk a slice page by page until it is exhausted, or Nivoda's 50,000 stones a search.
-   * Starts after `first` when the first page has already been fetched.
+   * Starts after `first` when the first page has already been fetched, at `startAt` when a run is
+   * carried on part-way through the slice.
    *
    * A short page is the last one. `total_count` ends the walk only when it is more than one
    * page: Nivoda's test server answered exactly one page's worth (50) for every search, which
    * may be the count of the page rather than of the search, so a full page is always followed.
    */
-  async *paginate(slice: NivodaSlice, first?: NivodaPage): AsyncGenerator<NivodaPage> {
+  async *paginate(slice: NivodaSlice, first?: NivodaPage, startAt = 0): AsyncGenerator<NivodaPage> {
     const maxPages = this.config.maxPagesPerSlice ?? Number.POSITIVE_INFINITY;
-    let offset = 0;
+    let offset = startAt;
     for (let page = 0; page < maxPages; page++) {
       const result = page === 0 && first ? first : await this.fetchPage(slice, offset);
       if (result.items.length === 0) return;
@@ -646,23 +708,58 @@ export interface NivodaSyncResult {
  *
  * If any page fails the error propagates and nothing is flagged unavailable,
  * so a broken run can never empty a merchant's catalogue; rows already
- * upserted stay and the next run picks up the rest.
+ * upserted stay and the next run picks up the rest: from where this one
+ * stopped when `config.progress` is given, from the beginning otherwise.
  */
 export async function ingestNivoda(db: DiamondCacheDb, config: NivodaConfig): Promise<NivodaSyncResult> {
   const log = config.logger ?? console;
   const client = new NivodaClient(config);
   const priceUnit = config.priceUnit ?? 'cents';
-  const syncRunId = randomUUID();
-  const startedAt = new Date();
-
   const origins = config.origins?.length ? config.origins : (['NATURAL', 'LAB_GROWN'] as StoneOrigin[]);
+  const labelOf = (origin: StoneOrigin) => (origin === 'LAB_GROWN' ? 'lab-grown' : 'natural');
 
-  let fetched = 0;
-  let upserted = 0;
-  let rejected = 0;
+  // A run cut short is carried on: same run id and start, so its end withdraws only what it never saw.
+  const run = JSON.stringify({ search: client.searchKey, origins, caratBands: config.caratBands ?? null, maxPagesPerSlice: config.maxPagesPerSlice ?? null });
+  const saved = config.progress
+    ? usableProgress(
+        await config.progress.load().catch((err: Error) => {
+          log.warn(`[nivoda] could not read how far the last run got (${err.message}); starting from the beginning`);
+          return null;
+        }),
+        run,
+        origins,
+      )
+    : null;
+  const syncRunId = saved?.syncRunId ?? randomUUID();
+  const startedAt = saved ? new Date(saved.startedAt) : new Date();
+
+  let fetched = saved?.fetched ?? 0;
+  let upserted = saved?.upserted ?? 0;
+  let rejected = saved?.rejected ?? 0;
   /** Some stones were left out (a band over 50,000 stones that cannot be split). */
-  let truncated = false;
+  let truncated = saved?.truncated ?? false;
   const rejectedSamples: RejectedRecord[] = [];
+
+  const save = async (at: Pick<NivodaSyncProgress, 'origin' | 'bands' | 'offset'> | null): Promise<void> => {
+    if (!config.progress) return;
+    const progress: NivodaSyncProgress | null = at && {
+      run, syncRunId, startedAt: startedAt.toISOString(), origin: at.origin, bands: at.bands.map((b) => ({ from: b.from, to: b.to })),
+      offset: at.offset, fetched, upserted, rejected, truncated,
+    };
+    try {
+      await config.progress.save(progress);
+    } catch (err) {
+      log.warn(`[nivoda] could not note how far the run got (${(err as Error).message})`);
+    }
+  };
+
+  if (saved) {
+    const band = saved.bands[0];
+    log.info(
+      `[nivoda] carrying on the run started ${startedAt.toISOString()} (${fetched} fetched so far): ` +
+        (band ? `${labelOf(saved.origin)} ${band.from}-${band.to} ct from stone ${saved.offset}` : `after the ${labelOf(saved.origin)} stones`),
+    );
+  }
 
   const normalize = (items: NivodaItem[], origin: StoneOrigin, keepRejects: boolean): NormalizedDiamond[] => {
     const diamonds: NormalizedDiamond[] = [];
@@ -678,53 +775,69 @@ export async function ingestNivoda(db: DiamondCacheDb, config: NivodaConfig): Pr
     return diamonds;
   };
 
-  for (const origin of origins) {
-    const label = `${origin === 'LAB_GROWN' ? 'lab-grown' : 'natural'}`;
-    const bands: CaratBand[] = config.caratBands?.length ? [...config.caratBands] : [client.caratRange];
-    // The first page of an origin holds its cheapest stones: the prices are checked there.
-    let checked = config.skipPriceCheck === true;
+  for (const origin of saved ? origins.slice(origins.indexOf(saved.origin)) : origins) {
+    const label = labelOf(origin);
+    const resumed = saved?.origin === origin ? saved : null;
+    // The bands still to read; the first is being read.
+    const bands: CaratBand[] = resumed
+      ? resumed.bands.map((b) => ({ from: b.from, to: b.to }))
+      : config.caratBands?.length ? [...config.caratBands] : [client.caratRange];
+    // The first page of an origin holds its cheapest stones: the prices are checked there
+    // (a run carried on checked them before it saved anything).
+    let checked = config.skipPriceCheck === true || resumed !== null;
+    let resumeAt = resumed?.offset ?? 0;
     while (bands.length > 0) {
-      const band = bands.shift()!;
+      const band = bands[0]!;
       const slice: NivodaSlice = { origin, caratBand: band };
-      const first = await client.fetchPage(slice, 0);
-      if (!checked) {
-        assertPlausiblePrices(normalize(first.items, origin, false), origin, priceUnit);
-        checked = true;
-      }
+      const startAt = resumeAt;
+      resumeAt = 0;
+      const first = await client.fetchPage(slice, startAt);
       const at = `${label} ${band.from}-${band.to} ct`;
-      // A full first page with a total of one page may be counting the page: ask for the count.
       let total = first.totalCount;
-      if (first.items.length === client.pageLimit && total <= client.pageLimit) {
-        const counted = await client.countStones(slice).catch((err: Error) => {
-          log.warn(`[nivoda] ${at}: could not count the stones (${err.message}); reading until a page comes back short`);
-          return null;
-        });
-        if (counted !== null && counted > total) total = counted;
-      }
-      if (total > NIVODA_MAX_RESULTS) {
-        const halves = splitBand(band);
-        if (halves) {
-          // One search returns at most 50,000 stones: ask for each half on its own.
-          log.info(`[nivoda] ${at}: ${total} stones, more than one search returns; splitting`);
-          bands.unshift(...halves);
-          continue;
+      if (startAt === 0) {
+        if (!checked) {
+          assertPlausiblePrices(normalize(first.items, origin, false), origin, priceUnit);
+          checked = true;
         }
-        truncated = true;
-        log.warn(`[nivoda] ${at}: ${total} stones; only the cheapest ${NIVODA_MAX_RESULTS} can be fetched`);
+        // A full first page with a total of one page may be counting the page: ask for the count.
+        if (first.items.length === client.pageLimit && total <= client.pageLimit) {
+          const counted = await client.countStones(slice).catch((err: Error) => {
+            log.warn(`[nivoda] ${at}: could not count the stones (${err.message}); reading until a page comes back short`);
+            return null;
+          });
+          if (counted !== null && counted > total) total = counted;
+        }
+        if (total > NIVODA_MAX_RESULTS) {
+          const halves = splitBand(band);
+          if (halves) {
+            // One search returns at most 50,000 stones: ask for each half on its own.
+            log.info(`[nivoda] ${at}: ${total} stones, more than one search returns; splitting`);
+            bands.splice(0, 1, ...halves);
+            continue;
+          }
+          truncated = true;
+          log.warn(`[nivoda] ${at}: ${total} stones; only the cheapest ${NIVODA_MAX_RESULTS} can be fetched`);
+        }
+        const pages = Math.ceil(Math.min(total, NIVODA_MAX_RESULTS) / client.pageLimit);
+        log.info(`[nivoda] ${at}: ${total} stones, ${pages} requests, about ${duration(pages * client.requestGapMs)}`);
+      } else {
+        const pages = Math.ceil(Math.max(0, Math.min(total, NIVODA_MAX_RESULTS) - startAt) / client.pageLimit);
+        log.info(`[nivoda] ${at}: carrying on from stone ${startAt} of ${total}, about ${duration(pages * client.requestGapMs)}`);
       }
-      const pages = Math.ceil(Math.min(total, NIVODA_MAX_RESULTS) / client.pageLimit);
-      log.info(`[nivoda] ${at}: ${total} stones, ${pages} requests, about ${duration(pages * client.requestGapMs)}`);
 
-      let inBand = 0;
-      for await (const page of client.paginate(slice, first)) {
+      let inBand = startAt;
+      for await (const page of client.paginate(slice, first, startAt)) {
         const diamonds = normalize(page.items, origin, true);
         fetched += page.items.length;
         inBand += page.items.length;
         upserted += await upsertDiamonds(db, diamonds, syncRunId);
+        await save({ origin, bands, offset: inBand });
       }
       // Stopped at the most one search returns without knowing there were no more: keep every stone.
       if (inBand >= NIVODA_MAX_RESULTS && total !== inBand) truncated = true;
       log.info(`[nivoda] ${at} done; ${inBand} stones in this part, ${fetched} fetched so far`);
+      bands.shift();
+      await save({ origin, bands, offset: 0 });
     }
   }
 
@@ -732,6 +845,7 @@ export async function ingestNivoda(db: DiamondCacheDb, config: NivodaConfig): Pr
   const isFullRun =
     config.maxPagesPerSlice === undefined && origins.length === 2 && !config.caratBands?.length && !truncated;
   const markedUnavailable = isFullRun ? await markUnseenUnavailable(db, 'NIVODA', startedAt) : 0;
+  await save(null);
 
   if (rejected > 0) log.warn(`[nivoda] rejected ${rejected} of ${fetched} items`);
   return {

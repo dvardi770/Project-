@@ -100,8 +100,10 @@ each, so the server reads about 6,000 stones an hour. It reads only stones a rin
 - for sale now, with a photo.
 
 When a download finishes, it starts again 6 hours later. The log says how many stones each part has
-and about how long it will take. The free plan's server sleeps when nobody visits, which stops the
-download, so the real feed needs a paid plan that keeps the server awake.
+and about how long it will take. If the server restarts part-way (an update, or the free plan's server
+going to sleep), the download carries on where it stopped when the server is back, instead of starting
+over. The free plan's server sleeps when nobody visits, which pauses the download, so the real feed
+needs a paid plan that keeps the server awake.
 
 Stones that are sold or put on hold disappear from the shop after the next full download. Holding a
 customer's stone with Nivoda straight after an order is off until you set `NIVODA_AUTO_HOLD` to `true`.

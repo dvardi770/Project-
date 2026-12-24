@@ -26,7 +26,8 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
 - `apps/site` — the store's own website (Meloré: home, shop, both 3D builders, bag, order page), plain HTML,
   CSS and JS served by `apps/api/src/routes/site.ts`; checkout re-prices everything, pays with Stripe Checkout,
   or places practice orders for the practice store.
-- `apps/worker` — background jobs: Nivoda feed sync, supplier holds, checkout-session / cart-product cleanup,
+- `apps/worker` — background jobs: Nivoda feed sync (notes its progress in `AppState` after every page, so a
+  restart carries the run on), supplier holds, checkout-session / cart-product cleanup,
   daily metal prices, billing platform charges. In the Docker image it starts beside the API, after the
   practice store's start-up when `PRACTICE_SITE` is set.
 - `packages/shared` — `storefront.ts` is the API response contract used by the widget; the API proves
@@ -52,9 +53,12 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
   differs from the band's (`metal`); null means all one metal. A partial unique index and a check constraint in
   the `two_tone` migration keep one single-metal variant per metal. The practice store's 273 rings
   (`apps/api/scripts/practice-rings.ts`) come in four metals and eight two-tone pairs. Start-up (`practice --ensure`)
-  weighs them all again and writes only what changed, so engine design changes reach the shop's prices on deploy.
-  That takes about ten minutes at a tenth of a processor (Render's free plan), longer than Render waits for a new
-  server, so `infra/docker/start.sh` starts the API first and runs it in the background, then the worker.
+  weighs them all again when `weighingFingerprint` (the engine files the weighing imports, `practice-rings.ts`,
+  `practice-store.ts`, `manufacturing.ts`) differs from the one kept in `AppState`, and writes only what changed,
+  so engine design changes reach the shop's prices on deploy; otherwise it only checks them (seconds) and weighs
+  a ring only if it is missing or missing a metal. A full weighing takes about ten minutes at a tenth of a
+  processor (Render's free plan), longer than Render waits for a new server, so `infra/docker/start.sh` starts
+  the API first and runs it in the background, then the worker.
   Its sample diamonds are put away while a diamond feed has stones; it refuses beside another store, and
   the server then runs without it.
 - Settings with `VirtualSetting.design` (an engine design) need no renders: the API returns `Setting.live`

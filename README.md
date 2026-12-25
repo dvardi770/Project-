@@ -582,6 +582,9 @@ the design), and the widget draws everything in the shopper's browser with the r
 
 - One hidden frame of `viewer.html?studio` per page answers `studio:render` messages with JPEG photos
   (`apps/widget/src/studio.ts`). The widget asks for what is on screen, in order, and keeps the photos.
+  The frame shares the page's thread, so it draws a step at a time (`settleOcclusionGently`, then
+  `snapshot(…, { gentle: true })`: it waits for the graphics card between steps with a WebGL2 fence).
+  The page answers clicks while photos are drawn, and the photos are the same, byte for byte.
 - **Settings step.** The cards show each setting with the chosen centre stone shape (the "Centre stone"
   bar), 60 at a time ("Show more settings"); only the cards on or near the screen are drawn. A card
   opens the setting's page: photos (lying down, angled, front, side), the 360° and live 3D, its shapes,

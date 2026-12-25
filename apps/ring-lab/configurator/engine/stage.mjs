@@ -1103,6 +1103,42 @@ export class Stage {
     this.wake();
   }
 
+  /** settleOcclusion, a few directions at a time, letting the page answer clicks in between. */
+  async settleOcclusionGently() {
+    this.shooting = true;
+    try {
+      while (this.ao?.job && this.ao.job.fade === null) {
+        this.stepOcclusion(performance.now());
+        await this.gpuIdle();
+      }
+    } finally {
+      this.shooting = false;
+    }
+    this.settleOcclusion();
+  }
+
+  /**
+   * Resolves once the graphics card has finished what it was given, without making the page wait:
+   * a WebGL2 fence, looked at again every few milliseconds. Elsewhere, after the next task.
+   */
+  gpuIdle() {
+    const gl = this.renderer.getContext();
+    const later = () => new Promise((resolve) => setTimeout(resolve, 0));
+    if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext) || gl.isContextLost()) return later();
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sync) return later();
+    gl.flush();
+    return new Promise((resolve) => {
+      const look = () => {
+        // A fence's state changes only between tasks; WebGL allows no waiting (timeout 0).
+        if (!gl.isContextLost() && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) { setTimeout(look, 4); return; }
+        gl.deleteSync(sync);
+        resolve();
+      };
+      setTimeout(look, 0);
+    });
+  }
+
   setBackground(css) {
     this.options.background = css;
     this.post.compose.material.uniforms.background.value.set(css);
@@ -1184,7 +1220,8 @@ export class Stage {
   frame(now) {
     const dt = Math.min((now - this.lastFrame) / 1000, 0.1);
     this.lastFrame = now;
-    if (!this.visible || document.hidden || !this.width) return;
+    // A gentle still is being made a step at a time: nothing else draws in between.
+    if (this.shooting || !this.visible || document.hidden || !this.width) return;
 
     let animating = false;
     if (this.tween) {
@@ -1289,6 +1326,7 @@ export class Stage {
   }
 
   present(texture) {
+    this.presented = texture;
     const r = this.renderer;
     const { bright, blur, compose } = this.post;
     bright.material.uniforms.tColor.value = texture;
@@ -1321,16 +1359,36 @@ export class Stage {
     if (ratio !== null) { this.ratio = ratio; this.resize(); }
   }
 
-  /** A finished still at the given size (CSS pixels × ratio) as a data URL (PNG unless `type` says). */
-  async snapshot(samples = 32, type = 'image/png', quality = undefined) {
+  /**
+   * A finished still at the given size (CSS pixels × ratio) as a data URL (PNG unless `type` says).
+   * `gentle`: one step at a time, waiting for the graphics card between steps, so the page around it
+   * keeps answering clicks while the still is made (the shop's photo studio). The same picture.
+   */
+  async snapshot(samples = 32, type = 'image/png', quality = undefined, { gentle = false } = {}) {
     const was = this.controls.autoRotate;
     this.controls.autoRotate = false;
-    this.samples = 0;
-    this.renderMoving();
-    for (let i = 1; i < samples; i++) this.refine();
-    const url = this.renderer.domElement.toDataURL(type, quality);
-    this.controls.autoRotate = was;
-    return url;
+    this.shooting = gentle;
+    try {
+      this.samples = 0;
+      this.renderMoving();
+      for (let i = 1; i < samples; i++) {
+        if (gentle) {
+          await this.gpuIdle();
+          // Steps so far, whatever happened while waiting (a wake() would start the count again).
+          this.samples = i;
+        }
+        this.refine();
+      }
+      if (gentle) {
+        await this.gpuIdle();
+        // The canvas keeps a picture only until the end of the task that drew it: draw it again here.
+        this.present(this.presented);
+      }
+      return this.renderer.domElement.toDataURL(type, quality);
+    } finally {
+      this.shooting = false;
+      this.controls.autoRotate = was;
+    }
   }
 
   /** Compiles every shader a design could need, so the first change does not stutter. */

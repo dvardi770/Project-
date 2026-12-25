@@ -203,8 +203,9 @@ if (studioMode) {
         await new Promise((r) => setTimeout(r, 0));
         stage.setTurn(0);
         if (lying) lyingView(shownDesign.headAlong); else stage.focus(VIEWS[m.view] ?? 'overview', { animate: false });
-        stage.settleOcclusion();
-        const url = await stage.snapshot(Math.min(24, Math.max(1, Number(m.samples) || 8)), 'image/jpeg', 0.9);
+        // A step at a time, so the shop around this frame keeps answering clicks while it draws.
+        await stage.settleOcclusionGently();
+        const url = await stage.snapshot(Math.min(24, Math.max(1, Number(m.samples) || 8)), 'image/jpeg', 0.9, { gentle: true });
         parent.postMessage({ type: 'studio:image', id: m.id, url }, '*');
       } catch (err) {
         shown = '';

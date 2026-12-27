@@ -591,10 +591,17 @@ the design), and the widget draws everything in the shopper's browser with the r
   (`MAX_CENTRE_CARAT`); their price is weighed with a 1 ct stone, the making price with the chosen one.
 - **Diamonds step.** The carat slider moves in steps (0.05–0.1 ct below 2 ct, 0.25 ct to 4 ct, then
   wider, up to 30 ct), from the setting's smallest to its largest stone. Each diamond opens its own page
-  before it is chosen: the supplier's 360° video (a video file plays in the page; another site's player
-  is framed, sandboxed, with a link to open it in a tab), its photo, its grading report (the grades as on
+  before it is chosen: the supplier's 360° video, its photo, its grading report (the grades as on
   the report, depth and table included, and a link to the lab's own report when the feed gives one) and
   the ring drawn with it. "Choose this diamond" there opens the review.
+- **Diamond videos** (`apps/widget/src/stoneVideo.ts`). Video files play in the page, muted, looping,
+  so that phones start them by themselves; Nivoda's own MP4s (on `nivoda-inhousemedia` S3) have no file
+  ending and count as files (if one will not play, it is shown as a player). Other sites' players are
+  framed, sandboxed, with a link to open them in a tab: drawn 500 to 700 px square (Nivoda's players are
+  500 × 500 unless asked otherwise; loupe360's are at most 700) and scaled to the frame, so they fit a
+  phone. loupe360 links (`…/video/500/500`) get the frame's size and `/autoplay` (loupe360's own route
+  `/video/:width/:height/:autoplay`). Its "Stone not Found" page means loupe360's lookup of the stone's
+  certificate at Nivoda came back empty; the shop passes Nivoda's links on unchanged.
 - **Two-tone metals.** A variant can have a head in another metal than its band
   (`VirtualSettingVariant.headMetal`; null when the ring is all one metal, `metal` is then the band's).
   The setting's page shows these under "Two-tone", each tile split corner to corner by a slender line,

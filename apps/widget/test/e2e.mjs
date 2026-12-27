@@ -40,6 +40,12 @@ const DIAMONDS = Array.from({ length: 30 }, (_, i) => ({
 }));
 // A supplier's video as a file, and a stone whose links are not to be trusted.
 DIAMONDS[3].videoUrl = 'https://cdn.ringbuilder.test/dia-4.mp4';
+// Nivoda's kinds of video: a loupe360 player (500 px square, sized by its address) and its own MP4 file,
+// kept without a file ending.
+const LOUPE = 'https://loupe360.com/diamond/abc/video/500/500';
+const NIVODA_FILE = 'https://nivoda-inhousemedia.s3.amazonaws.com/inhouse-test';
+DIAMONDS[5].videoUrl = LOUPE;
+DIAMONDS[7].videoUrl = NIVODA_FILE;
 Object.assign(DIAMONDS[4], { imageUrl: null, videoUrl: 'javascript:window.__xss=1', certificateUrl: 'javascript:window.__xss=1' });
 
 // A render collection's manifest (apps/ring-lab), with one rendered variant of the Round Halo.
@@ -127,6 +133,9 @@ async function mockApi(page) {
     const name = new URL(route.request().url()).pathname.slice(1, -4);
     route.fulfill({ contentType: 'image/svg+xml', body: decodeURIComponent(svg(name, name.startsWith('dia') ? '#eef3f7' : '#f1ece2').split(',')[1]) });
   });
+  // Nivoda's video hosts: a loupe360 player 500 px square, and its own video files (empty here).
+  await page.route(/loupe360\.com/, (route) => route.fulfill({ contentType: 'text/html', body: '<body style="margin:0"><div style="width:500px;height:500px;background:#eef3f7">500 × 500 player</div></body>' }));
+  await page.route(/nivoda-inhousemedia\.s3\.amazonaws\.com/, (route) => route.fulfill({ contentType: 'video/mp4', body: '' }));
   await page.route(/v360\.ringbuilder\.test/, (route) => route.fulfill({ contentType: 'text/html', body: '<body style="margin:0;display:grid;place-items:center;height:100vh;font:20px sans-serif">360° viewer</body>' }));
   await page.route(/renders\.ringbuilder\.test/, (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -641,6 +650,33 @@ await scenario('settings drawn live fall back to their photos when the browser c
   await w(page).getByRole('heading', { name: 'Classic Solitaire' }).waitFor();
   assert.equal(await w(page).locator('.render-thumbs').count(), 0);
   await w(page).locator('.hero img[src="https://cdn.ringbuilder.test/v-wg.svg"]').waitFor();
+});
+
+await scenario("on a phone, a diamond's video fits the frame and starts by itself", { viewport: { width: 390, height: 844 } }, async (page) => {
+  let release;
+  const held = new Promise((r) => (release = r));
+  // Nivoda's file answers only once the page has been checked (see mockApi for the hosts).
+  await page.route(/nivoda-inhousemedia\.s3\.amazonaws\.com/, async (route) => (await held, route.fulfill({ contentType: 'video/mp4', body: '' })));
+  await w(page).getByRole('button', { name: /Classic Solitaire/ }).click();
+  await w(page).getByRole('button', { name: 'Choose a diamond', exact: true }).click();
+  // The loupe360 player is asked to start by itself, drawn 500 px square and scaled down to the frame.
+  await w(page).getByRole('button', { name: /^View 0\.95 ct Round/ }).click();
+  const frame = w(page).locator('.hero iframe');
+  assert.equal(await frame.getAttribute('src'), `${LOUPE}/autoplay`);
+  const [hero, player] = [await w(page).locator('.hero').boundingBox(), await frame.boundingBox()];
+  assert.ok(Math.abs(player.width - hero.width) <= 1 && Math.abs(player.height - hero.height) <= 1, `player ${player.width}×${player.height} in a ${hero.width}×${hero.height} frame`);
+  assert.equal(await w(page).getByRole('link', { name: /Open it in a new tab/ }).getAttribute('href'), LOUPE);
+  await shot(page, '2-diamond-video-phone');
+  // Nivoda's own file plays in the page, muted, so that phones start it by themselves.
+  await w(page).getByRole('button', { name: '← All diamonds' }).click();
+  await w(page).getByRole('button', { name: /^View 1\.05 ct Round/ }).click();
+  const video = w(page).locator('.hero video');
+  assert.equal(await video.getAttribute('src'), NIVODA_FILE);
+  assert.deepEqual(await video.evaluate((v) => [v.autoplay, v.muted, v.playsInline, v.loop]), [true, true, true, true]);
+  // A link taken for a file by its address alone that will not play is shown as a player instead.
+  release();
+  assert.equal(await frame.getAttribute('src'), NIVODA_FILE);
+  assert.equal(await video.count(), 0);
 });
 
 await scenario('phone-width layout has no horizontal overflow', { viewport: { width: 390, height: 844 } }, async (page) => {

@@ -1003,6 +1003,22 @@ export const styles = css`
   .hero.rendered img {
     object-fit: contain;
   }
+  /* Another site's video player: drawn at its own size (--v), scaled (--k) to fill the frame. */
+  .hero.player {
+    position: relative;
+  }
+  .hero.player > iframe {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--v, 100%);
+    height: var(--v, 100%);
+    transform: scale(var(--k, 1));
+    transform-origin: 0 0;
+  }
+  .hero.player > .spinner {
+    color: var(--_muted);
+  }
   .render-thumbs {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));

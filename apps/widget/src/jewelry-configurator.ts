@@ -33,6 +33,7 @@ import { ApiError, ConfiguratorApi, type Diamond, type Money, type Setting, type
 import { addToShopifyCart, addToWooCommerceCart, detectPlatform, type StorefrontPlatform } from './cart';
 import { illustrationDefs, ringIllustration, stoneIcon } from './illustrations';
 import { loadRenderManifest, photoGallery, pickRendered, type RenderedRing } from './renders';
+import { hasVideoEnding, isVideoFile, playerScale, playerSize, playerUrl } from './stoneVideo';
 import { LIVE_SHAPES, liveMetal, liveShape, liveViewerUrl, studioFor, thumbnail, type Studio, type StudioShot, type StudioSpec } from './studio';
 import type { RenderManifest } from '@jewelry/shared/storefront';
 import { styles } from './styles';
@@ -145,8 +146,6 @@ const safeUrl = (url: string | null | undefined): string | null => {
   }
 };
 
-const isVideoFile = (url: string) => /\.(mp4|webm|mov)(\?|#|$)/i.test(url);
-
 /** The cut to draw in a setting's illustration before a diamond is chosen. */
 const previewShape = (s: Setting) => (s.compatibleShapes.includes('ROUND') ? 'ROUND' : (s.compatibleShapes[0] ?? 'ROUND'));
 
@@ -241,6 +240,12 @@ export class JewelryConfigurator extends LitElement {
   /** The diamond whose own page is open in step 2: its video, photo and grading report. */
   @state() private stone: Diamond | null = null;
   @state() private stoneView = 'video';
+  /** The width of the diamond page's photo frame, which another site's video player is scaled to. */
+  @state() private stoneFrame = 0;
+  private frameObserver: ResizeObserver | null = null;
+  private observedFrame: Element | null = null;
+  /** Links taken for video files by their address alone (no file ending) that would not play: shown as a player instead. */
+  private readonly unplayable = new Set<string>();
   /** Filters start collapsed when the widget is narrow, so results are visible first. */
   @state() private filtersOpen = true;
 
@@ -297,6 +302,21 @@ export class JewelryConfigurator extends LitElement {
   protected updated(): void {
     this.studio?.want(this.wanted);
     this.observeCards();
+    this.observeStoneFrame();
+  }
+
+  /** Keeps stoneFrame up to date while a diamond's page is open. */
+  private observeStoneFrame(): void {
+    const hero = this.stone ? this.renderRoot.querySelector('.stone-page .hero') : null;
+    if (hero === this.observedFrame || typeof ResizeObserver === 'undefined') return;
+    this.frameObserver?.disconnect();
+    this.observedFrame = hero;
+    if (!hero) return;
+    this.frameObserver ??= new ResizeObserver((entries) => {
+      const width = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (width > 0 && width !== this.stoneFrame) this.stoneFrame = width;
+    });
+    this.frameObserver.observe(hero);
   }
 
   /** Watches the setting cards that are new since the last render (see nearCards). */
@@ -328,6 +348,9 @@ export class JewelryConfigurator extends LitElement {
     this.studio?.removeEventListener('ready', this.onStudioImage);
     this.cardObserver?.disconnect();
     this.cardObserver = null;
+    this.frameObserver?.disconnect();
+    this.frameObserver = null;
+    this.observedFrame = null;
     this.settingsAbort?.abort();
     this.diamondsAbort?.abort();
     clearTimeout(this.diamondsTimer);
@@ -1350,16 +1373,36 @@ export class JewelryConfigurator extends LitElement {
 
     let hero: TemplateResult;
     let caption: TemplateResult | string;
+    let player = false;
     if (view === 'video') {
-      hero = isVideoFile(video!)
-        ? html`<video src=${video!} poster=${image ?? nothing} autoplay loop muted playsinline controls aria-label="360° video of the ${name}"></video>`
-        : html`<iframe
+      // A file plays here, muted so that phones start it too; another site's player is drawn at its
+      // own size and scaled to the frame (see stoneVideo.ts), once the frame's width is known.
+      const frame = this.stoneFrame;
+      const size = playerSize(frame);
+      player = !isVideoFile(video!) || this.unplayable.has(video!);
+      hero = !player
+        ? html`<video
             src=${video!}
-            title="360° video of the ${name}"
-            allow="autoplay; fullscreen"
-            sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
-            referrerpolicy="no-referrer"
-          ></iframe>`;
+            poster=${image ?? nothing}
+            autoplay
+            loop
+            muted
+            playsinline
+            controls
+            aria-label="360° video of the ${name}"
+            @error=${hasVideoEnding(video!) ? nothing : () => (this.unplayable.add(video!), this.requestUpdate())}
+          ></video>`
+        : frame || typeof ResizeObserver === 'undefined'
+          ? html`<iframe
+              class="player"
+              style=${frame ? `--v:${size}px;--k:${playerScale(frame, size).toFixed(4)}` : ''}
+              src=${playerUrl(video!, size)}
+              title="360° video of the ${name}"
+              allow="autoplay; fullscreen"
+              sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+              referrerpolicy="no-referrer"
+            ></iframe>`
+          : html`<i class="spinner" aria-hidden="true"></i>`;
       caption = html`This diamond's own 360° video.
         <a class="link" href=${video!} target="_blank" rel="noopener noreferrer">Open it in a new tab ↗</a>`;
     } else if (view === 'photo') {
@@ -1408,7 +1451,7 @@ export class JewelryConfigurator extends LitElement {
       <button type="button" class="link back" @click=${() => this.closeStone()}>← All diamonds</button>
       <div class="product stone-page">
         <div class="gallery">
-          <div class="hero rendered ${view === 'report' ? 'doc' : ''}">${hero}</div>
+          <div class="hero rendered ${view === 'report' ? 'doc' : ''} ${player ? 'player' : ''}">${hero}</div>
           <div class="render-thumbs" role="group" aria-label="Views of this diamond">
             ${views.map(
               ([id, label]) => html`

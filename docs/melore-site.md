@@ -32,8 +32,11 @@ While the store is a practice store and Stripe isn't set up, orders are practice
 is taken, and the site says so.
 
 If Render asks for new values when it syncs the Blueprint, leave **STRIPE_SECRET_KEY** and
-**STRIPE_WEBHOOK_SECRET** empty for now. **MERCHANT_URL** fills itself in from the dashboard's
-address.
+**STRIPE_WEBHOOK_SECRET** empty for now.
+
+The **Merchant** link finds the dashboard by itself: the dashboard notes its address when it starts.
+Sign in there with the dashboard key from the server's log (`To sign in to the dashboard: sk_live_…`,
+printed the first time the practice store was set up).
 
 ## Use your own address instead of WordPress
 
@@ -114,7 +117,7 @@ customer's stone with Nivoda straight after an order is off until you set `NIVOD
 | --- | --- |
 | `SITE_STORE` | Which store the site sells for (its slug). Not needed on a practice server. |
 | `SITE_BRAND` | The name in page titles (default `Meloré`). The logo is `apps/site/assets/melore-logo.png`. |
-| `MERCHANT_URL` | Where the Merchant link goes (the dashboard). |
+| `MERCHANT_URL` | Only to send the Merchant link somewhere other than the dashboard, which it finds by itself. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Card payments. |
 | `SHIP_TO_COUNTRIES` | Countries Stripe asks a shipping address for (default `US`). |
 | `NIVODA_USERNAME`, `NIVODA_PASSWORD` | Your Nivoda login, for the diamond feed. |

@@ -26,12 +26,10 @@ services:
       # Your website's address, e.g. https://my-shop.com (turns practice mode on).
       - key: PRACTICE_SITE
         sync: false
-      # The Meloré website at this server's address: its Merchant link opens the dashboard.
-      - key: MERCHANT_URL
-        fromService:
-          type: web
-          name: ring-builder-dashboard
-          property: host
+      # The Meloré website's Merchant link opens the dashboard by itself: the dashboard notes its public
+      # address in the database when it starts. (Render's `host` for a service is its internal name,
+      # which a shopper's browser cannot open, so it is not used.) To link somewhere else, add
+      # MERCHANT_URL with that address.
       # Card payments on the website with Stripe (optional; leave empty to keep practice orders).
       # The worker (started beside the API) also bills fees and made-to-order work with this key.
       - key: STRIPE_SECRET_KEY

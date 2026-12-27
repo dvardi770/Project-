@@ -9,7 +9,8 @@
     "./cad-storage": "./src/cadStorage.ts",
     "./metals": "./src/metals.ts",
     "./library-design": "./src/libraryDesign.ts",
-    "./ring-size": "./src/ringSize.ts"
+    "./ring-size": "./src/ringSize.ts",
+    "./dashboard-address": "./src/dashboardAddress.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

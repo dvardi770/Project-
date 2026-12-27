@@ -7,6 +7,7 @@ import { createHmac } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@jewelry/db';
+import { DASHBOARD_ADDRESS_KEY } from '@jewelry/shared/dashboard-address';
 import { practice, practiceDiamonds } from '../scripts/practice-store';
 import { signBundleToken, verifyBundleToken } from '../src/common/bundleToken';
 import { MemoryCache } from '../src/common/cache';
@@ -118,6 +119,34 @@ describe.skipIf(!url)("the store's own website", () => {
     expect((await practiceSite.inject({ method: 'GET', url: '/site/assets/..%2Flayout.html' })).statusCode).toBe(404);
     // The Merchant link goes to the dashboard once its address is set.
     expect((await stripeSite.inject({ method: 'GET', url: '/merchant' })).headers.location).toBe('https://dash.example.com');
+  });
+
+  it('links Merchant to the dashboard at the address it noted, never at Render’s internal name', async () => {
+    await db.appState.deleteMany({ where: { key: DASHBOARD_ADDRESS_KEY } });
+    expect((await practiceSite.inject({ method: 'GET', url: '/' })).body).toContain('<a href="/merchant" data-nav="merchant"');
+    const early = await practiceSite.inject({ method: 'GET', url: '/merchant' });
+    expect([early.statusCode, early.headers.location]).toEqual([200, undefined]);
+    expect(early.body).toMatch(/dashboard has not started yet/);
+
+    // The dashboard notes its public address when it starts.
+    await db.appState.create({ data: { key: DASHBOARD_ADDRESS_KEY, value: { url: 'https://ring-builder-dashboard-ab12.onrender.com' } } });
+    expect((await practiceSite.inject({ method: 'GET', url: '/merchant' })).headers.location).toBe('https://ring-builder-dashboard-ab12.onrender.com');
+
+    // Render's Blueprint once set MERCHANT_URL to the dashboard's internal name, which no browser can open.
+    const internal = await buildServer({
+      db,
+      cache: new MemoryCache(),
+      logger: false,
+      config: loadConfig({ ...base, PRACTICE_SITE: 'https://my-shop.example.com', MERCHANT_URL: 'ring-builder-dashboard-ab12' }),
+    });
+    try {
+      expect((await internal.inject({ method: 'GET', url: '/' })).body).toContain('<a href="/merchant" data-nav="merchant"');
+      expect((await internal.inject({ method: 'GET', url: '/merchant' })).headers.location).toBe('https://ring-builder-dashboard-ab12.onrender.com');
+    } finally {
+      await internal.close();
+    }
+    // A web address in MERCHANT_URL is linked as it is.
+    expect((await stripeSite.inject({ method: 'GET', url: '/' })).body).toContain('<a href="https://dash.example.com" data-nav="merchant"');
   });
 
   it('runs the storefront API for its store without a key, and shows no wholesale figures', async () => {

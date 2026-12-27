@@ -49,6 +49,8 @@ export function shopName(name: string): string {
     .replace(NOISE, ' ')
     .replace(/\bsize\s*\d+(\.\d+)?\b/gi, ' ')
     .replace(/[_]+/g, ' ')
+    // Brackets left empty once the noise is gone: "Solitaire (copy)" → "Solitaire".
+    .replace(/\(\s*\)|\[\s*\]/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim()
     .replace(/[\s(-]+$/, '');

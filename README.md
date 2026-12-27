@@ -242,7 +242,10 @@ pnpm --filter @jewelry/dashboard build && pnpm --filter @jewelry/dashboard start
 ```
 
 See `apps/dashboard/.env.example`. A merchant signs in with their account's secret key
-(`pnpm --filter @jewelry/api issue-key <tenant-slug> --secret`).
+(`pnpm --filter @jewelry/api issue-key <tenant-slug> --secret`). When it starts, the dashboard notes its
+public address in the database (`DASHBOARD_URL`, else the address its host gives it, such as Render's
+`RENDER_EXTERNAL_HOSTNAME`; `scripts/note-address.ts`), and the store website's **Merchant** link opens it
+unless `MERCHANT_URL` names another web address.
 
 - **Markup** edits a table of carat tiers by stone origin. Each cell is stored as a pricing rule, so the
   storefront picks the change up within a minute. Until a markup is saved, nothing is for sale. Rules

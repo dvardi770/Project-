@@ -283,6 +283,12 @@ th.num {
   white-space: nowrap;
 }
 
+/* A button's words may wrap inside a table, so a long row fits the page instead of scrolling sideways. */
+td .btn {
+  white-space: normal;
+  text-align: center;
+}
+
 /* Login */
 .login {
   max-width: 420px;

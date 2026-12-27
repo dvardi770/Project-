@@ -597,9 +597,11 @@ the design), and the widget draws everything in the shopper's browser with the r
 - **Diamond videos** (`apps/widget/src/stoneVideo.ts`). Video files play in the page, muted, looping,
   so that phones start them by themselves; Nivoda's own MP4s (on `nivoda-inhousemedia` S3) have no file
   ending and count as files (if one will not play, it is shown as a player). Other sites' players are
-  framed, sandboxed, with a link to open them in a tab: drawn at least 500 px square (Nivoda's players are
-  500 × 500) and scaled down to the frame, so they fit a phone. loupe360 links (`…/video/500/500`) get
-  the frame's size and `/autoplay`.
+  framed, sandboxed, with a link to open them in a tab: drawn 500 to 700 px square (Nivoda's players are
+  500 × 500 unless asked otherwise; loupe360's are at most 700) and scaled to the frame, so they fit a
+  phone. loupe360 links (`…/video/500/500`) get the frame's size and `/autoplay` (loupe360's own route
+  `/video/:width/:height/:autoplay`). Its "Stone not Found" page means loupe360's lookup of the stone's
+  certificate at Nivoda came back empty; the shop passes Nivoda's links on unchanged.
 - **Two-tone metals.** A variant can have a head in another metal than its band
   (`VirtualSettingVariant.headMetal`; null when the ring is all one metal, `metal` is then the band's).
   The setting's page shows these under "Two-tone", each tile split corner to corner by a slender line,

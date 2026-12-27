@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_MIN, isVideoFile, playerScale, playerSize, playerUrl } from './stoneVideo';
+import { PLAYER_MAX, PLAYER_MIN, isVideoFile, playerScale, playerSize, playerUrl } from './stoneVideo';
 
 const NIVODA_FILE =
   'https://nivoda-inhousemedia.s3.amazonaws.com/inhouse-eyJzb3VyY2UiOiJpbi1ob3VzZSIsInVzZXIiOiJBZG1pbiIsImNlcnRfbnVtYmVyX29yX3N0b2NrX2lkIjoiNjM3NDgwNjQ4IiwidHlwZSI6IjM2MCJ9';
@@ -26,12 +26,15 @@ describe("a diamond's own video", () => {
     expect(playerUrl('https://example.com/loupe360.com/video/500/500', 520)).toBe('https://example.com/loupe360.com/video/500/500');
   });
 
-  it('draws players at least 500 px square and scales them down to fit a phone', () => {
+  it('draws players 500 to 700 px square and scales them to fit the frame', () => {
     expect(playerSize(358)).toBe(PLAYER_MIN);
     expect(playerScale(358, playerSize(358))).toBeCloseTo(0.716, 3);
     // Wider frames get a player of their own size, in steps of 20 px so small changes do not reload it.
     expect(playerSize(541)).toBe(560);
     expect(playerScale(541, 560)).toBeCloseTo(0.966, 3);
+    // loupe360 keeps to 700 px, so a wider frame enlarges it a little.
+    expect(playerSize(806)).toBe(PLAYER_MAX);
+    expect(playerScale(806, PLAYER_MAX)).toBeCloseTo(1.151, 3);
     expect(playerScale(0, 500)).toBe(1);
   });
 });

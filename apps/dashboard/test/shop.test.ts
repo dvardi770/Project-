@@ -25,6 +25,8 @@ describe('shop names', () => {
     expect(shopName('Revised Pear RIng size 6.5')).toBe('Pear RIng');
     expect(shopName('SOLITARE RING (2.44CT) 3DM')).toBe('Solitare Ring (2.44ct)');
     expect(shopName('Princess Diamond Ring&Band')).toBe('Princess Diamond Ring&Band');
+    expect(shopName('Solitaire 6.5 mm (copy)')).toBe('Solitaire 6.5 mm');
+    expect(shopName('Halo [final copy] ring')).toBe('Halo ring');
   });
 });
 

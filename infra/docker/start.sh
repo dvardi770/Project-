@@ -1,5 +1,6 @@
 #!/bin/sh
-# Starts the API (ROLE=api, the default) or the merchant dashboard (ROLE=dashboard).
+# Starts the API (ROLE=api, the default) or the merchant dashboard (ROLE=dashboard), which first notes
+# its public address in the database for the website's Merchant link.
 # The API first brings the database up to date, then starts at once. Beside it, when PRACTICE_SITE is
 # set, the practice store is made sure of (keys are printed in the log the first time only), and then,
 # unless RUN_WORKER=false, the background worker (daily metal prices, billing fees and made-to-order
@@ -12,6 +13,8 @@
 set -e
 cd /app
 if [ "${ROLE:-api}" = "dashboard" ]; then
+  # Tells the store's website where the dashboard is (its Merchant link); never stops the dashboard.
+  pnpm --filter @jewelry/dashboard -s note-address || true
   exec pnpm --filter @jewelry/dashboard exec next start -p "${PORT:-3100}"
 fi
 pnpm --filter @jewelry/db migrate:deploy

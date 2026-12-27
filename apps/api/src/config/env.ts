@@ -1,3 +1,4 @@
+import { publicAddress } from '@jewelry/shared/dashboard-address';
 import { FeedSource } from '@jewelry/db';
 import { parseEncryptionKey } from '@jewelry/platforms';
 import { z } from 'zod';
@@ -137,12 +138,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       // A practice server sells for its practice store unless told otherwise.
       const store = e.SITE_STORE ?? (e.PRACTICE_SITE ? 'practice' : undefined);
       if (!store) return null;
-      const merchant = e.MERCHANT_URL?.trim();
       return {
         store,
         brand: e.SITE_BRAND,
         dir: e.SITE_DIR ?? DEFAULT_SITE_DIR,
-        merchantUrl: merchant ? (/^https?:\/\//.test(merchant) ? merchant : `https://${merchant}`).replace(/\/+$/, '') : null,
+        // A web address only: Render's internal name for the dashboard (no dot) is not one, and then the
+        // Merchant link uses the address the dashboard noted in the database.
+        merchantUrl: publicAddress(e.MERCHANT_URL),
         stripe: e.STRIPE_SECRET_KEY ? { secretKey: e.STRIPE_SECRET_KEY, webhookSecret: e.STRIPE_WEBHOOK_SECRET ?? null } : null,
         shipTo: csv(e.SHIP_TO_COUNTRIES).map((c) => c.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)),
       };

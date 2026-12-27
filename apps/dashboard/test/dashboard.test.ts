@@ -24,6 +24,8 @@ import { fulfillViaFoundry, listOrders, metalLabel } from '../src/lib/fulfillmen
 import { foundryOrder, listFoundryOrders, recordWeights, weightReport } from '../src/lib/foundry';
 import { engineDesign, makerSheet, makerStl } from '../src/lib/maker';
 import { foundryKey, foundryKeyState } from '../src/lib/env';
+import { noteDashboardAddress } from '../src/lib/address';
+import { DASHBOARD_ADDRESS_KEY } from '@jewelry/shared/dashboard-address';
 import { DEFAULT_MATRIX, previewPrice, rulesToMatrix, saveMatrix } from '../src/lib/markup';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -126,6 +128,17 @@ describe.skipIf(!url)('dashboard', () => {
   });
 
   // ── Stripe ──────────────────────────────────────────────────────────────────
+
+  it('notes its public address for the website’s Merchant link: its own setting, else the host’s', async () => {
+    await db.appState.deleteMany({ where: { key: DASHBOARD_ADDRESS_KEY } });
+    expect(await noteDashboardAddress(db, {})).toBeNull();
+    expect(await db.appState.findUnique({ where: { key: DASHBOARD_ADDRESS_KEY } })).toBeNull();
+    expect(await noteDashboardAddress(db, { RENDER_EXTERNAL_HOSTNAME: 'ring-builder-dashboard-ab12.onrender.com' })).toBe(
+      'https://ring-builder-dashboard-ab12.onrender.com',
+    );
+    expect(await noteDashboardAddress(db, { DASHBOARD_URL: 'https://admin.my-shop.com/', RENDER_EXTERNAL_HOSTNAME: 'x.onrender.com' })).toBe('https://admin.my-shop.com');
+    expect((await db.appState.findUniqueOrThrow({ where: { key: DASHBOARD_ADDRESS_KEY } })).value).toEqual({ url: 'https://admin.my-shop.com' });
+  });
 
   describe('Stripe subscriptions', () => {
     const sign = (body: string, secret = WHSEC, at = Math.floor(Date.now() / 1000)) =>

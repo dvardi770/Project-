@@ -20,6 +20,7 @@ import { extname, join } from 'node:path';
 import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Prisma } from '@jewelry/db';
+import { DASHBOARD_ADDRESS_KEY, publicAddress } from '@jewelry/shared/dashboard-address';
 import { usSizeOfCircumference } from '@jewelry/shared/ring-size';
 import type { NormalizedOrder } from '@jewelry/platforms';
 import { z } from 'zod';
@@ -125,10 +126,21 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
   }
   for (const key of Object.keys(PAGES)) if (key !== '/order') app.get(key, (_req, reply) => page(reply, key));
   app.get('/order/:ref', (_req, reply) => page(reply, '/order'));
-  // Without a dashboard address the Merchant link explains where it is.
-  app.get('/merchant', (_req, reply) =>
-    site.merchantUrl ? reply.redirect(site.merchantUrl) : reply.type('text/plain').send('Set MERCHANT_URL to your dashboard address to link it here.'),
-  );
+  // The Merchant link: MERCHANT_URL when it is a web address, else the address the dashboard noted in
+  // the database when it started; with neither, it explains where the dashboard is.
+  async function notedDashboard() {
+    const row = await db.appState.findUnique({ where: { key: DASHBOARD_ADDRESS_KEY } });
+    const noted = row?.value as { url?: unknown } | null | undefined;
+    return publicAddress(typeof noted?.url === 'string' ? noted.url : null);
+  }
+  app.get('/merchant', async (_req, reply) => {
+    const to = site.merchantUrl ?? (await notedDashboard());
+    return to
+      ? reply.redirect(to)
+      : reply
+          .type('text/plain; charset=utf-8')
+          .send('The merchant dashboard has not started yet. Once it has, this link opens it; to link somewhere else, set MERCHANT_URL to the address.');
+  });
 
   let assets: Set<string> | null = null;
   app.get('/site/assets/:file', async (request, reply) => {

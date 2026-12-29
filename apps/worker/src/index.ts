@@ -15,7 +15,7 @@
  */
 import { prisma } from '@jewelry/db';
 import { MemoryCache, RedisCache } from '@jewelry/shared/cache';
-import { cadStorage } from '@jewelry/shared/cad-storage';
+import { cadStorageIfSet } from '@jewelry/shared/cad-storage';
 import { loadConfig } from './config';
 import { runCadShop } from './jobs/cadShop';
 import { runCartCleanup } from './jobs/cartCleanup';
@@ -59,7 +59,7 @@ const jobs = {
       runCadShop({
         db: prisma,
         // The same CAD storage as the dashboard's design library (CAD_STORAGE and its settings).
-        storage: process.env.CAD_STORAGE ? cadStorage() : null,
+        storage: cadStorageIfSet(),
         // The converter (three.js, rhino3dm) loads only when a ring is waiting for its 3D.
         convert: async (entries) => (await import('@jewelry/ring-lab/convert')).convertRings(entries),
         pricing: config.shopPricing,
@@ -71,7 +71,7 @@ const jobs = {
     run: () =>
       runEternityStyles({
         db: prisma,
-        storage: process.env.CAD_STORAGE ? cadStorage() : null,
+        storage: cadStorageIfSet(),
         // The converter (rhino3dm) loads only when a style is waiting for its 3D.
         convert: async (bytes, label) => (await import('@jewelry/ring-lab/eternity')).convertEternity(bytes, { label }),
         log,

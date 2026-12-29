@@ -158,6 +158,17 @@ without it. The Docker image (`infra/docker/Dockerfile`) and `render.yaml` start
 practice server with `PRACTICE_SITE` set. Step by step for WordPress:
 [docs/practice-wordpress.md](docs/practice-wordpress.md).
 
+## Live server
+
+Real stores use a server of their own, never the practice server: `render.live.yaml` is a second Render
+Blueprint with its own database (Basic 256 MB, 5 GB), the API with the worker and the dashboard on paid
+Starter plans (they never sleep, so the feed sync keeps going), all in the Virginia region. It has no
+practice store and no store website (`PRACTICE_SITE` and `SITE_STORE` unset). Render generates the secrets
+and the Workshop key (`FOUNDRY_KEY`); the Nivoda login and the metal price key are typed in when it is
+created, and prices, Stripe and CAD storage on later days (the same value on both services where both
+have the setting). Only one server should use a Nivoda login, so it moves off the practice server. Step by
+step in plain words: [docs/live-server.md](docs/live-server.md).
+
 ## The store's own website
 
 `apps/site` is a complete website for one store (branded Meloré), served by the API at its own address
@@ -245,7 +256,8 @@ See `apps/dashboard/.env.example`. A merchant signs in with their account's secr
 (`pnpm --filter @jewelry/api issue-key <tenant-slug> --secret`). When it starts, the dashboard notes its
 public address in the database (`DASHBOARD_URL`, else the address its host gives it, such as Render's
 `RENDER_EXTERNAL_HOSTNAME`; `scripts/note-address.ts`), and the store website's **Merchant** link opens it
-unless `MERCHANT_URL` names another web address.
+unless `MERCHANT_URL` names another web address. Billing's links back to the dashboard (Stripe's return
+pages) use the same address, so a dashboard on Render needs no `DASHBOARD_URL` unless it has its own domain.
 
 - **Markup** edits a table of carat tiers by stone origin. Each cell is stored as a pricing rule, so the
   storefront picks the change up within a minute. Until a markup is saved, nothing is for sale. Rules
@@ -345,7 +357,9 @@ id), and the viewer draws its photos, 360° and 3D from it, the customer's diamo
 The same job reprices library rings after each metal price update and adds metals whose price arrived
 later. "Take out of the shop" switches a setting off (it is never deleted: orders may point at it).
 
-The API and the worker need the same CAD storage settings as the dashboard (`render.yaml` copies them).
+The API and the worker need the same CAD storage settings as the dashboard (`render.yaml` copies them;
+`render.live.yaml` asks for them on both). Until they are filled in, the API and the worker run without CAD
+storage and say so once in the log (`cadStorageIfSet`); library rings wait for their 3D.
 
 ### Eternity styles
 
@@ -497,7 +511,8 @@ waits until the practice store's start-up has weighed its rings, so the two neve
 - **metal-prices** saves the day's gold, platinum, palladium and silver prices (USD per troy ounce) from
   `METAL_PRICE_PROVIDER`: `metalpriceapi` or `goldapi` (with `METAL_PRICE_API_KEY`; both written from the
   services' published descriptions, not tried with a real account), or `manual`
-  (`METAL_PRICES_USD_PER_OUNCE`). A price outside a plausible range is refused. Daily by default, and a
+  (`METAL_PRICES_USD_PER_OUNCE`). Without the key the job is skipped and says so in the log; the other jobs
+  still run. A price outside a plausible range is refused. Daily by default, and a
   price service is asked at most every 20 hours however often the worker starts (a server that sleeps
   when idle starts it many times a day), so a free plan's monthly requests last: `metalpriceapi` takes
   one request a day, `goldapi` four (one per metal).

@@ -98,8 +98,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     metalPrices: (() => {
       if (!e.METAL_PRICE_PROVIDER) return null;
       if (e.METAL_PRICE_PROVIDER === 'manual') return { provider: 'manual' as const, prices: manualPrices(e.METAL_PRICES_USD_PER_OUNCE ?? '') };
-      if (!e.METAL_PRICE_API_KEY) throw new Error(`Invalid environment: METAL_PRICE_API_KEY is needed for ${e.METAL_PRICE_PROVIDER}`);
-      return { provider: e.METAL_PRICE_PROVIDER, apiKey: e.METAL_PRICE_API_KEY };
+      // A missing key skips only the metal prices (the job says so), never the worker's other jobs.
+      return { provider: e.METAL_PRICE_PROVIDER, apiKey: e.METAL_PRICE_API_KEY ?? '' };
     })(),
     metalPriceIntervalMs: e.METAL_PRICE_INTERVAL_MINUTES * 60_000,
     cadShopIntervalMs: e.CAD_SHOP_INTERVAL_MINUTES * 60_000,

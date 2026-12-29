@@ -1,7 +1,8 @@
 # Practice server on Render (render.com): New → Blueprint → this repository.
 # Creates a database, the API (with the Meloré website, the ring builders and the practice store) and the
 # merchant dashboard. Steps in plain words: docs/melore-site.md (docs/practice-wordpress.md for WordPress).
-# Written for Render's Blueprint format.
+# Written for Render's Blueprint format. Real stores use the live server instead: render.live.yaml
+# (docs/live-server.md).
 databases:
   - name: ring-builder-practice-db
     plan: free

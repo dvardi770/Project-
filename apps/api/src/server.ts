@@ -1,4 +1,4 @@
-import { cadStorage, type CadStorage } from '@jewelry/shared/cad-storage';
+import { cadStorageIfSet, type CadStorage } from '@jewelry/shared/cad-storage';
 import { pathToFileURL } from 'node:url';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -41,7 +41,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   const { config, db, cache } = options;
   const deps: AppDeps = {
     config, db, cache, markupMatrix: createMarkupMatrixLoader(db), fetch: options.fetch,
-    cadStorage: options.cadStorage !== undefined ? options.cadStorage : process.env.CAD_STORAGE ? cadStorage() : null,
+    cadStorage: options.cadStorage !== undefined ? options.cadStorage : cadStorageIfSet(),
   };
 
   const app = Fastify({

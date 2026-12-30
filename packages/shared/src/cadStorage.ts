@@ -154,3 +154,27 @@ export function cadStorage(env: NodeJS.ProcessEnv = process.env): CadStorage {
     secretAccessKey: need('CAD_S3_SECRET_ACCESS_KEY'),
   });
 }
+
+const warned = new Set<string>();
+
+/**
+ * The storage the API and the worker use, or null when there is none: CAD_STORAGE unset, or its settings
+ * not filled in yet (a new server, before its bucket exists). A server never stops for want of the design
+ * library: the reason goes to `warn` once, and library rings wait for their 3D until it is set up.
+ */
+export function cadStorageIfSet(
+  env: NodeJS.ProcessEnv = process.env,
+  warn: (message: string) => void = console.warn,
+): CadStorage | null {
+  if (!env.CAD_STORAGE) return null;
+  try {
+    return cadStorage(env);
+  } catch (err) {
+    const message = `[cad-storage] design files are switched off until their storage is set up: ${(err as Error).message}`;
+    if (!warned.has(message)) {
+      warned.add(message);
+      warn(message);
+    }
+    return null;
+  }
+}

@@ -1,4 +1,5 @@
 import { parseEncryptionKey } from '@jewelry/platforms';
+import { dashboardAddressFrom } from '@jewelry/shared/dashboard-address';
 import type { BillingConfig } from './billing';
 import type { ShopPricing } from './shop';
 
@@ -15,8 +16,11 @@ export function sessionSecret(): string {
   return secret;
 }
 
+/** This dashboard's public address: DASHBOARD_URL, else the one its host gives it (Render's RENDER_EXTERNAL_URL). */
 export function dashboardUrl(): string {
-  return required('DASHBOARD_URL').replace(/\/+$/, '');
+  const url = dashboardAddressFrom(process.env);
+  if (!url) throw new Error('DASHBOARD_URL is not set');
+  return url;
 }
 
 export function foundryName(): string {
@@ -58,7 +62,8 @@ function amount(name: string, fallback: string): string {
 }
 
 export function billingConfig(): BillingConfig {
-  const price = process.env.BILLING_PRICE_USD ?? '99.00';
+  // An empty value (a setting left blank) means the default too.
+  const price = process.env.BILLING_PRICE_USD || '99.00';
   if (!/^\d+(\.\d{1,2})?$/.test(price)) throw new Error('BILLING_PRICE_USD must be an amount such as 99.00');
   return {
     dashboardUrl: dashboardUrl(),

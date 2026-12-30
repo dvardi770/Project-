@@ -23,7 +23,7 @@ import {
 import { fulfillViaFoundry, listOrders, metalLabel } from '../src/lib/fulfillment';
 import { foundryOrder, listFoundryOrders, recordWeights, weightReport } from '../src/lib/foundry';
 import { engineDesign, makerSheet, makerStl } from '../src/lib/maker';
-import { foundryKey, foundryKeyState } from '../src/lib/env';
+import { billingConfig, dashboardUrl, foundryKey, foundryKeyState } from '../src/lib/env';
 import { noteDashboardAddress } from '../src/lib/address';
 import { DASHBOARD_ADDRESS_KEY } from '@jewelry/shared/dashboard-address';
 import { DEFAULT_MATRIX, previewPrice, rulesToMatrix, saveMatrix } from '../src/lib/markup';
@@ -138,6 +138,26 @@ describe.skipIf(!url)('dashboard', () => {
     );
     expect(await noteDashboardAddress(db, { DASHBOARD_URL: 'https://admin.my-shop.com/', RENDER_EXTERNAL_HOSTNAME: 'x.onrender.com' })).toBe('https://admin.my-shop.com');
     expect((await db.appState.findUniqueOrThrow({ where: { key: DASHBOARD_ADDRESS_KEY } })).value).toEqual({ url: 'https://admin.my-shop.com' });
+  });
+
+  it('finds its own address for Billing without DASHBOARD_URL, as Render gives it, and takes a blank plan price as the default', () => {
+    const keys = ['DASHBOARD_URL', 'RENDER_EXTERNAL_URL', 'RENDER_EXTERNAL_HOSTNAME', 'BILLING_PRICE_USD'] as const;
+    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    try {
+      for (const k of keys) delete process.env[k];
+      expect(() => dashboardUrl()).toThrow('DASHBOARD_URL is not set');
+      process.env.RENDER_EXTERNAL_URL = 'https://ring-builder-live-dashboard.onrender.com';
+      expect(dashboardUrl()).toBe('https://ring-builder-live-dashboard.onrender.com');
+      process.env.DASHBOARD_URL = 'https://admin.my-shop.com/';
+      expect(dashboardUrl()).toBe('https://admin.my-shop.com');
+      process.env.BILLING_PRICE_USD = '';
+      expect(billingConfig()).toMatchObject({ dashboardUrl: 'https://admin.my-shop.com', priceUsd: '99.00' });
+    } finally {
+      for (const k of keys) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+    }
   });
 
   describe('Stripe subscriptions', () => {

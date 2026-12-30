@@ -28,6 +28,17 @@ describe('worker settings', () => {
     expect(loadConfig({ NIVODA_USERNAME: 'u', NIVODA_PASSWORD: 'p', NIVODA_REQUEST_GAP_SECONDS: '0' }).nivoda?.requestGapMs).toBe(0);
     expect(() => loadConfig({ NIVODA_REQUEST_GAP_SECONDS: '-1' })).toThrow(/NIVODA_REQUEST_GAP_SECONDS/);
   });
+
+  it('skips only the metal prices when the price service has no key yet, so the other jobs still run', async () => {
+    const source = loadConfig({ METAL_PRICE_PROVIDER: 'metalpriceapi', METAL_PRICE_API_KEY: '' }).metalPrices;
+    expect(source).toEqual({ provider: 'metalpriceapi', apiKey: '' });
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const fetchSpy = vi.fn();
+    const db = {} as unknown as PrismaClient;
+    expect(await runMetalPrices({ db, source, log, fetch: fetchSpy })).toEqual({ saved: [] });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('METAL_PRICE_API_KEY is not set'));
+  });
 });
 
 describe.skipIf(!url)('worker jobs', () => {

@@ -73,6 +73,10 @@ export async function runMetalPrices(deps: MetalPriceDeps): Promise<{ saved: Spo
     log.info('[metal-prices] no METAL_PRICE_PROVIDER: skipped (made-to-order quotes need prices)');
     return { saved: [] };
   }
+  if (source.provider !== 'manual' && !source.apiKey) {
+    log.warn(`[metal-prices] METAL_PRICE_API_KEY is not set: skipped (${source.provider} needs it; made-to-order quotes need prices)`);
+    return { saved: [] };
+  }
   if (source.provider !== 'manual') {
     const last = await db.metalPrice.findFirst({ where: { source: source.provider }, orderBy: { fetchedAt: 'desc' } });
     const age = (deps.now ?? Date.now)() - (last?.fetchedAt.getTime() ?? 0);

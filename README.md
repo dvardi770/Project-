@@ -163,7 +163,8 @@ practice server with `PRACTICE_SITE` set. Step by step for WordPress:
 Real stores use a server of their own, never the practice server: `render.live.yaml` is a second Render
 Blueprint with its own database (Basic 256 MB, 5 GB), the API with the worker and the dashboard on paid
 Starter plans (they never sleep, so the feed sync keeps going), all in the Virginia region. It has no
-practice store and no store website (`PRACTICE_SITE` and `SITE_STORE` unset). Render generates the secrets
+practice store (`PRACTICE_SITE` unset); its own address shows the owner's demo shop, Meloré
+(`SITE_STORE=melore`, `SITE_DEMO=true`; see the next section). Render generates the secrets
 and the Workshop key (`FOUNDRY_KEY`); the Nivoda login and the metal price key are typed in when it is
 created, and prices, Stripe and CAD storage on later days (the same value on both services where both
 have the setting). Only one server should use a Nivoda login, so it moves off the practice server. Step by
@@ -178,7 +179,16 @@ lives in the browser; `POST /site/api/v1/bag/checkout` prices every item again (
 even when expired, designs are re-priced with the builder engine), records checkout sessions, then sends
 the shopper to Stripe Checkout (`STRIPE_SECRET_KEY`; the order is made by the signed webhook
 `POST /webhooks/stripe/site`) or, for the practice store without Stripe, places a practice order at once.
-A real store without Stripe takes no orders. Step by step: [docs/melore-site.md](docs/melore-site.md).
+A real store without Stripe takes no orders.
+
+A demo shop (`SITE_DEMO=true`) works up to the bag and takes no orders, even on a server whose
+`STRIPE_SECRET_KEY` is there for billing; its bag says so. On a server with real stores, start-up then runs
+`practice --showcase` (`infra/docker/start.sh`): it makes the `SITE_STORE` store the first time (named
+`SITE_BRAND`, no plan to pay, no fee), gives it the practice store's starting markup and its 273 rings,
+priced from the day's gold and platinum prices with `MANUFACTURING_MARKUP_PERCENT` and
+`ACCENT_DIAMOND_USD_PER_CARAT` (weighed again when those prices or the designs change), and no sample
+diamonds: its diamonds come from the feed, like every store's. It prints no keys: the Workshop's Stores page
+makes them. Step by step: [docs/melore-site.md](docs/melore-site.md).
 
 ## Connecting a store
 

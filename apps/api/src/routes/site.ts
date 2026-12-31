@@ -110,8 +110,8 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
     const settings = {
       brand: site!.brand,
       merchantUrl: site!.merchantUrl,
-      // How the bag is paid: Stripe, or (a practice store without Stripe) a practice order.
-      payments: site!.stripe ? 'stripe' : tenant?.slug === 'practice' ? 'practice' : 'none',
+      // How the bag is paid: Stripe, or (a practice store without Stripe) a practice order; a demo shop takes no orders.
+      payments: site!.demo ? 'demo' : site!.stripe ? 'stripe' : tenant?.slug === 'practice' ? 'practice' : 'none',
       currency: tenant?.defaultCurrency ?? 'USD',
     };
     const [layout, body] = await Promise.all([text('layout.html'), text(file)]);
@@ -201,6 +201,8 @@ export async function siteRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
       reply.header('cache-control', 'no-store');
       const { items } = checkoutBody.parse(request.body);
       const tenant = await store();
+      // A demo shop sells nothing: an order would also take a real stone out of every store's list.
+      if (site!.demo) throw conflict('demo_shop', 'This is a demo shop: orders are not taken here.');
       // Without Stripe only the practice store can place orders (as if paid; no money moves).
       if (!site!.stripe && tenant.slug !== 'practice') throw conflict('payments_not_configured', 'This shop cannot take payments yet.');
       const ref = newRef();

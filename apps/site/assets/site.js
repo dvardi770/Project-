@@ -49,6 +49,7 @@
   // ── Photos of rings, drawn on the visitor's screen by the 3D engine (the shop's own photo studio) ──
   function photos() {
     document.querySelectorAll('[data-practice-note]').forEach(function (el) { el.hidden = SITE.payments !== 'practice'; });
+    document.querySelectorAll('[data-demo-note]').forEach(function (el) { el.hidden = SITE.payments !== 'demo'; });
     var imgs = Array.prototype.slice.call(document.querySelectorAll('img[data-studio]'));
     if (!imgs.length) return;
     var frame = document.createElement('iframe');
@@ -147,9 +148,10 @@
     var note = document.querySelector('[data-pay-note]');
     note.textContent = SITE.payments === 'stripe' ? 'You pay securely with Stripe on the next page.'
       : SITE.payments === 'practice' ? 'Practice store: the order is placed without payment.'
+      : SITE.payments === 'demo' ? 'This is a demo shop: everything works up to here, and nothing is sold.'
       : 'This shop is not taking payments yet.';
-    button.textContent = SITE.payments === 'practice' ? 'Place practice order' : 'Checkout';
-    button.disabled = SITE.payments === 'none';
+    button.textContent = SITE.payments === 'practice' ? 'Place practice order' : SITE.payments === 'demo' ? 'Demo shop' : 'Checkout';
+    button.disabled = SITE.payments === 'none' || SITE.payments === 'demo';
     function render(problem) {
       var items = read();
       list.replaceChildren.apply(list, items.map(function (item, i) {

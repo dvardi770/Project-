@@ -34,8 +34,11 @@ export const RING_METALS: [MetalType, MetalType | null][] = [
   ['PLATINUM_950', 'ROSE_GOLD_14K'],
 ];
 
-/** Sample prices of pure metal (USD per troy ounce), the making markup and accent diamonds. */
-export const SAMPLE_PRICES = { GOLD: 4000, PLATINUM: 1600, markupPercent: 30, accentUsdPerCarat: 900 } as const;
+/** What rings are priced with: pure gold and platinum (USD per troy ounce), the making markup and accent diamonds a carat. */
+export interface RingPrices { GOLD: number; PLATINUM: number; markupPercent: number; accentUsdPerCarat: number }
+
+/** The practice store's sample prices. A showcase store uses the day's metal prices instead. */
+export const SAMPLE_PRICES: Readonly<RingPrices> = { GOLD: 4000, PLATINUM: 1600, markupPercent: 30, accentUsdPerCarat: 900 };
 
 /** Rings the practice shop had before every combination was added: their names and SKUs are kept. */
 const FEATURED: Record<string, { id: string; name: string; description: string; style?: MountingStyle }> = {
@@ -194,10 +197,11 @@ const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 const roundMm = (carat: number) => 6.4 * Math.cbrt(carat);
 
 /**
- * Weighs a ring with the engine (1 ct round, US 6) and prices it in every metal. Accent stones are
- * split between the head and the band by weighing the head on a plain band too (`plainHead`, cached).
+ * Weighs a ring with the engine (1 ct round, US 6) and prices it in every metal (`prices`: the sample
+ * prices unless given). Accent stones are split between the head and the band by weighing the head on
+ * a plain band too (`plainHead`, cached).
  */
-export function measureRing(engine: RingEngine, ring: PracticeRing, plainHead: Map<string, any>): RingMeasure {
+export function measureRing(engine: RingEngine, ring: PracticeRing, plainHead: Map<string, any>, prices: Readonly<RingPrices> = SAMPLE_PRICES): RingMeasure {
   const build = (shank: string) =>
     engine.buildRing({ ...engine.DEFAULT_RING, head: ring.design.head, shank, shape: 'round', carat: 1, size: 6, headMetal: 'white', shankMetal: 'white', karat: '14k' }).specs;
   const specs = build(ring.design.shank);
@@ -231,10 +235,10 @@ export function measureRing(engine: RingEngine, ring: PracticeRing, plainHead: M
     const part = (mm3: number, m: MetalType) => {
       const s = STOCKED[m];
       const grams = engine.gramsOf(mm3, s.engine!.metal, s.engine!.karat);
-      return { grams, value: grams * s.purity * (SAMPLE_PRICES[s.metal as 'GOLD' | 'PLATINUM'] / GRAMS_PER_OUNCE) };
+      return { grams, value: grams * s.purity * (prices[s.metal as 'GOLD' | 'PLATINUM'] / GRAMS_PER_OUNCE) };
     };
     const h = part(headMm3, headMetal ?? metal), b = part(bandMm3, metal);
-    const cost = (h.value + b.value) * (1 + SAMPLE_PRICES.markupPercent / 100) + accentCarats * SAMPLE_PRICES.accentUsdPerCarat;
+    const cost = (h.value + b.value) * (1 + prices.markupPercent / 100) + accentCarats * prices.accentUsdPerCarat;
     return {
       metal,
       headMetal,

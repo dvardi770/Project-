@@ -1,7 +1,8 @@
 # The live server for real stores on Render (render.com): New → Blueprint → this repository, and set the
 # Blueprint's file path to render.live.yaml. It creates its own database, the API (ring builders, the
 # diamond feed and the background worker) and the merchant dashboard, on paid plans so they never sleep.
-# It has no practice store and no store website: real stores show the builders on their own sites.
+# It has no practice store: real stores show the builders on their own sites. Its own address shows the
+# owner's demo shop (Meloré, SITE_STORE with SITE_DEMO), which takes no orders.
 # The practice server (render.yaml) stays as it is. Steps in plain words: docs/live-server.md.
 # Written for Render's Blueprint format. Settings marked `sync: false` are typed into Render, never here.
 databases:
@@ -34,7 +35,15 @@ services:
       - key: TRANSACTION_FEE_PERCENT
         value: "3"
       - key: MANUFACTURING_MARKUP_PERCENT
-        value: "30"
+        value: "45"
+      # The owner's demo shop at this server's own address: Meloré, made at the first start with the
+      # practice store's rings priced from the day's metal prices and the making markup above, and the
+      # diamond feed's stones. Everything works up to the bag; nothing is sold (SITE_DEMO), even with the
+      # Stripe key below. Remove SITE_STORE to show no shop.
+      - key: SITE_STORE
+        value: melore
+      - key: SITE_DEMO
+        value: "true"
       # The worker (started beside the API) bills sale fees and made-to-order work to stores that pay
       # through Stripe: the same secret key as the dashboard's.
       - key: STRIPE_SECRET_KEY
@@ -95,7 +104,7 @@ services:
       - key: TRANSACTION_FEE_PERCENT
         value: "3"
       - key: MANUFACTURING_MARKUP_PERCENT
-        value: "30"
+        value: "45"
       - key: ACCENT_DIAMOND_USD_PER_CARAT
         sync: false
       # The monthly plan. Stores on WooCommerce, Wix or their own site pay through Stripe: a recurring

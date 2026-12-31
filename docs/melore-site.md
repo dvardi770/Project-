@@ -117,6 +117,7 @@ customer's stone with Nivoda straight after an order is off until you set `NIVOD
 | --- | --- |
 | `SITE_STORE` | Which store the site sells for (its slug). Not needed on a practice server. |
 | `SITE_BRAND` | The name in page titles (default `Meloré`). The logo is `apps/site/assets/melore-logo.png`. |
+| `SITE_DEMO` | `true` for a demo shop: everything works up to the bag, and no order is taken or paid. The live server shows Meloré this way ([live-server.md](live-server.md)). |
 | `MERCHANT_URL` | Only to send the Merchant link somewhere other than the dashboard, which it finds by itself. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Card payments. |
 | `SHIP_TO_COUNTRIES` | Countries Stripe asks a shipping address for (default `US`). |

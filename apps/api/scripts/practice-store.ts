@@ -16,12 +16,21 @@
  * its own: it refuses to run where any other store exists. Nothing here is a real stone or a real
  * price; certificates read "PRACTICE-…". They stand in until a diamond feed brings stones (Nivoda's
  * test account included): from then on they are put away, so the shop never mixes the two.
+ *
+ * Showcase mode (`practice --showcase`, run at start-up when SITE_STORE is set with SITE_DEMO=true) is the
+ * same shop beside real stores, for the platform owner to show to stores: the store named SITE_STORE
+ * (made the first time, called SITE_BRAND), the same rings priced from the day's metal prices with the
+ * platform's making markup (MANUFACTURING_MARKUP_PERCENT, ACCENT_DIAMOND_USD_PER_CARAT), the same starting
+ * markup, and no sample diamonds: its diamonds come from the feed, like every store's. It prints no keys;
+ * the Workshop's Stores page gives them.
  */
 import { randomBytes } from 'node:crypto';
 import { prisma as sharedPrisma, Prisma, PrismaClient, type DiamondClarity, type DiamondColor, type DiamondShape } from '@jewelry/db';
 import { createConnector, encryptJson, encryptSecret, parseEncryptionKey } from '@jewelry/platforms';
 import { hashApiKey } from '../src/common/tenantAuth';
-import { loadRingEngine, measureRing, practiceRings, RING_METALS, weighingFingerprint, type PracticeRing } from './practice-rings';
+import { latestMetalPrices } from '../src/services/manufacturing';
+import { DEFAULT_MANUFACTURING_MARKUP_PERCENT } from '../src/services/orderIntake';
+import { loadRingEngine, measureRing, practiceRings, RING_METALS, SAMPLE_PRICES, weighingFingerprint, type PracticeRing, type RingPrices } from './practice-rings';
 
 export const PRACTICE_SLUG = 'practice';
 const STOCK_PREFIX = 'practice-';
@@ -184,24 +193,10 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
     if (!existing) await prisma.tenantDomain.create({ data: { tenantId, hostname, isPrimary: hostname === hosts[0] } });
   }
 
-  // A starting markup (only if there is none: changes made in the dashboard are kept).
-  if ((await prisma.markupRule.count({ where: { tenantId } })) === 0) {
-    for (const tier of MARKUP) {
-      for (const origin of ['NATURAL', 'LAB_GROWN'] as const) {
-        await prisma.markupRule.create({
-          data: {
-            tenantId, target: 'FEED_DIAMOND', origin, caratMin: tier.min, caratMax: tier.max, priority: 0,
-            name: `${origin === 'NATURAL' ? 'Natural' : 'Lab-grown'}, ${tierName(tier.min, tier.max)}`,
-            markupPercent: new Prisma.Decimal(tier[origin]),
-          },
-        });
-      }
-    }
-    await prisma.markupRule.create({ data: { tenantId, target: 'SETTING', name: 'Ring settings', markupPercent: new Prisma.Decimal(100) } });
-  }
+  await startingMarkup(prisma, tenantId);
 
   // Engagement rings: every head of the 3D engine on every band, drawn live (photos, 360° and 3D).
-  const rings = await stockRings(prisma, tenantId, { featuredOnly: opts.rings === 'featured' });
+  const rings = await stockRings(prisma, tenantId, { featuredOnly: opts.rings === 'featured', prices: SAMPLE_PRICES, weighedKey: WEIGHED_KEY });
 
   // Sample diamonds (refreshed to the list above; any held or sold in practice are made available again),
   // until a diamond feed brings stones: then they are put away.
@@ -276,9 +271,78 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
   }
 }
 
+/** A starting markup (only if there is none: changes made in the dashboard are kept). */
+async function startingMarkup(prisma: PrismaClient, tenantId: string): Promise<void> {
+  if ((await prisma.markupRule.count({ where: { tenantId } })) > 0) return;
+  for (const tier of MARKUP) {
+    for (const origin of ['NATURAL', 'LAB_GROWN'] as const) {
+      await prisma.markupRule.create({
+        data: {
+          tenantId, target: 'FEED_DIAMOND', origin, caratMin: tier.min, caratMax: tier.max, priority: 0,
+          name: `${origin === 'NATURAL' ? 'Natural' : 'Lab-grown'}, ${tierName(tier.min, tier.max)}`,
+          markupPercent: new Prisma.Decimal(tier[origin]),
+        },
+      });
+    }
+  }
+  await prisma.markupRule.create({ data: { tenantId, target: 'SETTING', name: 'Ring settings', markupPercent: new Prisma.Decimal(100) } });
+}
+
+export interface ShowcaseOptions {
+  /** The store's short name (SITE_STORE) and, when it is made, its name (SITE_BRAND). */
+  slug: string;
+  name: string;
+  /** The platform's making markup and accent diamonds a carat (MANUFACTURING_MARKUP_PERCENT, ACCENT_DIAMOND_USD_PER_CARAT). */
+  markupPercent: number;
+  accentUsdPerCarat: number | null;
+  rings?: 'all' | 'featured';
+}
+
+/**
+ * The showcase store (see the top of this file): made the first time, then kept in step at every start.
+ * Its rings are priced from the day's gold and platinum prices; without a price from the last few days
+ * (a new database, before the worker's first metal-prices run) the sample prices stand in, and the rings
+ * are priced again at the next start that has them.
+ */
+export async function showcase(opts: ShowcaseOptions, prisma: PrismaClient = sharedPrisma): Promise<void> {
+  if (opts.slug === PRACTICE_SLUG) throw new Error('The showcase store needs a name of its own: "practice" is the practice store\'s.');
+  if (!/^[a-z0-9-]{1,60}$/.test(opts.slug)) throw new Error(`SITE_STORE "${opts.slug}" is not a store's short name (small letters, digits and dashes).`);
+  let tenant = await prisma.tenant.findUnique({ where: { slug: opts.slug } });
+  if (!tenant) {
+    // The owner's own shop: no plan to pay and no fee on its sales (a demo shop makes none).
+    tenant = await prisma.tenant.create({
+      data: { name: opts.name, slug: opts.slug, platformType: 'CUSTOM', subscriptionStatus: 'ACTIVE', transactionFeePercent: 0 },
+    });
+  }
+  await startingMarkup(prisma, tenant.id);
+
+  const metal = await latestMetalPrices(prisma);
+  const gold = metal.get('GOLD'), platinum = metal.get('PLATINUM');
+  const prices: RingPrices = {
+    GOLD: gold ? Math.round(gold.usdPerOunce) : SAMPLE_PRICES.GOLD,
+    PLATINUM: platinum ? Math.round(platinum.usdPerOunce) : SAMPLE_PRICES.PLATINUM,
+    markupPercent: opts.markupPercent,
+    accentUsdPerCarat: opts.accentUsdPerCarat ?? 0,
+  };
+  if (!gold || !platinum) console.log('[showcase] no gold or platinum price from the last few days yet: sample prices stand in until the next start.');
+  const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
+  console.log(`[showcase] pricing with gold ${usd(prices.GOLD)} and platinum ${usd(prices.PLATINUM)} an ounce, making +${prices.markupPercent} %, accent diamonds ${usd(prices.accentUsdPerCarat)} a carat.`);
+  const rings = await stockRings(prisma, tenant.id, {
+    featuredOnly: opts.rings === 'featured',
+    prices,
+    weighedKey: `showcase-rings:${tenant.id}`,
+    // Weighed again when the prices change as well as the designs: only what changed is written.
+    fingerprintOf: (designs) => `${designs}|${prices.GOLD}|${prices.PLATINUM}|${prices.markupPercent}|${prices.accentUsdPerCarat}`,
+  });
+  log(
+    `[showcase] ${tenant.name} ready (store "${tenant.slug}"): ${rings} engagement rings; its diamonds come from the diamond feed.`,
+    '[showcase] Its keys, to sign in to its dashboard: the Workshop\'s Stores page.',
+  );
+}
+
 /**
  * Puts the practice rings in the shop, each in every metal of RING_METALS, priced from the engine's
- * grams (practice-rings.ts). When the ring builder's designs change (weighingFingerprint), every ring
+ * grams (practice-rings.ts) at `prices`. When the ring builder's designs change (weighingFingerprint), every ring
  * is weighed again (about ten seconds on a fast computer, ten minutes on a tenth of a processor), so
  * start-up (`--ensure`) brings the weights, prices and side stones up to date; only what changed is
  * written. Otherwise a ring in the shop in all its metals keeps its weights and only its details are
@@ -288,7 +352,11 @@ export async function practice(opts: Options, prisma: PrismaClient = sharedPrism
 /** Where the fingerprint of the ring designs last weighed is kept (AppState). */
 const WEIGHED_KEY = 'practice-rings';
 
-async function stockRings(prisma: PrismaClient, tenantId: string, opts: { featuredOnly: boolean }): Promise<number> {
+async function stockRings(
+  prisma: PrismaClient,
+  tenantId: string,
+  opts: { featuredOnly: boolean; prices: Readonly<RingPrices>; weighedKey: string; fingerprintOf?: (designs: string) => string },
+): Promise<number> {
   const engine = await loadRingEngine();
   const rings = practiceRings(engine, opts.featuredOnly);
   const stocked = await prisma.virtualSetting.findMany({
@@ -310,8 +378,9 @@ async function stockRings(prisma: PrismaClient, tenantId: string, opts: { featur
   const sameJson = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
   const stoneKey = (st: { position: string | null; shape: string; quantity: number; totalCarat: unknown; sizeMm: unknown }) =>
     [st.position, st.shape, st.quantity, Number(st.totalCarat).toFixed(3), st.sizeMm == null ? '' : Number(st.sizeMm).toFixed(2)].join('|');
-  const fingerprint = await weighingFingerprint();
-  const remembered = (await prisma.appState.findUnique({ where: { key: WEIGHED_KEY } }))?.value as { fingerprint?: unknown } | null | undefined;
+  const designs = await weighingFingerprint();
+  const fingerprint = opts.fingerprintOf ? opts.fingerprintOf(designs) : designs;
+  const remembered = (await prisma.appState.findUnique({ where: { key: opts.weighedKey } }))?.value as { fingerprint?: unknown } | null | undefined;
   const sameDesigns = remembered?.fingerprint === fingerprint;
   console.log(sameDesigns
     ? `Checking ${rings.length} practice rings (their designs are the ones weighed last time)…`
@@ -336,7 +405,7 @@ async function stockRings(prisma: PrismaClient, tenantId: string, opts: { featur
       continue;
     }
     weighed++;
-    const m = measureRing(engine, r, plainHeads);
+    const m = measureRing(engine, r, plainHeads, opts.prices);
     const stones = m.sideStones.map((st) => ({ ...st, colorGrade: 'G-H', clarityGrade: 'VS' }));
     if (!have) {
       await prisma.virtualSetting.create({ data: { tenantId, sku: r.sku, ...data, variants: { create: m.variants }, sideStones: { create: stones } } });
@@ -366,7 +435,7 @@ async function stockRings(prisma: PrismaClient, tenantId: string, opts: { featur
   const brought = `${changed} ring${changed === 1 ? '' : 's'} added or brought up to date`;
   console.log(weighed === rings.length ? `  weighed in ${seconds} s; ${brought}.` : `  ${weighed} weighed, the rest unchanged, in ${seconds} s; ${brought}.`);
   if (!sameDesigns) {
-    await prisma.appState.upsert({ where: { key: WEIGHED_KEY }, create: { key: WEIGHED_KEY, value: { fingerprint } }, update: { value: { fingerprint } } });
+    await prisma.appState.upsert({ where: { key: opts.weighedKey }, create: { key: opts.weighedKey, value: { fingerprint } }, update: { value: { fingerprint } } });
   }
   await prisma.virtualSetting.updateMany({
     where: { tenantId, sku: { startsWith: 'PRACTICE-', notIn: rings.map((r) => r.sku) }, isActive: true },
@@ -378,6 +447,17 @@ async function stockRings(prisma: PrismaClient, tenantId: string, opts: { featur
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const env = process.env;
+  if (args.includes('--showcase')) {
+    if (!env.SITE_STORE) throw new Error('--showcase needs SITE_STORE (the store\'s short name)');
+    const percent = (v: string | undefined, fallback: number | null) => (v && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : fallback);
+    await showcase({
+      slug: env.SITE_STORE,
+      name: env.SITE_BRAND || 'Meloré',
+      markupPercent: percent(env.MANUFACTURING_MARKUP_PERCENT, DEFAULT_MANUFACTURING_MARKUP_PERCENT)!,
+      accentUsdPerCarat: percent(env.ACCENT_DIAMOND_USD_PER_CARAT, null),
+    });
+    return;
+  }
   const ensure = args.includes('--ensure');
   const site = args.find((a) => !a.startsWith('--')) ?? (ensure ? env.PRACTICE_SITE : undefined);
   const woo = ensure && env.PRACTICE_WOO_KEY && env.PRACTICE_WOO_SECRET && env.PRACTICE_WOO_PRODUCT_ID

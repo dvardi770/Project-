@@ -34,6 +34,9 @@ const schema = z.object({
   SITE_STORE: z.string().optional(),
   SITE_BRAND: z.string().default('Meloré'),
   SITE_DIR: z.string().optional(),
+  // A demo shop (the platform owner's showcase on the live server): everything works up to the bag,
+  // and nothing is sold, even where STRIPE_SECRET_KEY is set for billing.
+  SITE_DEMO: z.enum(['true', 'false', '']).optional(),
   // The merchant dashboard's address ("https://…", or a bare host name as Render gives it).
   MERCHANT_URL: z.string().optional(),
   // Stripe Checkout for the site; without it a practice store takes practice orders (no payment).
@@ -90,6 +93,8 @@ export interface AppConfig {
     merchantUrl: string | null;
     stripe: { secretKey: string; webhookSecret: string | null } | null;
     shipTo: string[];
+    /** A demo shop: it takes no orders (and so no payments). */
+    demo: boolean;
   } | null;
 }
 
@@ -145,8 +150,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         // A web address only: Render's internal name for the dashboard (no dot) is not one, and then the
         // Merchant link uses the address the dashboard noted in the database.
         merchantUrl: publicAddress(e.MERCHANT_URL),
-        stripe: e.STRIPE_SECRET_KEY ? { secretKey: e.STRIPE_SECRET_KEY, webhookSecret: e.STRIPE_WEBHOOK_SECRET ?? null } : null,
+        // A demo shop never takes payments, though the server may hold a Stripe key for billing.
+        stripe: e.STRIPE_SECRET_KEY && e.SITE_DEMO !== 'true' ? { secretKey: e.STRIPE_SECRET_KEY, webhookSecret: e.STRIPE_WEBHOOK_SECRET ?? null } : null,
         shipTo: csv(e.SHIP_TO_COUNTRIES).map((c) => c.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)),
+        demo: e.SITE_DEMO === 'true',
       };
     })(),
   };

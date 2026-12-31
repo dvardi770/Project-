@@ -8,11 +8,12 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '@jewelry/db';
 import { DASHBOARD_ADDRESS_KEY } from '@jewelry/shared/dashboard-address';
-import { practice, practiceDiamonds } from '../scripts/practice-store';
+import { practice, practiceDiamonds, showcase } from '../scripts/practice-store';
 import { signBundleToken, verifyBundleToken } from '../src/common/bundleToken';
 import { MemoryCache } from '../src/common/cache';
 import { loadConfig } from '../src/config/env';
 import { buildServer } from '../src/server';
+import { GRAMS_PER_OUNCE } from '../src/services/manufacturing';
 import { verifyStripeSignature } from '../src/services/stripe';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -32,6 +33,14 @@ describe('Stripe webhook signatures', () => {
     expect(verifyStripeSignature(body, stripeHeader(body.toString(), 'whsec_other'), STRIPE_WEBHOOK)).toBe(false);
     expect(verifyStripeSignature(body, stripeHeader(body.toString(), STRIPE_WEBHOOK, Math.floor(Date.now() / 1000) - 600), STRIPE_WEBHOOK)).toBe(false);
     expect(verifyStripeSignature(body, undefined, STRIPE_WEBHOOK)).toBe(false);
+  });
+});
+
+describe('a demo shop', () => {
+  it('takes no payments, even on a server with a Stripe key for billing', () => {
+    const env = { NODE_ENV: 'test', BUNDLE_SIGNING_SECRET: SECRET, SITE_STORE: 'melore', STRIPE_SECRET_KEY: STRIPE_KEY };
+    expect(loadConfig({ ...env, SITE_DEMO: 'true' }).site).toMatchObject({ store: 'melore', demo: true, stripe: null });
+    expect(loadConfig(env).site).toMatchObject({ demo: false, stripe: { secretKey: STRIPE_KEY } });
   });
 });
 
@@ -482,6 +491,70 @@ describe.skipIf(!url)("the store's own website", () => {
       expect(await db.checkoutSession.count()).toBe(before);
     } finally {
       await app.close();
+    }
+  });
+
+  it("makes the owner's demo shop beside real stores, priced from the day's metal prices, and sells nothing", async () => {
+    const opts = { slug: 'melore', name: 'Meloré', markupPercent: 45, accentUsdPerCarat: 100, rings: 'featured' as const };
+    const halo = { setting: { sku: 'PRACTICE-ROUND-HALO' }, metal: 'WHITE_GOLD_14K' as const, headMetal: null };
+    const samples = await db.diamondCache.count({ where: { sourceStockId: { startsWith: 'practice-' } } });
+    const lines: string[] = [];
+    const log = console.log;
+    console.log = (...a: unknown[]) => void lines.push(a.join(' '));
+    await db.metalPrice.deleteMany();
+    await db.metalPrice.createMany({ data: [{ metal: 'GOLD', usdPerOunce: '3541.48', source: 'manual' }, { metal: 'PLATINUM', usdPerOunce: '1384.70', source: 'manual' }] });
+    try {
+      await expect(showcase({ ...opts, slug: 'practice' }, db)).rejects.toThrow(/name of its own/);
+      await showcase(opts, db);
+      const store = await db.tenant.findUniqueOrThrow({ where: { slug: 'melore' } });
+      expect(store).toMatchObject({ name: 'Meloré', platformType: 'CUSTOM', subscriptionStatus: 'ACTIVE' });
+      expect(Number(store.transactionFeePercent)).toBe(0);
+      // The practice store's starting markup; no keys printed (the Workshop gives them); no sample diamonds.
+      expect(await db.markupRule.count({ where: { tenantId: store.id } })).toBe(7);
+      expect(await db.apiKey.count({ where: { tenantId: store.id } })).toBe(0);
+      expect(lines.join('\n')).not.toMatch(/_live_/);
+      expect(await db.diamondCache.count({ where: { sourceStockId: { startsWith: 'practice-' } } })).toBe(samples);
+
+      // A ring's price: its pure gold at the day's price, +45 %, and its accent diamonds at $100 a carat, up to $5.
+      const variant = () => db.virtualSettingVariant.findFirstOrThrow({ where: { ...halo, setting: { ...halo.setting, tenantId: store.id } }, include: { setting: { include: { sideStones: true } } } });
+      const v = await variant();
+      const carats = v.setting.sideStones.reduce((sum, st) => sum + Number(st.totalCarat), 0);
+      expect(carats).toBeGreaterThan(0);
+      const exact = Number(v.metalWeightGrams) * 0.585 * (3541 / GRAMS_PER_OUNCE) * 1.45 + carats * 100;
+      expect(Number(v.castingCost)).toBeGreaterThanOrEqual(exact - 0.5);
+      expect(Number(v.castingCost)).toBeLessThan(exact + 5.5);
+      // The practice store's own ring keeps its sample prices.
+      const practiceRing = await db.virtualSettingVariant.findFirstOrThrow({ where: { ...halo, setting: { ...halo.setting, tenantId } } });
+      expect(practiceRing.castingCost.toFixed(2)).not.toBe(v.castingCost.toFixed(2));
+
+      // The same prices at the next start: nothing is weighed. A new gold price: weighed and priced again.
+      lines.length = 0;
+      await showcase(opts, db);
+      expect(lines.join('\n')).toMatch(/0 weighed, the rest unchanged/);
+      await db.metalPrice.create({ data: { metal: 'GOLD', usdPerOunce: '3900', source: 'manual' } });
+      lines.length = 0;
+      await showcase(opts, db);
+      expect(lines.join('\n')).toMatch(/Weighing \d+ practice rings/);
+      expect(Number((await variant()).castingCost)).toBeGreaterThan(Number(v.castingCost));
+
+      // The demo shop: its rings and builders, and no orders, even with a Stripe key for billing.
+      const app = await buildServer({ db, cache: new MemoryCache(), logger: false, config: loadConfig({ ...base, SITE_STORE: 'melore', SITE_DEMO: 'true', STRIPE_SECRET_KEY: STRIPE_KEY }) });
+      try {
+        expect((await app.inject({ method: 'GET', url: '/cart' })).body).toContain('"payments":"demo"');
+        expect((await api(app, 'GET', '/settings')).json().data.length).toBeGreaterThan(0);
+        const before = await db.checkoutSession.count();
+        const calls = stripeCalls.length;
+        const res = await api(app, 'POST', '/bag/checkout', { items: [{ type: 'custom', kind: 'band', design: {} }] });
+        expect(res.statusCode).toBe(409);
+        expect(res.json().error.code).toBe('demo_shop');
+        expect(await db.checkoutSession.count()).toBe(before);
+        expect(stripeCalls.length).toBe(calls);
+      } finally {
+        await app.close();
+      }
+    } finally {
+      console.log = log;
+      await db.metalPrice.deleteMany();
     }
   });
 });

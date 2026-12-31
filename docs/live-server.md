@@ -3,8 +3,8 @@
 The practice server (`render.yaml`) runs Meloré, the practice shop. Real stores use a second server of
 their own: `render.live.yaml`. It has its own database, so practice orders and bills never sit beside a
 real store's, and it is on Render's paid plans, so it never falls asleep and the diamond download keeps
-going. It has no practice store and no shop website of its own: each real store shows the builders on its
-own site. Meloré stays on the practice server.
+going. It has no practice store: each real store shows the builders on its own site. Its own address shows
+Meloré as your demo shop for stores you talk to (see "Meloré, your demo shop" below).
 
 | On Render | What it is | Plan |
 |---|---|---|
@@ -70,6 +70,21 @@ store. The page then shows two keys, once only:
 Below the keys it lists what happens next. A lost key is never shown again: on the store's page, make a
 new one, and the old one stops working. The practice server's Workshop refuses to add stores, because
 Meloré cannot run beside a real store.
+
+## Meloré, your demo shop
+
+The API's own address (`ring-builder-live-api`'s, such as `https://ring-builder-live-api-e48s.onrender.com`)
+shows Meloré: the home page, the shop and the three builders, with the same rings as the practice shop.
+Here they are priced the real way: the metal at the day's price plus your making markup, accent diamonds
+at your price a carat, then Meloré's markup on top (diamonds +50/40/30 % natural and +100/90/80 % lab-grown
+by size, rings +100 %). Its diamonds are Nivoda's, the same list every store sees, so they appear once the
+feed brings them in.
+
+Shoppers can do everything except buy: the bag says it is a demo shop, and no order is taken or paid,
+even though this server holds your Stripe key for billing. Meloré is set up by itself when the server
+starts. It shows in the Workshop's Stores list; to sign in to its dashboard (to show a store the merchant
+side), open it there and make a sign-in key. To stop showing it, delete `SITE_STORE` from
+`render.live.yaml`.
 
 ## Later days
 

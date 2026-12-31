@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dashboardAddressFrom, publicAddress } from './dashboardAddress';
+import { apiAddressFrom, dashboardAddressFrom, publicAddress } from './dashboardAddress';
 
 describe('dashboard address', () => {
   it('keeps web addresses, adding https:// when missing', () => {
@@ -25,5 +25,12 @@ describe('dashboard address', () => {
     );
     expect(dashboardAddressFrom({ RENDER_EXTERNAL_URL: 'https://d.onrender.com' })).toBe('https://d.onrender.com');
     expect(dashboardAddressFrom({})).toBeNull();
+  });
+
+  it('finds the ring builders server’s own public address from its host', () => {
+    expect(apiAddressFrom({ RENDER_EXTERNAL_URL: 'https://ring-builder-live-api-e48s.onrender.com' })).toBe('https://ring-builder-live-api-e48s.onrender.com');
+    expect(apiAddressFrom({ RENDER_EXTERNAL_HOSTNAME: 'api-x.onrender.com' })).toBe('https://api-x.onrender.com');
+    expect(apiAddressFrom({ RENDER_EXTERNAL_HOSTNAME: 'ring-builder-live-api-e48s' })).toBeNull();
+    expect(apiAddressFrom({})).toBeNull();
   });
 });

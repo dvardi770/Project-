@@ -8,9 +8,8 @@
  * The key is printed once. Only its hash is stored; a lost key is replaced,
  * not recovered. Needs DATABASE_URL.
  */
-import { randomBytes } from 'node:crypto';
 import { prisma } from '@jewelry/db';
-import { hashApiKey } from '../src/common/tenantAuth';
+import { newApiKey } from '@jewelry/shared/api-key';
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -32,15 +31,8 @@ async function main(): Promise<void> {
     if (!existing) await prisma.tenantDomain.create({ data: { tenantId: tenant.id, hostname } });
   }
 
-  const key = `${secret ? 'sk' : 'pk'}_live_${randomBytes(24).toString('base64url')}`;
-  await prisma.apiKey.create({
-    data: {
-      tenantId: tenant.id,
-      type: secret ? 'SECRET' : 'PUBLISHABLE',
-      prefix: key.slice(0, 12),
-      keyHash: hashApiKey(key),
-    },
-  });
+  const { key, prefix, keyHash } = newApiKey(secret ? 'SECRET' : 'PUBLISHABLE');
+  await prisma.apiKey.create({ data: { tenantId: tenant.id, type: secret ? 'SECRET' : 'PUBLISHABLE', prefix, keyHash } });
 
   const all = await prisma.tenantDomain.findMany({ where: { tenantId: tenant.id }, orderBy: { hostname: 'asc' } });
   console.log(`${secret ? 'Secret' : 'Publishable'} key for ${tenant.name} (shown once):\n\n  ${key}\n`);

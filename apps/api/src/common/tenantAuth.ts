@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ApiKeyType, FeedSource } from '@jewelry/db';
+import { hashApiKey } from '@jewelry/shared/api-key';
 import { ttlMemo } from './cache';
 import type { AppDeps } from './context';
 import { forbidden, unauthorized } from './errors';
@@ -20,9 +20,7 @@ declare module 'fastify' {
 }
 
 /** Only this hash is stored in api_keys.keyHash. */
-export function hashApiKey(key: string): string {
-  return createHash('sha256').update(key).digest('hex');
-}
+export { hashApiKey };
 
 function extractKey(request: FastifyRequest): string | null {
   const header = request.headers['x-api-key'];

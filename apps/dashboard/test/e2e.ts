@@ -490,6 +490,63 @@ try {
   await shot('workshop-weights');
   step('the weight check: CAD and casting weights against the priced weight');
 
+  // ── Adding a store (the Workshop) ──
+  await page.getByRole('link', { name: 'Stores' }).click();
+  await page.waitForURL(`${APP}/foundry/stores`);
+  assert.match(await page.getByRole('row', { name: /Example Jewelers/ }).innerText(), /WooCommerce[\s\S]*Subscribed\s+3%\s+3/);
+  await page.getByRole('link', { name: 'Add a store' }).click();
+  await page.waitForURL(`${APP}/foundry/stores/new`);
+  await page.getByLabel('Store name').fill('Smith Jewelers');
+  await page.getByLabel('Where their shop runs').selectOption('SHOPIFY');
+  await page.getByLabel(/Their Shopify address/).fill('smithjewelers.com');
+  await page.getByRole('button', { name: 'Add the store' }).click();
+  await waitForText(page.locator('main').getByRole('alert'), /ends in \.myshopify\.com/);
+  assert.equal(await page.getByLabel('Store name').inputValue(), 'Smith Jewelers', 'what was typed stays after a mistake');
+  assert.equal(await page.getByLabel('Where their shop runs').inputValue(), 'SHOPIFY');
+  assert.equal(await page.getByLabel(/Their Shopify address/).inputValue(), 'smithjewelers.com');
+  await page.getByLabel('Where their shop runs').selectOption('WOOCOMMERCE');
+  await page.getByLabel('Their website address').fill('https://www.smithjewelers.com/');
+  await page.getByLabel('Fee on each sale (%)').fill('2.5');
+  await shot('workshop-add-store');
+  await page.getByRole('button', { name: 'Add the store' }).click();
+  await page.locator('main').getByRole('status').getByText(/Smith Jewelers\s*is added/).waitFor();
+  const newSignInKey = await page.getByLabel('Sign-in key (for their dashboard)').inputValue();
+  const newWebsiteKey = await page.getByLabel('Website key (for their ring builder)').inputValue();
+  assert.match(newSignInKey, /^sk_live_[\w-]{32}$/);
+  assert.match(newWebsiteKey, /^pk_live_[\w-]{32}$/);
+  assert.match(await page.locator('main').innerText(), /Works only on smithjewelers\.com and www\.smithjewelers\.com[\s\S]*They sign in at http:\/\/localhost:3111[\s\S]*Jewelry Builder/);
+  await shot('workshop-store-added');
+  step('the Workshop adds a store: its web addresses, and its sign-in and website keys shown once');
+
+  await page.getByRole('link', { name: 'Open Smith Jewelers' }).click();
+  await page.getByRole('heading', { name: 'Smith Jewelers' }).waitFor();
+  assert.match(await page.locator('main').innerText(), /smithjewelers\.com, www\.smithjewelers\.com[\s\S]*2\.5%/);
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'Make a new sign-in key' }).click();
+  await page.locator('main').getByRole('status').getByText(/New sign-in key made/).waitFor();
+  const replacedKey = await page.locator('main').getByRole('status').getByLabel('Sign-in key').inputValue();
+  assert.notEqual(replacedKey, newSignInKey);
+  await page.reload();
+  assert.match(await page.getByRole('table').innerText(), /Sign-in key\s+sk_live_\S+…[\s\S]*Yes[\s\S]*Stopped/);
+  await shot('workshop-store');
+  step('a store’s page: a lost key is replaced, and the old one stops working');
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.waitForURL(`${APP}/login`);
+  await page.getByLabel('Secret API key').fill(newSignInKey);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await waitForText(page.locator('.login .notice.error'), /^That key was not recognised\. Use your secret key/);
+  await page.getByLabel('Secret API key').fill(replacedKey);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL(`${APP}/fulfillment`);
+  await page.locator('.who').getByText('Smith Jewelers').waitFor();
+  step('the new store signs in to its own dashboard with its new key (not the replaced one)');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.waitForURL(`${APP}/login`);
+  await page.getByLabel('Secret API key').fill(FOUNDRY_KEY);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL(`${APP}/foundry`);
+
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL(`${APP}/login`);
   await page.getByLabel('Secret API key').fill(SECRET_KEY);

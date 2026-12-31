@@ -1,4 +1,5 @@
 import { cadStorageIfSet, type CadStorage } from '@jewelry/shared/cad-storage';
+import { API_ADDRESS_KEY, apiAddressFrom } from '@jewelry/shared/dashboard-address';
 import { pathToFileURL } from 'node:url';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -146,6 +147,15 @@ async function main(): Promise<void> {
   process.once('SIGINT', () => void shutdown('SIGINT'));
 
   await app.listen({ host: config.host, port: config.port });
+
+  // Tells the Workshop's "Add a store" page where the ring builders come from; never stops the server.
+  const address = apiAddressFrom(process.env);
+  if (address) {
+    const value = { url: address };
+    await prisma.appState
+      .upsert({ where: { key: API_ADDRESS_KEY }, create: { key: API_ADDRESS_KEY, value }, update: { value } })
+      .catch((err: Error) => app.log.warn(`could not note this server's address: ${err.message}`));
+  }
 }
 
 const isEntryPoint = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

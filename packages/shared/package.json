@@ -10,7 +10,8 @@
     "./metals": "./src/metals.ts",
     "./library-design": "./src/libraryDesign.ts",
     "./ring-size": "./src/ringSize.ts",
-    "./dashboard-address": "./src/dashboardAddress.ts"
+    "./dashboard-address": "./src/dashboardAddress.ts",
+    "./api-key": "./src/apiKey.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

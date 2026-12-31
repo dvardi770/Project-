@@ -12,6 +12,9 @@ own site. Meloré stays on the practice server.
 | `ring-builder-live-dashboard` | The stores' dashboard and your Workshop | Starter |
 | `ring-builder-live-db` | The database, with 5 GB of storage (it can grow later, never shrink) | Basic 256 MB |
 
+Render may add a few letters to each name to keep it apart from others in your account (yours ends in
+`-e48s`, such as `ring-builder-live-api-e48s`).
+
 All three are in Render's Virginia region, the closest to New York. Render shows the monthly price of each
 before you confirm; at the time of writing that was about $7 for each server and about $6 for the database,
 plus storage.
@@ -51,6 +54,22 @@ plus storage.
 Nivoda asks for 30 seconds between requests from one account, so only one server should use your login.
 On the practice server, `ring-builder-api` → **Environment**: delete `NIVODA_USERNAME` and
 `NIVODA_PASSWORD` and save. Meloré keeps the diamonds it already has; they just stop being updated.
+
+## Add a store
+
+In the Workshop, open **Stores**, then **Add a store**. Write the store's name, choose where their shop
+runs (Shopify, WooCommerce, Wix or their own website), and type their web address (for Shopify, the one
+ending in `.myshopify.com`). Leave the fee empty for your usual fee, or write a different one for this
+store. The page then shows two keys, once only:
+
+- the **sign-in key**, for their dashboard. Give it to them in person, by phone or with your password
+  manager's sharing, never by plain email;
+- the **website key**, for the ring builder on their website (Shopify stores get none: theirs goes through
+  your Shopify app).
+
+Below the keys it lists what happens next. A lost key is never shown again: on the store's page, make a
+new one, and the old one stops working. The practice server's Workshop refuses to add stores, because
+Meloré cannot run beside a real store.
 
 ## Later days
 

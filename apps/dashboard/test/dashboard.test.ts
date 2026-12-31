@@ -27,6 +27,10 @@ import { billingConfig, dashboardUrl, foundryKey, foundryKeyState } from '../src
 import { noteDashboardAddress } from '../src/lib/address';
 import { DASHBOARD_ADDRESS_KEY } from '@jewelry/shared/dashboard-address';
 import { DEFAULT_MATRIX, previewPrice, rulesToMatrix, saveMatrix } from '../src/lib/markup';
+import { addAddress, addStore, isPracticeServer, knownAddresses, listStores, replaceKey, storeById } from '../src/lib/stores';
+import { hostOf, parseNewStore, siteHosts, slugFor } from '../src/lib/stores-shared';
+import { API_ADDRESS_KEY } from '@jewelry/shared/dashboard-address';
+import { hashApiKey } from '@jewelry/shared/api-key';
 
 const url = process.env.TEST_DATABASE_URL;
 const KEY = parseEncryptionKey('ef'.repeat(32));
@@ -47,6 +51,56 @@ describe('Workshop key', () => {
       if (before === undefined) delete process.env.FOUNDRY_KEY;
       else process.env.FOUNDRY_KEY = before;
     }
+  });
+});
+
+describe('Add a store form', () => {
+  it('reads each kind of shop, in plain words', () => {
+    expect(parseNewStore({ name: '  Smith   Jewelers ', platform: 'WOOCOMMERCE', address: 'https://www.SmithJewelers.com/shop', fee: '' })).toEqual({
+      ok: true,
+      store: { name: 'Smith Jewelers', platform: 'WOOCOMMERCE', storeId: 'https://www.smithjewelers.com', hosts: ['smithjewelers.com', 'www.smithjewelers.com'], feePercent: null },
+    });
+    expect(parseNewStore({ name: 'Ring Co', platform: 'SHOPIFY', address: 'ring-co', fee: '2,5 %' })).toEqual({
+      ok: true,
+      store: { name: 'Ring Co', platform: 'SHOPIFY', storeId: 'ring-co.myshopify.com', hosts: [], feePercent: 2.5 },
+    });
+    expect(parseNewStore({ name: 'Ring Co', platform: 'SHOPIFY', address: 'https://ring-co.myshopify.com/admin', fee: '0' })).toMatchObject({
+      ok: true,
+      store: { storeId: 'ring-co.myshopify.com', feePercent: 0 },
+    });
+    expect(parseNewStore({ name: 'Wix Gems', platform: 'WIX', address: 'gems.co.uk', fee: '' })).toMatchObject({
+      ok: true,
+      store: { storeId: null, hosts: ['gems.co.uk'] },
+    });
+    expect(parseNewStore({ name: 'Own Site', platform: 'CUSTOM', address: 'shop.own-site.com', fee: '' })).toMatchObject({
+      ok: true,
+      store: { storeId: 'https://shop.own-site.com', hosts: ['shop.own-site.com'] },
+    });
+  });
+
+  it('says what is wrong', () => {
+    const error = (form: Parameters<typeof parseNewStore>[0]) => {
+      const r = parseNewStore(form);
+      return r.ok ? null : r.error;
+    };
+    expect(error({ name: ' ', platform: 'WIX', address: 'a.com' })).toBe('Write the store’s name.');
+    expect(error({ name: 'A store', platform: 'ETSY', address: 'a.com' })).toBe('Choose where their shop runs.');
+    expect(error({ name: 'A store', platform: 'SHOPIFY', address: 'smithjewelers.com' })).toMatch(/ends in \.myshopify\.com/);
+    expect(error({ name: 'A store', platform: 'CUSTOM', address: 'not a website' })).toBe('Write their website address, like smithjewelers.com.');
+    expect(error({ name: 'A store', platform: 'CUSTOM', address: 'localhost' })).toBe('Write their website address, like smithjewelers.com.');
+    expect(error({ name: 'A store', platform: 'CUSTOM', address: 'a.com', fee: '120' })).toMatch(/percentage/);
+    expect(error({ name: 'A store', platform: 'CUSTOM', address: 'a.com', fee: 'three' })).toMatch(/percentage/);
+  });
+
+  it('makes short names and both spellings of a website', () => {
+    expect(slugFor('Smith & Sons Jewelers')).toBe('smith-sons-jewelers');
+    expect(slugFor('Bijoux Élégance')).toBe('bijoux-elegance');
+    expect(slugFor('!!!')).toBe('store');
+    expect(hostOf('HTTPS://Shop.Example.com:8443/x')).toBe('shop.example.com');
+    expect(hostOf('nothing')).toBeNull();
+    expect(siteHosts('example.com')).toEqual(['example.com', 'www.example.com']);
+    expect(siteHosts('www.example.co.uk')).toEqual(['example.co.uk', 'www.example.co.uk']);
+    expect(siteHosts('shop.example.com')).toEqual(['shop.example.com']);
   });
 });
 
@@ -675,6 +729,103 @@ describe.skipIf(!url)('dashboard', () => {
       // Clearing both weights clears when it was weighed.
       await recordWeights(db, 'Platform Foundry', customId, { cadGrams: null, castGrams: null });
       expect((await foundryOrder(db, 'Platform Foundry', customId))!.weighedAt).toBeNull();
+    });
+  });
+  describe('stores (the Workshop)', () => {
+    const parsed = (form: Parameters<typeof parseNewStore>[0]) => {
+      const r = parseNewStore(form);
+      if (!r.ok) throw new Error(r.error);
+      return r.store;
+    };
+
+    it('adds a store with its web addresses, a sign-in key and a website key', async () => {
+      const result = await addStore(db, parsed({ name: 'Smith Jewelers', platform: 'WOOCOMMERCE', address: 'smithjewelers.com', fee: '2.5' }));
+      if (!result.ok) throw new Error(result.error);
+      expect(result.signInKey).toMatch(/^sk_live_/);
+      expect(result.websiteKey).toMatch(/^pk_live_/);
+      expect(result.store.hosts).toEqual(['smithjewelers.com', 'www.smithjewelers.com']);
+
+      const tenant = await db.tenant.findUniqueOrThrow({ where: { id: result.store.id }, include: { domains: true, apiKeys: true } });
+      expect(tenant).toMatchObject({ slug: 'smith-jewelers', platformType: 'WOOCOMMERCE', platformStoreId: 'https://smithjewelers.com', subscriptionStatus: 'TRIALING' });
+      expect(Number(tenant.transactionFeePercent)).toBe(2.5);
+      expect(tenant.domains.find((d) => d.isPrimary)?.hostname).toBe('smithjewelers.com');
+      // Only hashes are kept, and each key is of its kind.
+      const byHash = (key: string) => tenant.apiKeys.find((k) => k.keyHash === hashApiKey(key));
+      expect(byHash(result.signInKey)).toMatchObject({ type: 'SECRET', label: 'Sign-in key', prefix: result.signInKey.slice(0, 12) });
+      expect(byHash(result.websiteKey!)).toMatchObject({ type: 'PUBLISHABLE', label: 'Website key' });
+      expect(JSON.stringify(tenant.apiKeys)).not.toContain(result.signInKey);
+    });
+
+    it('gives Shopify stores only a sign-in key, and refuses a shop or address already added', async () => {
+      const shopify = await addStore(db, parsed({ name: 'Ring Co', platform: 'SHOPIFY', address: 'ring-co' }));
+      if (!shopify.ok) throw new Error(shopify.error);
+      expect(shopify.websiteKey).toBeNull();
+      expect(await db.tenantDomain.count({ where: { tenantId: shopify.store.id } })).toBe(0);
+
+      expect(await addStore(db, parsed({ name: 'Ring Co again', platform: 'SHOPIFY', address: 'ring-co.myshopify.com' }))).toEqual({
+        ok: false,
+        error: 'That shop is already added, as Ring Co.',
+      });
+      expect(await addStore(db, parsed({ name: 'Copycat', platform: 'CUSTOM', address: 'www.smithjewelers.com' }))).toEqual({
+        ok: false,
+        error: 'smithjewelers.com already belongs to Smith Jewelers.',
+      });
+      // The same name again gets its own short name.
+      const twin = await addStore(db, parsed({ name: 'Smith Jewelers', platform: 'WIX', address: 'smith-wix.com' }));
+      if (!twin.ok) throw new Error(twin.error);
+      expect((await db.tenant.findUniqueOrThrow({ where: { id: twin.store.id } })).slug).toBe('smith-jewelers-2');
+    });
+
+    it('replaces a lost key: the old one stops working', async () => {
+      const store = (await listStores(db)).find((s) => s.name === 'Smith Jewelers' && s.platform === 'WOOCOMMERCE')!;
+      const old = store.keys.find((k) => k.type === 'SECRET')!;
+      const made = await replaceKey(db, store.id, 'SECRET');
+      if (!made.ok) throw new Error(made.error);
+      const keys = await db.apiKey.findMany({ where: { tenantId: store.id, type: 'SECRET' } });
+      expect(keys).toHaveLength(2);
+      expect(keys.find((k) => k.id === old.id)!.revokedAt).toBeInstanceOf(Date);
+      expect(keys.find((k) => k.keyHash === hashApiKey(made.key))!.revokedAt).toBeNull();
+      // Website keys are replaced the same way; Shopify stores have none.
+      expect(await replaceKey(db, store.id, 'PUBLISHABLE')).toMatchObject({ ok: true });
+      const ringCo = (await listStores(db)).find((s) => s.name === 'Ring Co')!;
+      expect(await replaceKey(db, ringCo.id, 'PUBLISHABLE')).toMatchObject({ ok: false });
+    });
+
+    it('adds another web address, once', async () => {
+      const store = (await listStores(db)).find((s) => s.name === 'Smith Jewelers' && s.platform === 'WOOCOMMERCE')!;
+      expect(await addAddress(db, store.id, 'https://shop.smithjewelers.com')).toEqual({ ok: true, added: ['shop.smithjewelers.com'] });
+      expect(await addAddress(db, store.id, 'shop.smithjewelers.com')).toEqual({ ok: false, error: 'That address is already on the list.' });
+      expect(await addAddress(db, store.id, 'smith-wix.com')).toEqual({ ok: false, error: 'smith-wix.com already belongs to Smith Jewelers.' });
+      expect(await addAddress(db, store.id, 'nope')).toMatchObject({ ok: false });
+      expect((await storeById(db, store.id))!.hosts).toEqual(['smithjewelers.com', 'shop.smithjewelers.com', 'www.smithjewelers.com']);
+    });
+
+    it('lists real stores only, and knows where the ring builders server is', async () => {
+      const names = (await listStores(db)).map((s) => s.name);
+      expect(names).toEqual(expect.arrayContaining(['Smith Jewelers', 'Ring Co', 'Woo Jeweler']));
+      expect(await knownAddresses(db, { RENDER_EXTERNAL_HOSTNAME: 'dash-x.onrender.com' }, 'http://localhost:3100')).toEqual({
+        dashboard: 'https://dash-x.onrender.com',
+        api: null,
+      });
+      await db.appState.upsert({ where: { key: API_ADDRESS_KEY }, create: { key: API_ADDRESS_KEY, value: { url: 'https://api-x.onrender.com' } }, update: { value: { url: 'https://api-x.onrender.com' } } });
+      expect(await knownAddresses(db, {}, 'http://localhost:3100')).toEqual({ dashboard: 'http://localhost:3100', api: 'https://api-x.onrender.com' });
+      await db.appState.delete({ where: { key: API_ADDRESS_KEY } });
+    });
+
+    it('refuses on the practice server, where the practice shop cannot run beside a real store', async () => {
+      expect(await isPracticeServer(db)).toBe(false);
+      const practice = await db.tenant.create({ data: { name: 'Practice Store', slug: 'practice', platformType: 'WOOCOMMERCE' } });
+      try {
+        expect(await isPracticeServer(db)).toBe(true);
+        expect(await addStore(db, parsed({ name: 'Real One', platform: 'CUSTOM', address: 'real-one.com' }))).toMatchObject({
+          ok: false,
+          error: expect.stringMatching(/^This is the practice server/),
+        });
+        expect((await listStores(db)).map((s) => s.name)).not.toContain('Practice Store');
+        expect(await replaceKey(db, practice.id, 'SECRET')).toEqual({ ok: false, error: 'Store not found.' });
+      } finally {
+        await db.tenant.delete({ where: { id: practice.id } });
+      }
     });
   });
 });

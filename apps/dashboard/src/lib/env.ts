@@ -49,6 +49,9 @@ export function foundryKey(): string | null {
   return state === 'set' ? process.env.FOUNDRY_KEY!.trim() : null;
 }
 
+/** The platform's usual fee on each ring-builder sale, in percent (TRANSACTION_FEE_PERCENT, 3). */
+export const defaultFeePercent = (): number => percent('TRANSACTION_FEE_PERCENT', 3);
+
 function percent(name: string, fallback: number): number {
   const value = process.env[name] === undefined || process.env[name] === '' ? fallback : Number(process.env[name]);
   if (!Number.isFinite(value) || value < 0 || value > 100) throw new Error(`${name} must be a percentage such as 3`);

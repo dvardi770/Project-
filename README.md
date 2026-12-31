@@ -217,7 +217,8 @@ worker deletes each one an hour after its bundle is ordered, or when its checkou
 
 ## Installing on a store
 
-Both routes need the tenant to exist and its platform credentials stored (see "Connecting a store"),
+Both routes need the tenant to exist (the Workshop's Stores page adds one) and its platform credentials
+stored (see "Connecting a store"),
 and the widget built (`pnpm --filter @jewelry/widget build`). The API serves the built script at
 `/widget/jewelry-configurator.js`; set `WIDGET_SCRIPT_URL` if you host it on a CDN instead.
 
@@ -236,8 +237,8 @@ domains: Shopify's signature identifies the store.
 
 ### WordPress / WooCommerce (plugin)
 
-1. Issue a publishable key and register the site's domain:
-   `pnpm --filter @jewelry/api issue-key <tenant-slug> --domain shop.example.com`
+1. Issue a publishable key and register the site's domain (the Workshop's Stores page does both when it
+   adds a store), or: `pnpm --filter @jewelry/api issue-key <tenant-slug> --domain shop.example.com`
 2. Zip `integrations/wordpress/jewelry-builder` and upload it under Plugins > Add New, then activate.
 3. Under WooCommerce > Jewelry Builder, enter the API address and the publishable key.
 4. Put `[jewelry_builder_widget]` on a page. Optional attributes: `go_to_cart="yes"`, `class="..."`.
@@ -252,8 +253,8 @@ pnpm --filter @jewelry/dashboard dev      # http://localhost:3100
 pnpm --filter @jewelry/dashboard build && pnpm --filter @jewelry/dashboard start
 ```
 
-See `apps/dashboard/.env.example`. A merchant signs in with their account's secret key
-(`pnpm --filter @jewelry/api issue-key <tenant-slug> --secret`). When it starts, the dashboard notes its
+See `apps/dashboard/.env.example`. A merchant signs in with their account's secret key, made when the
+store is added on the Workshop's Stores page (or `pnpm --filter @jewelry/api issue-key <tenant-slug> --secret`). When it starts, the dashboard notes its
 public address in the database (`DASHBOARD_URL`, else the address its host gives it, such as Render's
 `RENDER_EXTERNAL_HOSTNAME`; `scripts/note-address.ts`), and the store website's **Merchant** link opens it
 unless `MERCHANT_URL` names another web address. Billing's links back to the dashboard (Stripe's return
@@ -285,6 +286,16 @@ the Workshop switched off, and the sign-in page says which when a key that is no
 - **Weight check**: the model maker's CAD grams and the casting's grams are written down per order
   (`CastingOrder.cadGrams`, `castGrams`, `weighedAt`); the front page shows the average difference from
   the priced grams, overall and by style, to tell whether the making markup needs to rise.
+- **Stores** (`/foundry/stores`, `src/lib/stores.ts`): every real store with its shop, plan and fee, and
+  **Add a store**: name, kind of shop (Shopify, WooCommerce, Wix or its own website), its address and,
+  optionally, its own fee on each sale (blank: `TRANSACTION_FEE_PERCENT`). The store starts on a free
+  trial (`TRIALING`) with its web addresses (both spellings, with and without `www.`) and two keys shown
+  once: a sign-in key (`sk_live_…`, for its dashboard) and a website key (`pk_live_…`, for its ring
+  builder; none for Shopify, which goes through the app proxy). The page then lists the store's next steps,
+  with the dashboard's address and the API's (which the API notes in `AppState` when it starts, from
+  Render's `RENDER_EXTERNAL_URL`). Each store's page replaces a lost key (the old one stops working) and
+  adds web addresses. On the practice server (a database holding the practice store) these pages refuse:
+  the practice store's start-up will not run beside a real store.
 
 The engine's grams for every piece, with a making-price calculator, come from
 `pnpm --filter @jewelry/ring-lab weights` (see the ring lab's README).

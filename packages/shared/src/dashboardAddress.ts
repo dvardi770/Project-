@@ -1,10 +1,16 @@
 /**
- * The merchant dashboard's public address, shared through the database so the store's website can
+ * Public addresses shared through the database. The merchant dashboard's, so the store's website can
  * link to it without being told: the dashboard notes it when it starts (DASHBOARD_URL, or the public
  * address its host gives it, such as Render's RENDER_EXTERNAL_HOSTNAME), and the website's Merchant
  * link reads it.
  */
 export const DASHBOARD_ADDRESS_KEY = 'dashboard:address';
+
+/**
+ * The ring builders server's (the API's) public address, noted the same way when it starts, so the
+ * Workshop's "Add a store" page can tell a new store where its ring builder comes from.
+ */
+export const API_ADDRESS_KEY = 'api:address';
 
 /**
  * A web address a shopper's browser can open, https:// added when missing; null for anything else.
@@ -28,4 +34,9 @@ export function publicAddress(raw: string | null | undefined): string | null {
 /** Where the dashboard says it is: its own setting first, then the address its host gives it. */
 export function dashboardAddressFrom(env: Record<string, string | undefined>): string | null {
   return publicAddress(env.DASHBOARD_URL) ?? publicAddress(env.RENDER_EXTERNAL_URL) ?? publicAddress(env.RENDER_EXTERNAL_HOSTNAME);
+}
+
+/** Where the ring builders server is: the public address its host gives it (Render's RENDER_EXTERNAL_URL). */
+export function apiAddressFrom(env: Record<string, string | undefined>): string | null {
+  return publicAddress(env.RENDER_EXTERNAL_URL) ?? publicAddress(env.RENDER_EXTERNAL_HOSTNAME);
 }

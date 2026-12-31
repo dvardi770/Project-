@@ -68,7 +68,9 @@ wholesale price. Meloré is only a practice store. Explain things in plain, non-
 - `apps/dashboard` — Next.js (App Router) merchant admin: markup matrix, order fulfilment, billing
   (Shopify Billing API for Shopify stores, Stripe Subscriptions otherwise). The owner's Workshop
   (`/foundry`, signed in with `FOUNDRY_KEY`) lists every store's foundry orders with maker packs
-  (`lib/maker.ts` → `engine/maker.mjs`: sheet + STL) and the weight check; stores never get the STLs. Server code reads the
+  (`lib/maker.ts` → `engine/maker.mjs`: sheet + STL) and the weight check; stores never get the STLs. Its Stores
+  page (`lib/stores.ts`) adds real stores (free trial, web addresses, a sign-in and a website key shown once,
+  made by `@jewelry/shared/api-key`) and replaces lost keys; it refuses on the practice server. Server code reads the
   database directly through `@jewelry/db`; client components must import `lib/markup-shared.ts`, never
   `lib/markup.ts`, which pulls in Prisma.
 - The dashboard's Designs page is the store's CAD library (`CadFile`): `.3dm`, STL and `.zip` uploads
